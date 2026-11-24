@@ -1,0 +1,433 @@
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+// -------------------------------------------------------------
+// ENUMS
+// -------------------------------------------------------------
+
+enum UserRole {
+  SUPER_ADMIN
+  PARTY_ADMIN
+  CANDIDATE
+  POLLING_AGENT
+}
+
+enum AccountStatus {
+  PENDING_APPROVAL
+  INVITED
+  ACTIVE
+  SUSPENDED
+  DEACTIVATED
+}
+
+enum RegistrationStatus {
+  SUBMITTED
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum ElectionType {
+  NATIONAL_ASSEMBLY
+  PROVINCIAL_ASSEMBLY
+  LOCAL_GOVERNMENT
+}
+
+enum ElectionStatus {
+  DRAFT
+  SCHEDULED
+  POLLING_ACTIVE
+  POLLING_CONCLUDED
+  ARCHIVED
+}
+
+enum NumericalStatus {
+  PROVISIONAL_ACCEPTED
+  SUPERSEDED
+  REJECTED_VALIDATION_FAILED
+}
+
+enum EvidenceStatus {
+  EVIDENCE_PENDING
+  EVIDENCE_ATTACHED
+  EVIDENCE_REJECTED
+}
+
+enum VerificationStatus {
+  PENDING_REVIEW
+  VERIFIED
+  DISPUTED
+}
+
+// -------------------------------------------------------------
+// ORGANIZATIONS & USERS
+// -------------------------------------------------------------
+
+model Organization {
+  id                   String                         @id @default(uuid())
+  code                 String                         @unique // e.g. "PRP", "PMLN", "PTI", "PPP", "DEMO-ORG"
+  name                 String
+  officialSymbol       String?
+  status               AccountStatus                  @default(ACTIVE)
+  isSynthetic          Boolean                        @default(false)
+  createdAt            DateTime                       @default(now())
+  updatedAt            DateTime                       @updatedAt
+
+  users                User[]
+  candidates           CandidateProfile[]
+  registrationRequests CandidateRegistrationRequest[]
+  agentInvitations     PollingAgentInvitation[]
+  agentAssignments     PollingAgentAssignment[]
+  resultSubmissions    ResultSubmission[]
+
+  @@index([status])
+}
+
+model User {
+  id                  String                         @id @default(uuid())
+  email               String                         @unique
+  phone               String?                        @unique
+  fullName            String
+  passwordHash        String
+  role                UserRole
+  status              AccountStatus                  @default(PENDING_APPROVAL)
+  
+  organizationId      String?
+  organization        Organization?                  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  
+  refreshTokenHash    String?
+  lastLoginAt         DateTime?
+  createdAt           DateTime                       @default(now())
+  updatedAt           DateTime                       @updatedAt
+
+  candidateProfile    CandidateProfile?
+  agentAssignments    PollingAgentAssignment[]
+  createdAssignments  PollingAgentAssignment[]        @relation("AssignedByAgent")
+  issuedInvitations   PollingAgentInvitation[]        @relation("CreatedInvitations")
+  submissions         ResultSubmission[]              @relation("AgentSubmissions")
+  reviewedRequests    CandidateRegistrationRequest[]  @relation("ReviewedCandidates")
+  authoredCorrections ResultCorrectionLog[]           @relation("AuthoredCorrections")
+  auditLogs           AuditLog[]
+
+  @@index([organizationId, role, status])
+}
+
+model CandidateProfile {
+  id                String             @id @default(uuid())
+  userId            String             @unique
+  user              User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  organizationId    String
+  organization      Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  assignedContestId String?
+  assignedContest   ElectionContest?   @relation(fields: [assignedContestId], references: [id], onDelete: SetNull)
+  electoralSymbol   String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+
+  contestEntries    ContestCandidate[]
+
+  @@index([organizationId, assignedContestId])
+}
+
+model CandidateRegistrationRequest {
+  id                        String             @id @default(uuid())
+  organizationId            String
+  organization              Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  fullName                  String
+  email                     String
+  phone                     String
+  passwordHash              String
+  requestedElectionId       String
+  requestedConstituencyCode String
+  electoralSymbol           String?
+  nationalIdNumber          String?
+  affiliationDocumentKey    String?
+  status                    RegistrationStatus @default(SUBMITTED)
+  reviewedByUserId          String?
+  reviewedByUser            User?              @relation("ReviewedCandidates", fields: [reviewedByUserId], references: [id])
+  rejectionReason           String?
+  approvedContestId         String?
+  createdUserId             String?            @unique
+  createdAt                 DateTime           @default(now())
+  updatedAt                 DateTime           @updatedAt
+
+  @@index([organizationId, status])
+}
+
+// -------------------------------------------------------------
+// ELECTIONS, CONSTITUENCIES & CONTESTS
+// -------------------------------------------------------------
+
+model Election {
+  id             String         @id @default(uuid())
+  title          String
+  type           ElectionType
+  date           DateTime
+  status         ElectionStatus @default(SCHEDULED)
+  isSynthetic    Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  constituencies Constituency[]
+
+  @@index([status, date])
+}
+
+model Constituency {
+  id               String         @id @default(uuid())
+  electionId       String
+  election         Election       @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  code             String         // "NA-118", "PP-147"
+  name             String         // "Lahore-II", "Chishtian"
+  assembly         String         // "National Assembly", "Punjab Assembly"
+  province         String         // "Punjab"
+  district         String         // "Lahore"
+  registeredVoters Int            @default(0)
+  isSynthetic      Boolean        @default(false)
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  contests         ElectionContest[]
+  pollingStations  PollingStation[]
+
+  @@unique([electionId, code])
+  @@index([province, district])
+}
+
+model ElectionContest {
+  id                String               @id @default(uuid())
+  constituencyId    String
+  constituency      Constituency         @relation(fields: [constituencyId], references: [id], onDelete: Cascade)
+  contestTitle      String               // "NA-118 General Contest"
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  candidates        ContestCandidate[]
+  stationLinks      StationContestLink[]
+  submissions       ResultSubmission[]
+  candidateProfiles CandidateProfile[]
+  agentAssignments  PollingAgentAssignment[]
+  invitations       PollingAgentInvitation[]
+
+  @@index([constituencyId])
+}
+
+model ContestCandidate {
+  id                 String            @id @default(uuid())
+  contestId          String
+  contest            ElectionContest   @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  candidateProfileId String?
+  candidateProfile   CandidateProfile? @relation(fields: [candidateProfileId], references: [id], onDelete: SetNull)
+  candidateName      String
+  partyName          String
+  partySymbol        String?
+  ballotNumber       Int
+  createdAt          DateTime          @default(now())
+
+  votes              CandidateVoteEntry[]
+
+  @@unique([contestId, ballotNumber])
+  @@index([contestId])
+}
+
+// -------------------------------------------------------------
+// POLLING STATIONS & CONTEST LINKAGES
+// -------------------------------------------------------------
+
+model PollingStation {
+  id               String               @id @default(uuid())
+  constituencyId   String
+  constituency     Constituency         @relation(fields: [constituencyId], references: [id], onDelete: Cascade)
+  stationNumber    String               // Official ECP station code e.g. "042"
+  name             String
+  
+  province         String
+  division         String?
+  district         String
+  tehsil           String?
+  censusBlockCode  String?
+  area             String
+  fullAddress      String
+  latitude         Float?
+  longitude        Float?
+  
+  registeredVoters Int                  @default(0)
+  maleVoters       Int                  @default(0)
+  femaleVoters     Int                  @default(0)
+  totalBooths      Int                  @default(1)
+  isSynthetic      Boolean              @default(false)
+  
+  createdAt        DateTime             @default(now())
+  updatedAt        DateTime             @updatedAt
+
+  contestLinks     StationContestLink[]
+  assignments      PollingAgentAssignment[]
+  submissions      ResultSubmission[]
+  invitations      PollingAgentInvitation[]
+
+  // Uniqueness guaranteed per constituency (and therefore per election)
+  @@unique([constituencyId, stationNumber])
+  @@index([province, district])
+}
+
+model StationContestLink {
+  id               String          @id @default(uuid())
+  pollingStationId String
+  pollingStation   PollingStation  @relation(fields: [pollingStationId], references: [id], onDelete: Cascade)
+  contestId        String
+  contest          ElectionContest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+
+  @@unique([pollingStationId, contestId])
+  @@index([contestId])
+}
+
+// -------------------------------------------------------------
+// CONTEST-SPECIFIC AGENT ASSIGNMENTS & INVITATIONS
+// -------------------------------------------------------------
+
+model PollingAgentAssignment {
+  id               String         @id @default(uuid())
+  organizationId   String
+  organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  userId           String
+  user             User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  pollingStationId String
+  pollingStation   PollingStation @relation(fields: [pollingStationId], references: [id], onDelete: Restrict)
+  contestId        String
+  contest          ElectionContest @relation(fields: [contestId], references: [id], onDelete: Restrict)
+  
+  assignedByUserId String
+  assignedByUser   User           @relation("AssignedByAgent", fields: [assignedByUserId], references: [id])
+  isPrimary        Boolean        @default(true)
+  status           AccountStatus  @default(ACTIVE)
+  createdAt        DateTime       @default(now())
+
+  // Agent is assigned specifically per contest and station
+  @@unique([userId, contestId, pollingStationId])
+  @@index([organizationId, contestId, pollingStationId])
+}
+
+model PollingAgentInvitation {
+  id               String         @id @default(uuid())
+  organizationId   String
+  organization     Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  pollingStationId String
+  pollingStation   PollingStation @relation(fields: [pollingStationId], references: [id], onDelete: Restrict)
+  contestId        String
+  contest          ElectionContest @relation(fields: [contestId], references: [id], onDelete: Restrict)
+  
+  emailOrPhone     String
+  invitationToken  String         @unique
+  expiresAt        DateTime
+  usedAt           DateTime?
+  createdByUserId  String
+  createdByUser    User           @relation("CreatedInvitations", fields: [createdByUserId], references: [id])
+  createdAt        DateTime       @default(now())
+
+  @@index([invitationToken])
+  @@index([organizationId, contestId])
+}
+
+// -------------------------------------------------------------
+// RESULT SUBMISSIONS, EVIDENCE & CORRECTION LOGS
+// -------------------------------------------------------------
+
+model ResultSubmission {
+  id                 String              @id @default(uuid())
+  organizationId     String
+  organization       Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  contestId          String
+  contest            ElectionContest     @relation(fields: [contestId], references: [id], onDelete: Restrict)
+  pollingStationId   String
+  pollingStation     PollingStation      @relation(fields: [pollingStationId], references: [id], onDelete: Restrict)
+  
+  submittingUserId   String
+  submittingUser     User                @relation("AgentSubmissions", fields: [submittingUserId], references: [id], onDelete: Restrict)
+  
+  version            Int                 @default(1)
+  isLatestAccepted   Boolean             @default(true)
+  
+  // Independent Status Tracking
+  numericalStatus    NumericalStatus     @default(PROVISIONAL_ACCEPTED)
+  evidenceStatus     EvidenceStatus      @default(EVIDENCE_PENDING)
+  verificationStatus VerificationStatus  @default(PENDING_REVIEW)
+  
+  totalBallotsCast   Int
+  validBallots       Int
+  rejectedBallots    Int
+  
+  idempotencyKey     String              @unique
+  submissionTime     DateTime            @default(now())
+  evidenceAttachedAt DateTime?
+
+  voteEntries        CandidateVoteEntry[]
+  evidenceFiles      ResultEvidence[]
+  correctionHistory  ResultCorrectionLog[]
+
+  @@index([organizationId, contestId, pollingStationId])
+  @@index([contestId, isLatestAccepted])
+}
+
+model CandidateVoteEntry {
+  id                 String           @id @default(uuid())
+  submissionId       String
+  submission         ResultSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  contestCandidateId String
+  contestCandidate   ContestCandidate @relation(fields: [contestCandidateId], references: [id], onDelete: Restrict)
+  votesReceived      Int              @default(0)
+
+  @@unique([submissionId, contestCandidateId])
+  @@index([contestCandidateId])
+}
+
+model ResultEvidence {
+  id             String           @id @default(uuid())
+  submissionId   String
+  submission     ResultSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  fileKey        String           // Private S3/MinIO object key
+  mimeType       String
+  fileSize       Int
+  evidenceType   String           @default("FORM_45") // "FORM_45", "FORM_46"
+  uploadedByUserId String
+  createdAt      DateTime         @default(now())
+
+  @@index([submissionId])
+}
+
+model ResultCorrectionLog {
+  id                   String           @id @default(uuid())
+  submissionId         String
+  submission           ResultSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  previousVersion      Int
+  revisedVersion       Int
+  reason               String
+  correctedByUserId    String
+  correctedByUser      User             @relation("AuthoredCorrections", fields: [correctedByUserId], references: [id])
+  previousVoteSnapshot Json
+  revisedVoteSnapshot  Json
+  createdAt            DateTime         @default(now())
+
+  @@index([submissionId])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  userId     String?
+  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action     String   // e.g. "RESULT_PROVISIONAL_ACCEPTED", "EVIDENCE_ATTACHED", "RESULT_CORRECTED"
+  entityType String
+  entityId   String
+  metadata   Json?
+  ipAddress  String?
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  @@index([action, createdAt])
+  @@index([entityType, entityId])
+}

@@ -1,0 +1,10 @@
+{
+  "description": "A role-based election operations platform for political organizations to manage polling teams, submit and verify results, and monitor reporting progress across Pakistan.",
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}
