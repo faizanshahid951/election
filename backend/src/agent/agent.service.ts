@@ -34,8 +34,9 @@ export class AgentService {
       throw new NotFoundException('Election contest not found.');
     }
 
-    // Generate secure single-use 32-byte hex token
-    const invitationToken = crypto.randomBytes(32).toString('hex');
+    // Generate secure single-use 32-byte hex token and store SHA-256 hash in DB
+    const rawInvitationToken = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(rawInvitationToken).digest('hex');
     const expiresAt = new Date(Date.now() + 48 * 60 * 60 * 1000); // 48 hours validity
 
     const invitation = await this.prisma.pollingAgentInvitation.create({
@@ -44,7 +45,7 @@ export class AgentService {
         pollingStationId: dto.pollingStationId,
         contestId: dto.contestId,
         emailOrPhone: dto.emailOrPhone,
-        invitationToken,
+        invitationToken: tokenHash,
         expiresAt,
         createdByUserId: inviterUser.id,
       },
@@ -54,7 +55,7 @@ export class AgentService {
       },
     });
 
-    // Audit Log
+    // Audit Log (Redacting raw token)
     await this.prisma.auditLog.create({
       data: {
         userId: inviterUser.id,
@@ -65,6 +66,7 @@ export class AgentService {
           destination: dto.emailOrPhone,
           pollingStationId: dto.pollingStationId,
           contestId: dto.contestId,
+          tokenHash: tokenHash.slice(0, 10) + '...',
         },
       },
     });
@@ -72,7 +74,7 @@ export class AgentService {
     return {
       message: 'Secure single-use polling agent invitation generated.',
       invitationId: invitation.id,
-      invitationToken: invitation.invitationToken,
+      invitationToken: rawInvitationToken,
       expiresAt: invitation.expiresAt,
       stationNumber: invitation.pollingStation.stationNumber,
       stationName: invitation.pollingStation.name,

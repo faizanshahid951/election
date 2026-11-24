@@ -1,14 +1,20 @@
 import axios from 'axios';
 import { PrismaClient } from '@prisma/client';
+import * as fs from 'fs';
 
 async function testAuthPipeline() {
   const baseURL = 'http://localhost:3000';
   const prisma = new PrismaClient();
 
+  // Read rotated Super Admin password from .env
+  const envContent = fs.readFileSync('.env', 'utf8');
+  const match = envContent.match(/SUPER_ADMIN_PASSWORD="([^"]+)"/);
+  const superAdminPassword = match ? match[1] : 'ChangeMeInProd123!Secure';
+
   console.log('[Test] 1. Logging in as Super Admin...');
   const saRes = await axios.post(baseURL + '/auth/login', {
     emailOrPhone: 'superadmin@electioncommand.internal',
-    password: 'ChangeMeInProd123!Secure',
+    password: superAdminPassword,
   });
   console.log(' -> Super Admin Logged In:', saRes.data.user.role, saRes.data.user.email);
   const saToken = saRes.data.accessToken;

@@ -7,6 +7,7 @@ import {
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import * as crypto from 'crypto';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -108,7 +109,12 @@ export class AuthService {
 
       const isRefreshMatch = await argon2.verify(user.refreshTokenHash, dto.refreshToken);
       if (!isRefreshMatch) {
-        throw new UnauthorizedException('Revoked or invalidated refresh token.');
+        // Refresh token replay attack detected: Invalidate stored token immediately to lock out compromise
+        await this.prisma.user.update({
+          where: { id: user.id },
+          data: { refreshTokenHash: null },
+        });
+        throw new UnauthorizedException('Security Alert: Refresh token replay detected. Session revoked.');
       }
 
       if (user.status !== AccountStatus.ACTIVE) {
@@ -186,9 +192,11 @@ export class AuthService {
   }
 
   async activateAgent(dto: ActivateAgentDto) {
-    // 1. Find invitation token
+    // 1. Hash incoming raw token to compare against SHA-256 database index
+    const tokenHash = crypto.createHash('sha256').update(dto.token).digest('hex');
+
     const invitation = await this.prisma.pollingAgentInvitation.findUnique({
-      where: { invitationToken: dto.token },
+      where: { invitationToken: tokenHash },
       include: {
         organization: true,
         pollingStation: true,

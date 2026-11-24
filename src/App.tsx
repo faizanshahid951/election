@@ -1,6 +1,9 @@
 import { lazy, Suspense, useMemo, useState, useEffect, type ReactNode } from "react";
 import { SeatCommandMap } from "./SeatCommandMap";
 import { AuthModal } from "./AuthModal";
+import { SuperAdminPortal } from "./SuperAdminPortal";
+import { PartyAdminPortal } from "./PartyAdminPortal";
+import { CandidatePortal } from "./CandidatePortal";
 import { authStorage, AuthUser } from "./api";
 
 const OperationsView = lazy(() =>
@@ -647,6 +650,18 @@ export default function App() {
         </header>
 
         <main>
+          {currentUser.role === "SUPER_ADMIN" && (
+            <SuperAdminPortal notify={notify} />
+          )}
+
+          {currentUser.role === "PARTY_ADMIN" && (
+            <PartyAdminPortal notify={notify} />
+          )}
+
+          {currentUser.role === "CANDIDATE" && (
+            <CandidatePortal notify={notify} />
+          )}
+
           {activeNav === "Overview" ? (
             <>
               <div className="demo-banner">
