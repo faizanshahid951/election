@@ -3,6 +3,80 @@ import * as argon2 from 'argon2';
 
 const prisma = new PrismaClient();
 
+const provinces = [
+  ['Punjab', 80],
+  ['Sindh', 45],
+  ['Khyber Pakhtunkhwa', 35],
+  ['Balochistan', 22],
+  ['Islamabad', 8],
+  ['Gilgit-Baltistan', 6],
+  ['AJK', 4],
+] as const;
+
+function generate200SyntheticSeats() {
+  const seats: Array<{
+    code: string;
+    name: string;
+    assembly: string;
+    province: string;
+    district: string;
+    registeredVoters: number;
+  }> = [];
+
+  let provinceIndex = 0;
+  let provinceStart = 0;
+
+  for (let index = 0; index < 200; index += 1) {
+    while (index >= provinceStart + provinces[provinceIndex][1]) {
+      provinceStart += provinces[provinceIndex][1];
+      provinceIndex += 1;
+    }
+    const province = provinces[provinceIndex][0];
+    const code =
+      index === 117
+        ? 'NA-118'
+        : index < 80
+          ? `NA-${index + 1}`
+          : index < 140
+            ? `PP-${index - 79}`
+            : index < 175
+              ? `PS-${index - 139}`
+              : `PA-${index - 174}`;
+
+    const assembly =
+      code.startsWith('NA-')
+        ? 'National Assembly'
+        : code.startsWith('PP-')
+          ? 'Punjab Assembly'
+          : code.startsWith('PS-')
+            ? 'Sindh Assembly'
+            : 'KPK / Provincial Assembly';
+
+    const district =
+      index === 117 || code === 'NA-118'
+        ? 'Lahore'
+        : `${province} District ${((index - provinceStart) % 8) + 1}`;
+
+    const name =
+      code === 'NA-118'
+        ? 'Lahore-II (Synthetic Demo)'
+        : `${district} Seat ${code} (Synthetic Demo)`;
+
+    const registeredVoters = 180000 + ((index * 2311) % 150000);
+
+    seats.push({
+      code,
+      name,
+      assembly,
+      province,
+      district,
+      registeredVoters,
+    });
+  }
+
+  return seats;
+}
+
 async function main() {
   console.log('[Seed] Starting database seed...');
 
@@ -10,6 +84,7 @@ async function main() {
   const superAdminPassword = process.env.SUPER_ADMIN_PASSWORD || 'ChangeMeInProd123!Secure';
   const superAdminName = process.env.SUPER_ADMIN_NAME || 'Platform Super Administrator';
 
+  // 1. Super Admin
   const existingSuperAdmin = await prisma.user.findUnique({
     where: { email: superAdminEmail },
   });
@@ -30,7 +105,7 @@ async function main() {
     console.log(`[Seed] Super Admin already exists: ${existingSuperAdmin.email}`);
   }
 
-  // Demonstration / Synthetic Development Organization
+  // 2. Demonstration / Synthetic Development Organization
   const demoOrgCode = 'DEMO-PRP';
   let demoOrg = await prisma.organization.findUnique({
     where: { code: demoOrgCode },
@@ -49,7 +124,7 @@ async function main() {
     console.log(`[Seed] Demonstration Synthetic Organization created: ${demoOrg.name}`);
   }
 
-  // Demonstration Synthetic Election
+  // 3. Demonstration Synthetic Election
   const electionTitle = '2024 Pakistan General Elections (Synthetic Demo)';
   let demoElection = await prisma.election.findFirst({
     where: { title: electionTitle },
@@ -68,33 +143,41 @@ async function main() {
     console.log(`[Seed] Demonstration Synthetic Election created: ${demoElection.title}`);
   }
 
-  // Demonstration Synthetic Constituency NA-118
-  const constituencyCode = 'NA-118';
-  let demoConstituency = await prisma.constituency.findUnique({
-    where: {
-      electionId_code: {
-        electionId: demoElection.id,
-        code: constituencyCode,
-      },
-    },
+  // 4. Clean up any previous seed discrepancies in Constituency table for this demo election
+  await prisma.electionContest.deleteMany({
+    where: { constituency: { electionId: demoElection.id } },
+  });
+  await prisma.constituency.deleteMany({
+    where: { electionId: demoElection.id },
   });
 
-  if (!demoConstituency) {
-    demoConstituency = await prisma.constituency.create({
+  // 5. Seed exactly 200 Synthetic Constituencies directly extracted from frontend logic
+  const syntheticSeats = generate200SyntheticSeats();
+  console.log(`[Seed] Inserting exactly ${syntheticSeats.length} synthetic demonstration constituencies...`);
+
+  for (const seat of syntheticSeats) {
+    const constituency = await prisma.constituency.create({
       data: {
         electionId: demoElection.id,
-        code: constituencyCode,
-        name: 'Lahore-II (Synthetic Demo)',
-        assembly: 'National Assembly',
-        province: 'Punjab',
-        district: 'Lahore',
-        registeredVoters: 524000,
+        code: seat.code,
+        name: seat.name,
+        assembly: seat.assembly,
+        province: seat.province,
+        district: seat.district,
+        registeredVoters: seat.registeredVoters,
         isSynthetic: true,
       },
     });
-    console.log(`[Seed] Demonstration Synthetic Constituency created: ${demoConstituency.code}`);
+
+    await prisma.electionContest.create({
+      data: {
+        constituencyId: constituency.id,
+        contestTitle: `${seat.code} General Contest (Synthetic)`,
+      },
+    });
   }
 
+  console.log(`[Seed] Successfully inserted exactly ${syntheticSeats.length} synthetic demonstration constituencies.`);
   console.log('[Seed] Database seeding completed successfully.');
 }
 
