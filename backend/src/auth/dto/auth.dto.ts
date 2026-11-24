@@ -1,0 +1,67 @@
+import { IsEmail, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+
+export class LoginDto {
+  @IsString()
+  @IsNotEmpty()
+  emailOrPhone: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(6)
+  password: string;
+}
+
+export class RefreshTokenDto {
+  @IsString()
+  @IsNotEmpty()
+  refreshToken: string;
+}
+
+export class RegisterCandidateDto {
+  @IsString()
+  @IsNotEmpty()
+  fullName: string;
+
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  @IsNotEmpty()
+  phone: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(8)
+  password: string;
+
+  @IsString()
+  @IsNotEmpty()
+  organizationId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  requestedElectionId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  requestedConstituencyCode: string;
+
+  @IsString()
+  @IsOptional()
+  electoralSymbol?: string;
+
+  @IsString()
+  @IsOptional()
+  nationalIdNumber?: string;
+}
+
+export class ActivateAgentDto {
+  @IsString()
+  @IsNotEmpty()
+  token: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(8)
+  password: string;
+}

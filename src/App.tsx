@@ -1,5 +1,7 @@
-import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useState, useEffect, type ReactNode } from "react";
 import { SeatCommandMap } from "./SeatCommandMap";
+import { AuthModal } from "./AuthModal";
+import { authStorage, AuthUser } from "./api";
 
 const OperationsView = lazy(() =>
   import("./Operations").then((module) => ({ default: module.OperationsView })),
@@ -446,6 +448,26 @@ export default function App() {
   const [toast, setToast] = useState("");
   const [search, setSearch] = useState("");
 
+  // Phase 2 Auth State
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+
+  useEffect(() => {
+    const savedUser = authStorage.getUser();
+    if (savedUser) {
+      setCurrentUser(savedUser);
+      // Route by role
+      if (savedUser.role === "POLLING_AGENT") {
+        setActiveNav("Results");
+      }
+    }
+  }, []);
+
+  const handleSignOut = () => {
+    authStorage.clear();
+    setCurrentUser(null);
+    notify("Signed out successfully.");
+  };
+
   const filteredRows = useMemo(
     () =>
       constituencies.filter((row) =>
@@ -460,6 +482,32 @@ export default function App() {
     setToast(message);
     window.setTimeout(() => setToast(""), 2800);
   };
+
+  if (!currentUser) {
+    return (
+      <>
+        <AuthModal
+          onSuccess={(user) => {
+            setCurrentUser(user);
+            if (user.role === "POLLING_AGENT") {
+              setActiveNav("Results");
+            } else if (user.role === "CANDIDATE") {
+              setActiveNav("Overview");
+            } else {
+              setActiveNav("Overview");
+            }
+          }}
+          notify={notify}
+        />
+        {toast && (
+          <aside className="toast" role="status" aria-live="polite">
+            <Icon name="check" size={16} />
+            <span>{toast}</span>
+          </aside>
+        )}
+      </>
+    );
+  }
 
   return (
     <div
@@ -585,13 +633,15 @@ export default function App() {
               <Icon name="notification" />
               <b>6</b>
             </button>
-            <button className="profile-button">
-              <span className="avatar">OH</span>
-              <span className="profile-copy">
-                <strong>Omar Hassan</strong>
-                <small>Central Organization Admin</small>
+            <button className="profile-button" onClick={handleSignOut} title="Click to Sign Out">
+              <span className="avatar">
+                {currentUser?.fullName?.slice(0, 2).toUpperCase() || "EC"}
               </span>
-              <Icon name="chevron" size={15} />
+              <span className="profile-copy">
+                <strong>{currentUser?.fullName}</strong>
+                <small>{currentUser?.role?.replace("_", " ")} {currentUser?.organizationName ? `· ${currentUser.organizationName}` : ""}</small>
+              </span>
+              <Icon name="close" size={15} />
             </button>
           </div>
         </header>
