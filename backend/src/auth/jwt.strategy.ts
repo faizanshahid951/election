@@ -7,6 +7,7 @@ import { AccountStatus } from '@prisma/client';
 
 export interface JwtPayload {
   sub: string;
+  sid: string;
   email: string;
   role: string;
   organizationId?: string | null;
@@ -21,7 +22,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: configService.get<string>('JWT_ACCESS_SECRET') || 'dev_access_secret_election_command_super_long_random_key_123',
+      secretOrKey: configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
     });
   }
 
@@ -40,6 +41,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Authentication failed: User record no longer exists.');
     }
 
+    if (!payload.sid || !user.refreshTokenHash?.startsWith(payload.sid + ':')) {
+      throw new UnauthorizedException('Session has ended.');
+    }
+    if (user.role !== 'SUPER_ADMIN' && !user.organization) throw new UnauthorizedException();
     if (user.status !== AccountStatus.ACTIVE) {
       throw new UnauthorizedException(`Account is not active (Status: ${user.status}). Operational access blocked.`);
     }

@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { api } from "./api";
+import { PartyAdminRequests } from "./PartyAdminRequests";
 
 interface SuperAdminPortalProps {
   notify: (msg: string) => void;
@@ -75,6 +76,8 @@ export function SuperAdminPortal({ notify }: SuperAdminPortalProps) {
   };
 
   return (
+    <>
+    <PartyAdminRequests notify={notify} />
     <section className="ops-panel" style={{ marginTop: "1.5rem" }}>
       <div className="ops-panel-head">
         <div>
@@ -183,5 +186,6 @@ export function SuperAdminPortal({ notify }: SuperAdminPortalProps) {
         </div>
       )}
     </section>
+    </>
   );
 }

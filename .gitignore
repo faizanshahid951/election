@@ -23,6 +23,7 @@ backend/.env
 backend/.env.local
 backend/.env.*.local
 !backend/.env.example
+backend/storage/
 
 # OS files
 .DS_Store

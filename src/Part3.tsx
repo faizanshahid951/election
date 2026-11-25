@@ -1,4 +1,6 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, authStorage } from "./api";
+import { VerificationWorkspace } from "./VerificationWorkspace";
 
 type Props = {
   activeView: string;
@@ -200,7 +202,7 @@ function PageHeading({
   return (
     <div className="p3-heading">
       <div>
-        <span>Election Command / General Election · Demo 2028</span>
+        <span>Election Command / Authorized assignment</span>
         <h1>{title}</h1>
         <p>{description}</p>
       </div>
@@ -209,30 +211,25 @@ function PageHeading({
   );
 }
 
-const candidates = [
-  {
-    name: "Amina Qureshi",
-    party: "People’s Reform Party",
-    symbol: "Kite",
-    value: "486",
-    suggested: "486",
-  },
-  {
-    name: "Hamid Mirza",
-    party: "National Progress League",
-    symbol: "Lamp",
-    value: "412",
-    suggested: "472",
-  },
-  { name: "Zoya Khan", party: "Independent", symbol: "Pen", value: "68", suggested: "68" },
-  {
-    name: "Danish Ali",
-    party: "Civic Justice Movement",
-    symbol: "Tree",
-    value: "21",
-    suggested: "21",
-  },
-];
+function latestAcceptedFor(history: any[], assignment: any) {
+  if (!assignment) return null;
+  return (
+    history.find(
+      (item) =>
+        item.isLatestAccepted &&
+        (item.pollingStation?.id === assignment.pollingStationId || item.pollingStationId === assignment.pollingStationId) &&
+        (item.contest?.id === assignment.contestId || item.contestId === assignment.contestId),
+    ) || null
+  );
+}
+
+function hydrateVotes(row: any) {
+  const next: Record<string, string> = {};
+  for (const entry of row?.voteEntries || []) {
+    if (entry.contestCandidateId != null) next[entry.contestCandidateId] = String(entry.votesReceived ?? "");
+  }
+  return next;
+}
 
 function PhoneShell({
   screen,
@@ -253,7 +250,7 @@ function PhoneShell({
       </div>
       <div className={`agent-connection ${offline ? "offline" : ""}`}>
         <span />
-        {offline ? "Offline · changes saved on device" : "Live · synced 19:43 PKT"}
+        {offline ? "Offline · changes saved on device" : "Live · authorized assignment"}
       </div>
       <div className="phone-screen">{children}</div>
       {["home", "station", "receipt", "correction", "offline"].includes(screen) && (
@@ -272,7 +269,6 @@ function PhoneShell({
             >
               <I name={icon as IconName} size={18} />
               <span>{label}</span>
-              {label === "Alerts" && <b>1</b>}
             </button>
           ))}
         </nav>
@@ -312,6 +308,189 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
   const [evidenceReady, setEvidenceReady] = useState(false);
   const [confirmZero, setConfirmZero] = useState(false);
   const [workflowStep, setWorkflowStep] = useState(0);
+  const [assignments, setAssignments] = useState<any[]>([]);
+  const [selected, setSelected] = useState(0);
+  const [votes, setVotes] = useState<Record<string, string>>({});
+  const [validBallots, setValidBallots] = useState("");
+  const [rejectedBallots, setRejectedBallots] = useState("");
+  const [formError, setFormError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [receipt, setReceipt] = useState<any>(null);
+  const [history, setHistory] = useState<any[]>([]);
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null);
+  const [reason, setReason] = useState("");
+  const [correcting, setCorrecting] = useState(false);
+  const profile = authStorage.getUser();
+  const assignment = assignments[selected];
+  const ballot = assignment?.contest?.candidates || [];
+  const stationLabel = assignment
+    ? `${assignment.contest?.constituency?.code || ""}-${assignment.pollingStation?.stationNumber}`
+    : "No assignment";
+  const place = assignment?.pollingStation?.name || "No polling station assigned";
+  const area = assignment?.pollingStation?.area || assignment?.pollingStation?.fullAddress || "";
+  const electionTitle = assignment?.contest?.constituency?.election?.title || "No active election";
+  const latestAccepted = latestAcceptedFor(history, assignment);
+  const stationHistory = history.filter(
+    (item) =>
+      item.pollingStation?.id === assignment?.pollingStationId || item.pollingStationId === assignment?.pollingStationId,
+  );
+  const initials = (profile?.fullName || "PA")
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0])
+    .join("")
+    .toUpperCase();
+  const idempotencyKey = useMemo(() => crypto.randomUUID(), [selected, receipt?.id, correcting]);
+
+  useEffect(() => {
+    if (profile?.role !== "POLLING_AGENT") return;
+    api
+      .get("/agents/results/assignments")
+      .then((rows) => {
+        setAssignments(rows);
+        if (rows.length) setAccepted(true);
+      })
+      .catch((error) => setFormError(error.message));
+    api.get("/agents/results/my-submissions").then(setHistory).catch(() => setHistory([]));
+  }, [profile?.role, receipt?.id]);
+
+  useEffect(() => {
+    if (!latestAccepted) return;
+    setReceipt(latestAccepted);
+    setVotes(hydrateVotes(latestAccepted));
+    setValidBallots(latestAccepted.validBallots == null ? "" : String(latestAccepted.validBallots));
+    setRejectedBallots(latestAccepted.rejectedBallots == null ? "" : String(latestAccepted.rejectedBallots));
+  }, [latestAccepted?.id, latestAccepted?.version]);
+
+  const numbers = () => {
+    const parsed = ballot.map((candidate: { id: string }) => ({
+      contestCandidateId: candidate.id,
+      votesReceived: votes[candidate.id] === undefined || votes[candidate.id] === "" ? null : Number(votes[candidate.id]),
+    }));
+    const valid = validBallots === "" ? null : Number(validBallots);
+    const rejected = rejectedBallots === "" ? null : Number(rejectedBallots);
+    return { parsed, valid, rejected };
+  };
+
+  const clientIssues = () => {
+    const { parsed, valid, rejected } = numbers();
+    if (parsed.some((row: { votesReceived: number | null }) => row.votesReceived === null || !Number.isInteger(row.votesReceived) || row.votesReceived < 0)) {
+      return "Enter a nonnegative whole number for every candidate. Empty is not zero.";
+    }
+    if (valid === null || rejected === null || !Number.isInteger(valid) || !Number.isInteger(rejected)) {
+      return "Enter valid and rejected ballot counts. Empty is not zero.";
+    }
+    const sum = parsed.reduce((total: number, row: { votesReceived: number | null }) => total + (row.votesReceived || 0), 0);
+    if (sum !== valid) return "The sum of candidate votes must equal the valid ballot count.";
+    if (valid + rejected !== valid + rejected) return "";
+    return "";
+  };
+
+  const submitResult = async () => {
+    const issue = clientIssues();
+    if (issue) {
+      setFormError(issue);
+      notify(issue);
+      return;
+    }
+    if (offline) {
+      notify("Offline submission is not available in this release.");
+      return;
+    }
+    const { parsed, valid, rejected } = numbers();
+    setBusy(true);
+    setFormError("");
+    try {
+      const body = {
+        pollingStationId: assignment.pollingStationId,
+        contestId: assignment.contestId,
+        idempotencyKey,
+        totalBallotsCast: (valid || 0) + (rejected || 0),
+        validBallots: valid,
+        rejectedBallots: rejected,
+        votes: parsed,
+      };
+      if (correcting || latestAccepted) {
+        throw new Error("Submitted result numbers are immutable and cannot be edited.");
+      }
+      const saved = await api.post("/agents/results/submit", body);
+      setReceipt(saved);
+      setCorrecting(false);
+      if (evidenceFile) {
+        const form = new FormData();
+        form.append("file", evidenceFile);
+        await api.file(`/agents/results/${saved.id}/evidence`, { method: "POST", body: form });
+        saved.evidenceStatus = "UPLOADED";
+        setReceipt({ ...saved, evidenceStatus: saved.evidenceStatus });
+      }
+      const rows = await api.get("/agents/results/my-submissions").catch(() => history);
+      setHistory(rows);
+      go("receipt", 7);
+      notify("Internal provisional result accepted");
+    } catch (error: any) {
+      const message = String(error.message || error);
+      if (/already exists|correction instead/i.test(message)) {
+        setCorrecting(true);
+        if (latestAccepted) setReceipt(latestAccepted);
+        setFormError("This station already has an accepted result. Numbers cannot be changed.");
+        notify("This station already has an accepted result. Numbers cannot be changed.");
+      } else if (/changed|expected version|conflict/i.test(message)) {
+        setFormError("Someone else updated this result. Reload the current version and try again.");
+        notify("Someone else updated this result. Reload the current version and try again.");
+        api.get("/agents/results/my-submissions").then(setHistory).catch(() => undefined);
+      } else {
+        setFormError(message);
+        notify(message);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const beginSubmit = () => {
+    if (latestAccepted) {
+      beginCorrect();
+      return;
+    }
+    setReceipt(null);
+    setCorrecting(false);
+    setReason("");
+    setVotes({});
+    setValidBallots("");
+    setRejectedBallots("");
+    setEvidenceFile(null);
+    setEvidenceReady(false);
+    go("confirm", 2);
+  };
+
+  const beginCorrect = () => {
+    notify("Submitted result numbers are immutable and cannot be edited.");
+  };
+
+  const uploadEvidence = async () => {
+    const current = receipt || latestAccepted;
+    if (!current?.id || !evidenceFile) {
+      notify("Select a Form-45 image first.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const form = new FormData();
+      form.append("file", evidenceFile);
+      await api.file(`/agents/results/${current.id}/evidence`, { method: "POST", body: form });
+      const updated = await api.get(`/agents/results/${current.id}`);
+      setReceipt(updated);
+      const rows = await api.get("/agents/results/my-submissions").catch(() => history);
+      setHistory(rows);
+      notify("Form-45 evidence attached to this submission.");
+    } catch (error: any) {
+      notify(error.message);
+      setFormError(error.message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const go = (next: AgentScreen, step?: number) => {
     setScreen(next);
@@ -399,26 +578,29 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
           <div className="journey-callout">
             <I name="shield" />
             <p>
-              <strong>Authorized station scope</strong>NA-118-042 · Booth 2 only
+              <strong>Authorized station scope</strong>
+              {stationLabel}
             </p>
           </div>
-          <button className="correction-demo" onClick={() => go("correction")}>
+          <button className="correction-demo" onClick={beginCorrect} disabled={!latestAccepted}>
             <I name="message" />
             <span>
-              <strong>Preview correction journey</strong>One correction request received
+              <strong>Correct Result</strong>
+              {latestAccepted
+                ? `Version ${latestAccepted.version} accepted · previous versions stay in history`
+                : "No accepted result for this station yet"}
             </span>
             <I name="arrow" size={16} />
           </button>
           <button
             className="offline-demo"
             onClick={() => {
-              setOffline(true);
-              go("offline");
+              notify("Offline queue is not available in this release.");
             }}
           >
             <I name="cloud" />
             <span>
-              <strong>Preview offline queue</strong>Drafts, uploads, retry, and sync state
+              <strong>Offline queue</strong>Unavailable in this release
             </span>
             <I name="arrow" size={16} />
           </button>
@@ -430,9 +612,9 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
               <AgentHeader
                 title="Election Command"
                 right={
-                  <button className="agent-bell" onClick={() => go("correction")}>
+                  <button className="agent-bell" onClick={beginCorrect} aria-label="Corrections">
                     <I name="bell" />
-                    <b>1</b>
+                    {latestAccepted ? <b>{latestAccepted.version}</b> : null}
                   </button>
                 }
               />
@@ -440,14 +622,14 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                 <div className="agent-greeting">
                   <div>
                     <span>Good evening</span>
-                    <h2>Rabia Noor</h2>
+                    <h2>{profile?.fullName || "Polling agent"}</h2>
                   </div>
-                  <span className="agent-avatar">RN</span>
+                  <span className="agent-avatar">{initials}</span>
                 </div>
                 <div className="mobile-election">
                   <span>Active election</span>
-                  <strong>General Election · Demo 2028</strong>
-                  <small>Fictional demonstration environment</small>
+                  <strong>{electionTitle}</strong>
+                  <small>{assignment ? "Assigned from PostgreSQL" : "No assignment loaded"}</small>
                 </div>
                 {!accepted ? (
                   <button className="appointment-card pending" onClick={() => go("invitation")}>
@@ -457,7 +639,7 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                     <div>
                       <small>Action required</small>
                       <strong>Accept your appointment</strong>
-                      <span>NA-118-042 · Primary polling agent</span>
+                      <span>{stationLabel}</span>
                     </div>
                     <I name="arrow" />
                   </button>
@@ -468,7 +650,7 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                     </span>
                     <div>
                       <small>Appointment accepted</small>
-                      <strong>NA-118-042 · Booth 2</strong>
+                      <strong>{stationLabel}</strong>
                       <span>Accreditation: Pending</span>
                     </div>
                     <Pill tone="amber">Pending</Pill>
@@ -479,74 +661,70 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                     <span>Your active location</span>
                     <Pill tone="green">Assigned</Pill>
                   </div>
-                  <h3>Government Girls High School</h3>
+                  {assignments.length > 1 && (
+                    <label>
+                      Select station
+                      <select
+                        aria-label="Assigned station"
+                        value={String(selected)}
+                        onChange={(event) => setSelected(Number(event.target.value))}
+                      >
+                        {assignments.map((row, index) => (
+                          <option key={row.id || index} value={index}>
+                            {row.contest?.constituency?.code || ""}-{row.pollingStation?.stationNumber} · {row.pollingStation?.name}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  <h3>{place}</h3>
                   <p>
-                    <I name="pin" size={15} /> Model Town, Lahore
+                    <I name="pin" size={15} /> {area || "Assigned station"}
                   </p>
                   <dl>
                     <div>
                       <dt>Station</dt>
-                      <dd>NA-118-042</dd>
+                      <dd>{stationLabel}</dd>
                     </div>
                     <div>
-                      <dt>Booth</dt>
-                      <dd>2 · Female</dd>
+                      <dt>Contest</dt>
+                      <dd>{assignment?.contest?.contestTitle || "—"}</dd>
                     </div>
                   </dl>
                   <button onClick={() => go("station")}>
                     View location details <I name="arrow" size={16} />
                   </button>
                 </div>
-                <div className="task-card">
-                  <div className="mobile-section-title">
-                    <strong>Today’s tasks</strong>
-                    <span>2 of 4 complete</span>
-                  </div>
-                  {[
-                    ["Confirm station details", true],
-                    ["Complete readiness checklist", true],
-                    ["Submit result with evidence", false],
-                    ["Confirm successful sync", false],
-                  ].map((task) => (
-                    <div key={task[0]}>
-                      <span className={task[1] ? "done" : ""}>
-                        {task[1] && <I name="check" size={12} />}
-                      </span>
-                      <p>{task[0]}</p>
+                {latestAccepted && (
+                  <div className="task-card">
+                    <div className="mobile-section-title">
+                      <strong>Latest accepted result</strong>
+                      <span>Version {latestAccepted.version}</span>
                     </div>
-                  ))}
-                </div>
-                <button
-                  className="mobile-primary"
-                  disabled={!accepted}
-                  onClick={() => go("confirm", 2)}
-                >
-                  <I name="camera" /> Submit station result
+                    <div>
+                      <p>
+                        Valid {latestAccepted.validBallots ?? "—"} · Rejected {latestAccepted.rejectedBallots ?? "—"} ·
+                        Status {latestAccepted.numericalStatus}
+                      </p>
+                    </div>
+                  </div>
+                )}
+                <button className="mobile-primary" disabled={!accepted} onClick={latestAccepted ? beginCorrect : beginSubmit}>
+                  <I name="camera" /> {latestAccepted ? "Correct Result" : "Submit station result"}
                 </button>
                 {!accepted && (
                   <small className="button-helper">
-                    Accept the appointment before submitting authorized records.
+                    You must be assigned to a station before submitting authorized records.
                   </small>
                 )}
                 <div className="mobile-secondary-grid">
-                  <button onClick={() => notify("Document upload opened")}>
+                  <button onClick={() => go("evidence")}>
                     <I name="upload" />
-                    <span>Upload document</span>
+                    <span>Upload Form-45</span>
                   </button>
-                  <button onClick={() => notify("Issue report form opened")}>
+                  <button onClick={() => notify("Incident reporting is not available in this release.")}>
                     <I name="warning" />
                     <span>Report issue</span>
-                  </button>
-                </div>
-                <div className="coordinator-card">
-                  <span className="agent-avatar small">FA</span>
-                  <div>
-                    <small>Your coordinator</small>
-                    <strong>Faisal Ahmed</strong>
-                    <span>Usually responds within 5 minutes</span>
-                  </div>
-                  <button onClick={() => notify("Coordinator message thread opened")}>
-                    <I name="message" />
                   </button>
                 </div>
               </div>
@@ -563,34 +741,30 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                   </span>
                   <small>Appointment invitation</small>
                   <h2>Primary polling agent</h2>
-                  <p>You have been nominated by People’s Reform Alliance.</p>
+                  <p>
+                    {profile?.organizationName
+                      ? `You are assigned for ${profile.organizationName}.`
+                      : "You are assigned from an authorized invitation."}
+                  </p>
                 </div>
                 <div className="scope-card">
                   <h3>Your assigned location</h3>
                   <dl>
                     <div>
                       <dt>Election</dt>
-                      <dd>General Election · Demo 2028</dd>
+                      <dd>{electionTitle}</dd>
                     </div>
                     <div>
                       <dt>Constituency</dt>
-                      <dd>NA-118 · Lahore-II</dd>
+                      <dd>{assignment?.contest?.constituency?.code || "—"}</dd>
                     </div>
                     <div>
                       <dt>Station</dt>
-                      <dd>NA-118-042</dd>
+                      <dd>{stationLabel}</dd>
                     </div>
                     <div>
-                      <dt>Booth</dt>
-                      <dd>2 · Female</dd>
-                    </div>
-                    <div>
-                      <dt>Nominated by</dt>
-                      <dd>Omar Hassan</dd>
-                    </div>
-                    <div>
-                      <dt>Invitation expires</dt>
-                      <dd>17 Aug · 23:59 PKT</dd>
+                      <dt>Location</dt>
+                      <dd>{place}</dd>
                     </div>
                   </dl>
                 </div>
@@ -650,24 +824,24 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                 </div>
                 <div className="station-mobile-detail">
                   <Pill tone="green">Active assignment</Pill>
-                  <h2>Government Girls High School</h2>
-                  <p>Model Town, Lahore</p>
+                  <h2>{place}</h2>
+                  <p>{area}</p>
                   <dl>
                     <div>
                       <dt>Station code</dt>
-                      <dd>NA-118-042</dd>
+                      <dd>{stationLabel}</dd>
                     </div>
                     <div>
-                      <dt>Assigned booth</dt>
-                      <dd>2 · Female</dd>
+                      <dt>Contest</dt>
+                      <dd>{assignment?.contest?.contestTitle || "—"}</dd>
                     </div>
                     <div>
                       <dt>Reporting role</dt>
-                      <dd>Primary polling agent</dd>
+                      <dd>Polling agent</dd>
                     </div>
                     <div>
                       <dt>Registered voters</dt>
-                      <dd>1,284 · source v5</dd>
+                      <dd>{assignment?.pollingStation?.registeredVoters ?? "—"}</dd>
                     </div>
                   </dl>
                 </div>
@@ -685,7 +859,10 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                     </label>
                   ))}
                 </div>
-                <button className="mobile-primary" onClick={() => go("confirm", 2)}>
+                <button className="mobile-primary" onClick={() => {
+                    setReceipt(null);
+                    go("confirm", 2);
+                  }}>
                   Start result submission <I name="arrow" />
                 </button>
               </div>
@@ -709,19 +886,33 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                 </div>
                 <div className="confirm-location-card">
                   <span>Current entry location</span>
-                  <h3>NA-118-042</h3>
-                  <strong>Government Girls High School</strong>
-                  <p>Booth 2 · Female · Model Town, Lahore</p>
+                  <h3>{stationLabel}</h3>
+                  <strong>{place}</strong>
+                  <p>{area}</p>
                   <dl>
                     <div>
                       <dt>Election</dt>
-                      <dd>General Election · Demo 2028</dd>
+                      <dd>{electionTitle}</dd>
                     </div>
                     <div>
                       <dt>Constituency</dt>
-                      <dd>NA-118 · Lahore-II</dd>
+                      <dd>
+                        {assignment?.contest?.constituency?.code} · {assignment?.contest?.constituency?.name}
+                      </dd>
                     </div>
                   </dl>
+                  {assignments.length > 1 && (
+                    <label>
+                      Assignment
+                      <select value={selected} onChange={(event) => setSelected(Number(event.target.value))}>
+                        {assignments.map((item, index) => (
+                          <option value={index} key={item.id}>
+                            {item.pollingStation?.stationNumber} · {item.contest?.contestTitle}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 </div>
                 <label className="mobile-confirm-check">
                   <input type="checkbox" defaultChecked />
@@ -754,8 +945,8 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                 <div className="active-location-strip">
                   <I name="pin" size={14} />
                   <div>
-                    <span>NA-118-042 · Booth 2</span>
-                    <small>Government Girls High School</small>
+                    <span>{stationLabel}</span>
+                    <small>{place}</small>
                   </div>
                 </div>
                 <div className="mobile-step-title compact">
@@ -769,23 +960,39 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                     </span>
                     <h3>Add result evidence</h3>
                     <p>Use your camera for the clearest image or select an existing photo.</p>
-                    <button onClick={() => setEvidenceReady(true)}>
+                    <label>
                       <I name="camera" /> Open camera
-                    </button>
-                    <button onClick={() => setEvidenceReady(true)} className="gallery">
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        capture="environment"
+                        onChange={(event) => {
+                          const next = event.target.files?.[0] || null;
+                          setEvidenceFile(next);
+                          setEvidenceReady(Boolean(next));
+                        }}
+                      />
+                    </label>
+                    <label className="gallery">
                       <I name="image" /> Choose from gallery
-                    </button>
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={(event) => {
+                          const next = event.target.files?.[0] || null;
+                          setEvidenceFile(next);
+                          setEvidenceReady(Boolean(next));
+                        }}
+                      />
+                    </label>
                   </div>
                 ) : (
                   <div className="evidence-ready">
                     <div className="document-thumb">
                       <div className="paper-mock">
-                        <span>FORM 45 · DEMO</span>
-                        <strong>NA-118-042</strong>
-                        {[80, 65, 90, 50, 72].map((width, index) => (
-                          <i style={{ width: `${width}%` }} key={index} />
-                        ))}
-                        <b>486 &nbsp; 412 &nbsp; 68 &nbsp; 21</b>
+                        <span>FORM-45</span>
+                        <strong>{stationLabel}</strong>
+                        <b>{evidenceFile?.name || "Selected image"}</b>
                       </div>
                       <span className="page-count">1 / 1</span>
                     </div>
@@ -817,7 +1024,7 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                       </div>
                       <div>
                         <dt>Captured</dt>
-                        <dd>14 Aug · 19:31 PKT</dd>
+                        <dd>{new Date().toLocaleString()}</dd>
                       </div>
                       <div>
                         <dt>Source</dt>
@@ -839,7 +1046,10 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                 <button
                   className="mobile-primary"
                   disabled={!evidenceReady}
-                  onClick={() => go("entry", 4)}
+                  onClick={async () => {
+                    if ((receipt || latestAccepted) && evidenceFile) await uploadEvidence();
+                    go(correcting || latestAccepted ? "entry" : "entry", 4);
+                  }}
                 >
                   Use evidence & continue <I name="arrow" />
                 </button>
@@ -858,47 +1068,58 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                 <div className="active-location-strip">
                   <I name="pin" size={14} />
                   <div>
-                    <span>NA-118-042 · Booth 2</span>
-                    <small>Station result form · Page 1</small>
+                    <span>{stationLabel}</span>
+                    <small>{assignment?.contest?.contestTitle || "Ballot"}</small>
                   </div>
                 </div>
-                <div className="ocr-note">
-                  <I name="file" />
-                  <p>
-                    <strong>Suggested values available</strong>OCR suggestions must be checked and
-                    manually confirmed.
-                  </p>
-                </div>
+                {correcting || latestAccepted ? (
+                  <div className="ocr-note">
+                    <I name="file" />
+                    <p>
+                      <strong>Correcting version {receipt?.version || latestAccepted?.version}</strong>
+                      Enter revised numbers. Empty is not treated as zero.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="ocr-note">
+                    <I name="file" />
+                    <p>
+                      <strong>Enter observed counts</strong>
+                      There are no suggested OCR values in this release.
+                    </p>
+                  </div>
+                )}
                 <div className="candidate-inputs">
-                  {candidates.map((candidate, index) => (
-                    <label className={index === 1 ? "suggestion-diff" : ""} key={candidate.name}>
-                      <span className="candidate-symbol">{candidate.symbol[0]}</span>
+                  {ballot.map((candidate: { id: string; partySymbol?: string; candidateName?: string; partyName?: string }) => (
+                    <label key={candidate.id}>
+                      <span className="candidate-symbol">{(candidate.partySymbol || candidate.candidateName || "?").slice(0, 1)}</span>
                       <div>
-                        <strong>{candidate.name}</strong>
-                        <small>{candidate.party}</small>
-                        {index === 1 && <em>Suggested: {candidate.suggested} · check image</em>}
+                        <strong>{candidate.candidateName}</strong>
+                        <small>{candidate.partyName}</small>
                       </div>
                       <input
                         inputMode="numeric"
-                        defaultValue={candidate.value}
-                        aria-label={`${candidate.name} votes`}
+                        value={votes[candidate.id] ?? ""}
+                        placeholder="Required"
+                        aria-label={`${candidate.candidateName} votes`}
+                        onChange={(event) => setVotes({ ...votes, [candidate.id]: event.target.value })}
                       />
                     </label>
                   ))}
+                  {!ballot.length && <p>No ballot is loaded for this assignment.</p>}
                 </div>
                 <div className="totals-inputs">
                   <label>
                     <span>Total valid votes</span>
-                    <input inputMode="numeric" defaultValue="987" />
+                    <input inputMode="numeric" value={validBallots} placeholder="Required" onChange={(event) => setValidBallots(event.target.value)} />
                   </label>
                   <label>
                     <span>Rejected votes</span>
-                    <input inputMode="numeric" defaultValue="13" />
+                    <input inputMode="numeric" value={rejectedBallots} placeholder="Required" onChange={(event) => setRejectedBallots(event.target.value)} />
                   </label>
-                  <label className="empty-field">
-                    <span>Other total (optional)</span>
-                    <input inputMode="numeric" placeholder="Not entered" />
-                    <small>Empty is not treated as zero.</small>
+                  <label>
+                    <span>Total ballots cast</span>
+                    <input readOnly value={validBallots !== "" && rejectedBallots !== "" ? String(Number(validBallots) + Number(rejectedBallots)) : ""} placeholder="Valid plus rejected" />
                   </label>
                 </div>
                 <label className="zero-confirm">
@@ -936,23 +1157,35 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                 <div className="validation-summary">
                   <div>
                     <span>Candidate vote sum</span>
-                    <strong>987</strong>
+                    <strong>{ballot.reduce((total: number, candidate: { id: string }) => total + Number(votes[candidate.id] || 0), 0)}</strong>
                   </div>
                   <div>
                     <span>Entered valid votes</span>
-                    <strong>987</strong>
+                    <strong>{validBallots || "—"}</strong>
                   </div>
                   <div>
                     <span>Total ballots accounted</span>
-                    <strong>1,000</strong>
+                    <strong>{validBallots !== "" && rejectedBallots !== "" ? Number(validBallots) + Number(rejectedBallots) : "—"}</strong>
                   </div>
                 </div>
+                {formError && <div className="validation-warning"><p>{formError}</p></div>}
                 <div className="validation-checks">
                   {[
-                    ["Candidate sum equals valid votes", "987 = 987", "pass"],
-                    ["Evidence attached", "1 original image · readable", "pass"],
-                    ["Duplicate station submission", "No active duplicate found", "pass"],
-                    ["OCR discrepancy reviewed", "Hamid Mirza: suggested 472, entered 412", "warn"],
+                    [
+                      "Candidate sum equals valid votes",
+                      `${ballot.reduce((total: number, candidate: { id: string }) => total + Number(votes[candidate.id] || 0), 0)} = ${validBallots || "—"}`,
+                      clientIssues() ? "warn" : "pass",
+                    ],
+                    [
+                      "Evidence attached",
+                      evidenceFile ? evidenceFile.name : receipt?.evidenceStatus || "Not attached yet",
+                      evidenceFile || receipt?.evidenceStatus === "UPLOADED" ? "pass" : "warn",
+                    ],
+                    [
+                      "Existing accepted result",
+                      latestAccepted ? `Version ${latestAccepted.version} will be superseded` : "None — this will be a new submission",
+                      "pass",
+                    ],
                   ].map((check) => (
                     <div key={check[0]} className={check[2]}>
                       <span>
@@ -962,16 +1195,8 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                         <strong>{check[0]}</strong>
                         <small>{check[1]}</small>
                       </div>
-                      {check[2] === "warn" && <button onClick={() => go("entry")}>Review</button>}
                     </div>
                   ))}
-                </div>
-                <div className="validation-warning">
-                  <I name="warning" />
-                  <p>
-                    <strong>One non-blocking warning</strong>The entered value differs from the OCR
-                    suggestion. Your manually checked value will be submitted.
-                  </p>
                 </div>
               </div>
               <div className="mobile-sticky-actions single">
@@ -993,17 +1218,14 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                 <div className="active-location-strip">
                   <I name="pin" size={14} />
                   <div>
-                    <span>NA-118-042 · Booth 2</span>
+                    <span>{stationLabel}</span>
                     <small>Review all values before submission</small>
                   </div>
                 </div>
                 <div className="review-evidence-mobile">
                   <div className="paper-mock small">
-                    <span>FORM 45 · DEMO</span>
-                    {[80, 65, 90, 50].map((width, index) => (
-                      <i style={{ width: `${width}%` }} key={index} />
-                    ))}
-                    <b>486 · 412 · 68 · 21</b>
+                    <span>FORM-45</span>
+                    <b>{evidenceFile?.name || receipt?.evidenceStatus || "No image selected"}</b>
                   </div>
                   <div>
                     <strong>Station result form</strong>
@@ -1013,22 +1235,22 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                 </div>
                 <div className="review-values-mobile">
                   <h3>Candidate votes</h3>
-                  {candidates.map((candidate) => (
-                    <div key={candidate.name}>
+                  {ballot.map((candidate: { id: string; partySymbol?: string; candidateName?: string; partyName?: string }) => (
+                    <div key={candidate.id}>
                       <span>
-                        <strong>{candidate.name}</strong>
-                        <small>{candidate.party}</small>
+                        <strong>{candidate.candidateName}</strong>
+                        <small>{candidate.partyName}</small>
                       </span>
-                      <b>{candidate.value}</b>
+                      <b>{votes[candidate.id] || "—"}</b>
                     </div>
                   ))}
                   <div className="review-total">
                     <span>Total valid votes</span>
-                    <b>987</b>
+                    <b>{validBallots || "—"}</b>
                   </div>
                   <div>
                     <span>Rejected votes</span>
-                    <b>13</b>
+                    <b>{rejectedBallots || "—"}</b>
                   </div>
                 </div>
                 <label className="mobile-confirm-check">
@@ -1038,6 +1260,17 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                     shown above.
                   </span>
                 </label>
+                {(correcting || latestAccepted) && (
+                  <label>
+                    Correction reason
+                    <input
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
+                      placeholder="Required — why this result is being corrected"
+                    />
+                  </label>
+                )}
+                {formError && <p role="alert">{formError}</p>}
                 {offline && (
                   <div className="offline-save-note">
                     <I name="cloud" />
@@ -1050,16 +1283,10 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
               <div className="mobile-sticky-actions single">
                 <button
                   className="mobile-primary"
-                  onClick={() => {
-                    if (offline) go("offline");
-                    else go("receipt", 7);
-                    notify(
-                      offline ? "Submission added to offline queue" : "Result submitted for review",
-                    );
-                  }}
+                  disabled={busy || ((correcting || latestAccepted) && !reason.trim())}
+                  onClick={submitResult}
                 >
-                  {offline ? "Save to offline queue" : "Submit result"}{" "}
-                  <I name={offline ? "cloud" : "upload"} />
+                  {busy ? "Submitting…" : correcting || latestAccepted ? "Submit correction" : "Submit result"} <I name="upload" />
                 </button>
               </div>
             </>
@@ -1072,38 +1299,34 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                 <span className="receipt-check">
                   <I name="check" size={30} />
                 </span>
-                <Pill tone="amber">Pending review</Pill>
-                <h2>Submission received</h2>
-                <p>Your result was submitted successfully. It is not verified yet.</p>
+                <Pill tone="green">Internal provisional</Pill>
+                <h2>Submission accepted</h2>
+                <p>This is an internal provisional result. It is not an official declaration.</p>
                 <div className="receipt-mobile-card">
                   <div>
                     <span>Submission ID</span>
-                    <strong>SUB-28-118-042-B2-V1</strong>
+                    <strong>{receipt?.id || "—"}</strong>
                   </div>
                   <dl>
                     <div>
                       <dt>Station</dt>
-                      <dd>NA-118-042 · Booth 2</dd>
+                      <dd>{stationLabel}</dd>
                     </div>
                     <div>
                       <dt>Submitted</dt>
-                      <dd>14 Aug · 19:44 PKT</dd>
+                      <dd>{receipt?.submissionTime ? new Date(receipt.submissionTime).toLocaleString() : "—"}</dd>
                     </div>
                     <div>
-                      <dt>Submitter</dt>
-                      <dd>Rabia Noor</dd>
+                      <dt>Status</dt>
+                      <dd>{receipt?.numericalStatus || "—"}</dd>
                     </div>
                     <div>
-                      <dt>Source</dt>
-                      <dd>Agent-reported</dd>
+                      <dt>Evidence</dt>
+                      <dd>{receipt?.evidenceStatus || "EVIDENCE_PENDING"}</dd>
                     </div>
                     <div>
-                      <dt>Review</dt>
-                      <dd>Submitted</dd>
-                    </div>
-                    <div>
-                      <dt>Sync</dt>
-                      <dd>Complete</dd>
+                      <dt>Version</dt>
+                      <dd>{receipt?.version || "—"}</dd>
                     </div>
                   </dl>
                 </div>
@@ -1114,11 +1337,24 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                     with the evidence. You’ll be notified if a correction is needed.
                   </p>
                 </div>
-                <button
-                  className="mobile-secondary"
-                  onClick={() => notify("Submission detail opened")}
-                >
-                  View submitted record
+                {stationHistory.length > 1 && (
+                  <div className="receipt-info">
+                    <p>
+                      <strong>History</strong>
+                      {stationHistory.length} versions on this station. Totals use only the latest accepted version.
+                    </p>
+                    <ul>
+                      {stationHistory.map((item) => (
+                        <li key={item.id}>
+                          v{item.version} · {item.numericalStatus} · valid {item.validBallots ?? "—"}
+                          {item.isLatestAccepted ? " · current" : ""}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+                <button className="mobile-secondary" onClick={beginCorrect}>
+                  Correct Result
                 </button>
                 <button className="mobile-link" onClick={() => go("home")}>
                   Return to home
@@ -1136,72 +1372,56 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                     <I name="edit" />
                   </span>
                   <Pill tone="red">Action required</Pill>
-                  <h2>Check Hamid Mirza’s votes</h2>
-                  <p>
-                    A verifier found a mismatch between the entered value and the attached evidence.
-                  </p>
+                  <h2>Correct the accepted result</h2>
+                  <p>A correction creates a new version. The previous version stays in history.</p>
                 </div>
+                <label>
+                  Reason
+                  <input value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Why this result is being corrected" />
+                </label>
+                <p>{formError}</p>
                 <div className="correction-detail">
                   <div>
                     <span>Station</span>
-                    <strong>NA-118-042 · Booth 2</strong>
+                    <strong>{stationLabel}</strong>
                   </div>
                   <div>
-                    <span>Submission</span>
-                    <strong>SUB-28-118-042-B2-V1</strong>
+                    <span>Current version</span>
+                    <strong>{receipt?.version || latestAccepted?.version || "—"}</strong>
                   </div>
                   <div>
-                    <span>Requested by</span>
-                    <strong>Sana Khalid · Result Verifier</strong>
+                    <span>Valid ballots</span>
+                    <strong>{receipt?.validBallots ?? latestAccepted?.validBallots ?? "—"}</strong>
                   </div>
                   <div>
-                    <span>Requested</span>
-                    <strong>14 Aug · 19:51 PKT</strong>
+                    <span>Status</span>
+                    <strong>{receipt?.numericalStatus || latestAccepted?.numericalStatus || "—"}</strong>
                   </div>
                 </div>
                 <div className="field-correction">
-                  <span>Field to review</span>
-                  <div>
-                    <strong>Hamid Mirza</strong>
-                    <small>National Progress League</small>
-                  </div>
-                  <dl>
-                    <div>
-                      <dt>Submitted</dt>
-                      <dd>412</dd>
-                    </div>
-                    <div>
-                      <dt>Reviewer read</dt>
-                      <dd>472</dd>
-                    </div>
-                  </dl>
-                  <p>
-                    Reviewer note: “The second digit appears to be 7. Please inspect the original at
-                    full zoom and revise if needed.”
-                  </p>
-                </div>
-                <div className="correction-evidence">
-                  <div className="paper-mock small">
-                    <span>FORM 45 · DEMO</span>
-                    <i style={{ width: "80%" }} />
-                    <i style={{ width: "65%" }} />
-                    <b>486 · 472 · 68 · 21</b>
-                  </div>
-                  <button>
-                    <I name="zoom" />
-                    Inspect evidence
-                  </button>
+                  <span>Latest accepted candidate values</span>
+                  {(receipt?.voteEntries || latestAccepted?.voteEntries || []).map((entry: any) => (
+                    <dl key={entry.contestCandidateId}>
+                      <div>
+                        <dt>{entry.contestCandidate?.candidateName || entry.contestCandidateId}</dt>
+                        <dd>{entry.votesReceived}</dd>
+                      </div>
+                    </dl>
+                  ))}
+                  {!(receipt?.voteEntries || latestAccepted?.voteEntries || []).length && (
+                    <p>No accepted numerical values for this station.</p>
+                  )}
                 </div>
               </div>
               <div className="mobile-sticky-actions single">
                 <button
                   className="mobile-primary"
                   onClick={() => {
+                    beginCorrect();
                     go("entry", 4);
-                    notify("Revised submission started from version 1");
                   }}
                 >
-                  Revise submission <I name="arrow" />
+                  Enter corrected values <I name="arrow" />
                 </button>
               </div>
             </>
@@ -1224,11 +1444,11 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                 </div>
                 <div className="sync-summary">
                   <div>
-                    <strong>2</strong>
+                    <strong>0</strong>
                     <span>Saved drafts</span>
                   </div>
                   <div>
-                    <strong>1</strong>
+                    <strong>0</strong>
                     <span>Waiting upload</span>
                   </div>
                   <div>
@@ -1237,28 +1457,7 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
                   </div>
                 </div>
                 <div className="sync-list">
-                  <div>
-                    <span className="sync-icon amber">
-                      <I name="file" />
-                    </span>
-                    <div>
-                      <strong>NA-118-042 · Result draft</strong>
-                      <small>Values and 1 evidence image saved</small>
-                      <em>Updated 19:43 PKT</em>
-                    </div>
-                    <Pill tone="amber">{offline ? "Queued" : "Ready"}</Pill>
-                  </div>
-                  <div>
-                    <span className="sync-icon blue">
-                      <I name="image" />
-                    </span>
-                    <div>
-                      <strong>Evidence upload · 4.8 MB</strong>
-                      <small>Original image preserved locally</small>
-                      <em>{offline ? "Waiting for connection" : "Ready to resume"}</em>
-                    </div>
-                    <Pill tone="blue">Paused</Pill>
-                  </div>
+                  <p>Offline drafts are not stored in this release.</p>
                 </div>
                 <div className="sync-explanation">
                   <I name="shield" />
@@ -1292,7 +1491,9 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
           <div className="context-head">
             <span>Current screen</span>
             <h2>{screenTitle[screen]}</h2>
-            <p>Mobile agent · Rabia Noor · NA-118 scope</p>
+            <p>
+              Mobile agent · {profile?.fullName || "Polling agent"} · {stationLabel}
+            </p>
           </div>
           <div className="context-section">
             <h3>Operational dimensions</h3>
@@ -1356,754 +1557,16 @@ function AgentPortal({ notify }: { notify: (message: string) => void }) {
   );
 }
 
-const queue = [
-  {
-    station: "NA-118-042",
-    submitter: "Rabia Noor",
-    age: "8 min",
-    flags: "OCR mismatch",
-    priority: "High",
-    status: "Correction requested",
-  },
-  {
-    station: "NA-118-067",
-    submitter: "Sana Aslam",
-    age: "14 min",
-    flags: "None",
-    priority: "Normal",
-    status: "Under review",
-  },
-  {
-    station: "NA-118-121",
-    submitter: "Fahad Sheikh",
-    age: "26 min",
-    flags: "Conflicting report",
-    priority: "High",
-    status: "Disputed",
-  },
-  {
-    station: "PP-162-033",
-    submitter: "Hassan Rauf",
-    age: "39 min",
-    flags: "Duplicate possible",
-    priority: "Normal",
-    status: "Submitted",
-  },
-];
-
-function VerificationWorkspace({ notify }: { notify: (message: string) => void }) {
-  const [selected, setSelected] = useState(queue[0]);
-  const [version, setVersion] = useState<"original" | "revised">("original");
-  const [action, setAction] = useState<"correction" | "approve" | null>(null);
-  const [approved, setApproved] = useState(false);
-  const shownValue = version === "original" ? "412" : "472";
-
-  return (
-    <>
-      <PageHeading
-        title="Result verification workspace"
-        description="Compare evidence, resolve discrepancies, and approve station results with complete version history."
-        action={
-          <>
-            <button className="p3-secondary" onClick={() => notify("Reviewer workload opened")}>
-              My workload · 12
-            </button>
-            <button className="p3-primary" onClick={() => notify("Next review item opened")}>
-              Open next item <I name="arrow" size={15} />
-            </button>
-          </>
-        }
-      />
-      <div className="verification-meta">
-        <div>
-          <span>Dataset</span>
-          <strong>Latest accepted submissions</strong>
-        </div>
-        <div>
-          <span>Review scope</span>
-          <strong>NA-118 · Assigned items</strong>
-        </div>
-        <div>
-          <span>Separation of duties</span>
-          <strong>Enabled · own submissions blocked</strong>
-        </div>
-        <Pill tone="green">Live · 19:58 PKT</Pill>
-      </div>
-      <div className="verification-workspace">
-        <aside className="review-queue">
-          <div className="queue-header">
-            <div>
-              <h2>Review queue</h2>
-              <span>12 assigned · 4 high priority</span>
-            </div>
-            <button>
-              <I name="filter" />
-            </button>
-          </div>
-          <label className="queue-search">
-            <I name="search" size={16} />
-            <input placeholder="Search station" />
-          </label>
-          <div className="queue-filter-row">
-            <button className="active">
-              All <b>12</b>
-            </button>
-            <button>
-              Flagged <b>4</b>
-            </button>
-            <button>
-              Revised <b>2</b>
-            </button>
-          </div>
-          <div className="queue-items">
-            {queue.map((item) => (
-              <button
-                className={selected.station === item.station ? "selected" : ""}
-                onClick={() => {
-                  setSelected(item);
-                  setVersion(item.station === "NA-118-042" ? "original" : "revised");
-                }}
-                key={item.station}
-              >
-                <span className={`priority-mark ${item.priority === "High" ? "high" : ""}`} />
-                <div>
-                  <strong>{item.station}</strong>
-                  <small>
-                    {item.submitter} · {item.age} ago
-                  </small>
-                  <em>{item.flags}</em>
-                </div>
-                <Pill
-                  tone={
-                    item.status === "Disputed"
-                      ? "red"
-                      : item.status === "Under review"
-                        ? "blue"
-                        : "amber"
-                  }
-                >
-                  {item.status}
-                </Pill>
-              </button>
-            ))}
-          </div>
-          <div className="queue-footer">
-            <span>Oldest assigned item: 39 min</span>
-            <button onClick={() => notify("Reviewer assignment panel opened")}>Reassign</button>
-          </div>
-        </aside>
-
-        <section className="evidence-viewer">
-          <header>
-            <div>
-              <span>Evidence · {selected.station}</span>
-              <strong>Station result form · Original image</strong>
-            </div>
-            <div>
-              <button>
-                <I name="rotate" />
-              </button>
-              <button>
-                <I name="zoom" />
-              </button>
-              <button>
-                <I name="more" />
-              </button>
-            </div>
-          </header>
-          <div className="viewer-canvas">
-            <div className="document-page">
-              <div className="doc-seal">DEMO</div>
-              <small>FICTIONAL ELECTION RECORD · NOT OFFICIAL</small>
-              <h2>Statement of the Count</h2>
-              <div className="doc-meta">
-                <span>
-                  Constituency: <b>NA-118 Lahore-II</b>
-                </span>
-                <span>
-                  Station: <b>{selected.station}</b>
-                </span>
-                <span>
-                  Booth: <b>2 · Female</b>
-                </span>
-              </div>
-              <table>
-                <thead>
-                  <tr>
-                    <th>Candidate</th>
-                    <th>Party / status</th>
-                    <th>Votes</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td>Amina Qureshi</td>
-                    <td>People’s Reform Party</td>
-                    <td>486</td>
-                  </tr>
-                  <tr className="highlight">
-                    <td>Hamid Mirza</td>
-                    <td>National Progress League</td>
-                    <td>472</td>
-                  </tr>
-                  <tr>
-                    <td>Zoya Khan</td>
-                    <td>Independent</td>
-                    <td>68</td>
-                  </tr>
-                  <tr>
-                    <td>Danish Ali</td>
-                    <td>Civic Justice Movement</td>
-                    <td>21</td>
-                  </tr>
-                </tbody>
-              </table>
-              <div className="doc-totals">
-                <span>
-                  Total valid votes <b>1,047</b>
-                </span>
-                <span>
-                  Rejected votes <b>13</b>
-                </span>
-                <span>
-                  Total ballots <b>1,060</b>
-                </span>
-              </div>
-              <div className="doc-signatures">
-                <span>Presiding officer signature</span>
-                <span>Agent acknowledgment</span>
-              </div>
-            </div>
-            <div className="zoom-label">100%</div>
-          </div>
-          <footer>
-            <span>Page 1 of 1</span>
-            <div>
-              <button disabled>
-                <I name="back" />
-              </button>
-              <button>
-                <I name="arrow" />
-              </button>
-            </div>
-            <span>Captured 14 Aug 2028 · 19:31 PKT</span>
-          </footer>
-        </section>
-
-        <aside className="review-inspector">
-          <div className="inspector-head">
-            <div>
-              <span>Submission</span>
-              <strong>SUB-28-118-042-B2-{version === "original" ? "V1" : "V2"}</strong>
-            </div>
-            <button>
-              <I name="more" />
-            </button>
-          </div>
-          <div className="version-switch">
-            <button
-              className={version === "original" ? "active" : ""}
-              onClick={() => setVersion("original")}
-            >
-              Version 1 <span>Original</span>
-            </button>
-            <button
-              className={version === "revised" ? "active" : ""}
-              onClick={() => setVersion("revised")}
-            >
-              Version 2 <span>Revised</span>
-            </button>
-          </div>
-          {version === "original" ? (
-            <div className="version-banner warning">
-              <I name="warning" />
-              <span>
-                <strong>Correction requested</strong>Superseded when version 2 is accepted.
-              </span>
-            </div>
-          ) : (
-            <div className="version-banner info">
-              <I name="edit" />
-              <span>
-                <strong>Revised submission</strong>Submitted by Rabia Noor at 19:56 PKT.
-              </span>
-            </div>
-          )}
-          <div className="entered-values">
-            <div className="inspector-section-title">
-              <h3>Entered candidate values</h3>
-              <span>Evidence comparison</span>
-            </div>
-            {candidates.map((candidate, index) => (
-              <div
-                className={
-                  index === 1 ? `discrepancy ${version === "revised" ? "resolved" : ""}` : ""
-                }
-                key={candidate.name}
-              >
-                <span className="candidate-initial">
-                  {candidate.name
-                    .split(" ")
-                    .map((word) => word[0])
-                    .join("")}
-                </span>
-                <p>
-                  <strong>{candidate.name}</strong>
-                  <small>{candidate.party}</small>
-                </p>
-                <b>{index === 1 ? shownValue : candidate.value}</b>
-                {index === 1 && (
-                  <em>{version === "original" ? "Evidence: 472" : "Corrected +60"}</em>
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="computed-checks">
-            <div className="inspector-section-title">
-              <h3>Computed checks</h3>
-            </div>
-            <div>
-              <span>Candidate vote sum</span>
-              <strong>{version === "original" ? "987" : "1,047"}</strong>
-            </div>
-            <div>
-              <span>Entered valid votes</span>
-              <strong>{version === "original" ? "987" : "1,047"}</strong>
-            </div>
-            <div>
-              <span>Rejected votes</span>
-              <strong>13</strong>
-            </div>
-            <div className={version === "original" ? "failed" : "passed"}>
-              <span>Evidence comparison</span>
-              <strong>{version === "original" ? "1 mismatch" : "Match"}</strong>
-            </div>
-          </div>
-          <div className="review-notes">
-            <div className="inspector-section-title">
-              <h3>Reviewer notes</h3>
-              <button onClick={() => notify("Internal note added")}>
-                <I name="message" size={14} /> Add
-              </button>
-            </div>
-            <div>
-              <span className="note-avatar">SK</span>
-              <p>
-                <strong>Sana Khalid · 19:51</strong>
-                <span>
-                  The second digit appears to be 7. Requested agent confirmation against the
-                  original.
-                </span>
-              </p>
-            </div>
-            {version === "revised" && (
-              <div>
-                <span className="note-avatar agent">RN</span>
-                <p>
-                  <strong>Rabia Noor · 19:56</strong>
-                  <span>Confirmed against the original. Corrected 412 to 472.</span>
-                </p>
-              </div>
-            )}
-          </div>
-          <div className="review-actions">
-            {version === "original" ? (
-              <>
-                <button
-                  className="p3-secondary danger"
-                  onClick={() => notify("Dispute reason dialog opened")}
-                >
-                  Mark disputed
-                </button>
-                <button className="p3-primary" onClick={() => setAction("correction")}>
-                  Request correction
-                </button>
-              </>
-            ) : (
-              <>
-                <button className="p3-secondary" onClick={() => setVersion("original")}>
-                  Compare versions
-                </button>
-                <button className="p3-primary" onClick={() => setAction("approve")}>
-                  <I name="check" size={15} /> Approve revision
-                </button>
-              </>
-            )}
-          </div>
-        </aside>
-      </div>
-
-      {action && (
-        <div className="p3-modal-layer">
-          <button className="p3-modal-scrim" onClick={() => setAction(null)} />
-          <section className="p3-confirm-modal">
-            <button className="modal-close" onClick={() => setAction(null)}>
-              <I name="close" />
-            </button>
-            {action === "correction" ? (
-              <>
-                <span className="modal-symbol amber">
-                  <I name="edit" size={25} />
-                </span>
-                <h2>Request correction?</h2>
-                <p>
-                  The agent will be asked to review Hamid Mirza’s entered value. This submission
-                  will not contribute to verified-only totals.
-                </p>
-                <div className="modal-field">
-                  <span>Required reason</span>
-                  <strong>Entered value does not match attached evidence</strong>
-                  <small>Field: Hamid Mirza votes · submitted 412 · reviewer read 472</small>
-                </div>
-                <label className="modal-note">
-                  <span>Message to agent</span>
-                  <textarea defaultValue="Please inspect the original image at full zoom and correct Hamid Mirza’s votes if needed." />
-                </label>
-                <div className="modal-actions">
-                  <button className="p3-secondary" onClick={() => setAction(null)}>
-                    Cancel
-                  </button>
-                  <button
-                    className="p3-primary"
-                    onClick={() => {
-                      setAction(null);
-                      notify("Correction request sent to Rabia Noor");
-                    }}
-                  >
-                    Send correction request
-                  </button>
-                </div>
-              </>
-            ) : (
-              <>
-                <span className="modal-symbol green">
-                  <I name="check" size={25} />
-                </span>
-                <h2>Approve revised result?</h2>
-                <p>
-                  This consequential action will mark version 2 verified and supersede version 1.
-                </p>
-                <div className="impact-card">
-                  <h3>Downstream aggregate impact</h3>
-                  <div>
-                    <span>Hamid Mirza station votes</span>
-                    <strong>
-                      412 → 472 <em>+60</em>
-                    </strong>
-                  </div>
-                  <div>
-                    <span>NA-118 lead margin</span>
-                    <strong>
-                      2,720 → 2,660 <em>−60</em>
-                    </strong>
-                  </div>
-                  <div>
-                    <span>Verified stations</span>
-                    <strong>
-                      112 → 113 <em>+1</em>
-                    </strong>
-                  </div>
-                  <small>
-                    Totals may decrease or margins may narrow after accepted corrections. Version
-                    history remains preserved.
-                  </small>
-                </div>
-                <label className="modal-confirm">
-                  <input type="checkbox" defaultChecked />
-                  <span>
-                    I confirm the evidence matches version 2 and understand the aggregate impact.
-                  </span>
-                </label>
-                <div className="modal-actions">
-                  <button className="p3-secondary" onClick={() => setAction(null)}>
-                    Cancel
-                  </button>
-                  <button
-                    className="p3-primary"
-                    onClick={() => {
-                      setApproved(true);
-                      setAction(null);
-                      notify("Revised result approved and aggregate updated");
-                    }}
-                  >
-                    <I name="check" size={15} /> Approve & update aggregate
-                  </button>
-                </div>
-              </>
-            )}
-          </section>
-        </div>
-      )}
-
-      {approved && (
-        <div className="aggregate-update">
-          <span>
-            <I name="check" />
-          </span>
-          <div>
-            <strong>NA-118-042 version 2 is verified</strong>
-            <p>
-              The accepted station aggregate replaced version 1. NA-118’s provisional lead is now
-              2,660 votes across 126 reported stations.
-            </p>
-          </div>
-          <button onClick={() => setApproved(false)}>
-            <I name="close" />
-          </button>
-        </div>
-      )}
-    </>
-  );
-}
-
-const incidents = [
-  {
-    id: "INC-2841",
-    category: "Upload or synchronization failure",
-    station: "NA-118-109",
-    reporter: "Nadia Khan",
-    owner: "Faisal Ahmed",
-    priority: "High",
-    status: "In progress",
-    age: "18 min",
-  },
-  {
-    id: "INC-2839",
-    category: "Assignment problem",
-    station: "NA-118-103",
-    reporter: "Adeel Raza",
-    owner: "Omar Hassan",
-    priority: "Normal",
-    status: "Acknowledged",
-    age: "27 min",
-  },
-  {
-    id: "INC-2834",
-    category: "Unreadable evidence",
-    station: "PS-104-067",
-    reporter: "Salman Ali",
-    owner: "Sana Khalid",
-    priority: "High",
-    status: "Open",
-    age: "42 min",
-  },
-  {
-    id: "INC-2828",
-    category: "Login problem",
-    station: "NA-121-088",
-    reporter: "Hina Saeed",
-    owner: "Support queue",
-    priority: "Normal",
-    status: "Resolved",
-    age: "1 hr",
-  },
-];
-
-function IncidentsView({ notify }: { notify: (message: string) => void }) {
-  const [selected, setSelected] = useState(incidents[0]);
-  return (
-    <>
-      <PageHeading
-        title="Operational incidents"
-        description="Triage assignment, login, evidence, result, upload, and synchronization issues."
-        action={
-          <button className="p3-primary" onClick={() => notify("New incident form opened")}>
-            <I name="warning" size={16} /> Report incident
-          </button>
-        }
-      />
-      <div className="incident-stats">
-        {[
-          ["4", "Open incidents", "2 high priority"],
-          ["6 min", "Median acknowledgment", "Target: under 10 min"],
-          ["3", "Sync-related", "Across 2 districts"],
-          ["11", "Resolved today", "All within SLA"],
-        ].map((item) => (
-          <div key={item[1]}>
-            <strong>{item[0]}</strong>
-            <span>{item[1]}</span>
-            <small>{item[2]}</small>
-          </div>
-        ))}
-      </div>
-      <section className="incident-layout">
-        <div className="incident-list-panel">
-          <header>
-            <div>
-              <h2>Incident queue</h2>
-              <p>Role-appropriate visibility · assigned scope</p>
-            </div>
-            <button>
-              <I name="filter" />
-            </button>
-          </header>
-          <div className="incident-search">
-            <I name="search" />
-            <input placeholder="Search incidents" />
-          </div>
-          <div className="incident-list">
-            {incidents.map((incident) => (
-              <button
-                className={selected.id === incident.id ? "selected" : ""}
-                onClick={() => setSelected(incident)}
-                key={incident.id}
-              >
-                <span className={`incident-priority ${incident.priority === "High" ? "high" : ""}`}>
-                  <I name={incident.priority === "High" ? "warning" : "message"} />
-                </span>
-                <div>
-                  <strong>{incident.category}</strong>
-                  <span>
-                    {incident.id} · {incident.station}
-                  </span>
-                  <small>
-                    {incident.reporter} · {incident.age} ago
-                  </small>
-                </div>
-                <Pill
-                  tone={
-                    incident.status === "Resolved"
-                      ? "green"
-                      : incident.status === "In progress"
-                        ? "blue"
-                        : incident.status === "Open"
-                          ? "red"
-                          : "amber"
-                  }
-                >
-                  {incident.status}
-                </Pill>
-              </button>
-            ))}
-          </div>
-        </div>
-        <article className="incident-detail">
-          <header>
-            <div>
-              <span>
-                {selected.id} · {selected.station}
-              </span>
-              <h2>{selected.category}</h2>
-              <p>Reported by {selected.reporter} · 14 Aug 2028, 19:26 PKT</p>
-            </div>
-            <Pill tone={selected.status === "Resolved" ? "green" : "blue"}>{selected.status}</Pill>
-          </header>
-          <div className="incident-body">
-            <div className="incident-description">
-              <h3>Description</h3>
-              <p>
-                The agent completed a result draft and captured evidence, but the image upload
-                paused after the connection dropped. The draft remains available on the device and
-                no duplicate submission was created.
-              </p>
-              <div className="incident-attachment">
-                <I name="image" />
-                <span>
-                  <strong>sync_error_screen.jpg</strong>
-                  <small>742 KB · uploaded by reporter</small>
-                </span>
-                <button>View</button>
-              </div>
-            </div>
-            <dl className="incident-properties">
-              <div>
-                <dt>Category</dt>
-                <dd>{selected.category}</dd>
-              </div>
-              <div>
-                <dt>Priority</dt>
-                <dd>
-                  <Pill tone={selected.priority === "High" ? "red" : "gray"}>
-                    {selected.priority}
-                  </Pill>
-                </dd>
-              </div>
-              <div>
-                <dt>Assigned coordinator</dt>
-                <dd>{selected.owner}</dd>
-              </div>
-              <div>
-                <dt>Related station</dt>
-                <dd>{selected.station}</dd>
-              </div>
-              <div>
-                <dt>Visibility</dt>
-                <dd>Agent, coordinator, central admin</dd>
-              </div>
-            </dl>
-            <div className="incident-timeline">
-              <h3>Timeline</h3>
-              {[
-                [
-                  "19:26",
-                  "Incident reported",
-                  `${selected.reporter} attached a screenshot and device diagnostics.`,
-                ],
-                [
-                  "19:29",
-                  "Acknowledged",
-                  `${selected.owner} acknowledged and opened the sync monitor.`,
-                ],
-                [
-                  "19:36",
-                  "Agent contacted",
-                  "Coordinator confirmed the encrypted local draft is intact.",
-                ],
-                [
-                  "19:41",
-                  "Recovery in progress",
-                  "Agent instructed to keep the app open while connectivity returns.",
-                ],
-              ].map((event, index) => (
-                <div key={event[0]}>
-                  <span className={index === 3 ? "active" : ""}>
-                    {index < 3 && <I name="check" size={12} />}
-                  </span>
-                  <time>{event[0]} PKT</time>
-                  <p>
-                    <strong>{event[1]}</strong>
-                    {event[2]}
-                  </p>
-                </div>
-              ))}
-            </div>
-            <div className="incident-thread">
-              <h3>Coordinator thread</h3>
-              <div>
-                <span className="note-avatar">FA</span>
-                <p>
-                  <strong>Faisal Ahmed · 19:41</strong>
-                  <span>
-                    Your draft is safe. Keep the app open; it will resume without creating a second
-                    submission.
-                  </span>
-                  <em>Delivered</em>
-                </p>
-              </div>
-              <label>
-                <input placeholder="Write an operational update…" />
-                <button onClick={() => notify("Message sent to agent")}>
-                  <I name="arrow" />
-                </button>
-              </label>
-            </div>
-          </div>
-          <footer>
-            <button className="p3-secondary" onClick={() => notify("Incident reassignment opened")}>
-              Reassign
-            </button>
-            <button className="p3-primary" onClick={() => notify("Resolution form opened")}>
-              <I name="check" size={15} /> Resolve incident
-            </button>
-          </footer>
-        </article>
-      </section>
-    </>
-  );
-}
-
 export function WorkflowView({ activeView, notify }: Props) {
   if (activeView === "Results") return <AgentPortal notify={notify} />;
   if (activeView === "Verification") return <VerificationWorkspace notify={notify} />;
-  return <IncidentsView notify={notify} />;
+  return (
+    <section className="ops-panel">
+      <h1>Incidents</h1>
+      <p>
+        Field-incident tracking is not an approved product workflow in this release. This screen does not
+        record incidents or show demonstration tickets.
+      </p>
+    </section>
+  );
 }

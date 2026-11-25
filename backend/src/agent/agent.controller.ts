@@ -1,6 +1,27 @@
-import { Controller, Post, Get, Body, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, UseGuards } from '@nestjs/common';
 import { AgentService } from './agent.service';
 import { InviteAgentDto } from './dto/agent.dto';
+import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
+
+class RejectBody {
+  @IsString()
+  @IsNotEmpty()
+  rejectionReason: string;
+}
+
+class AssignBody {
+  @IsString()
+  @IsNotEmpty()
+  agentUserId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  pollingStationId: string;
+
+  @IsString()
+  @IsOptional()
+  contestId?: string;
+}
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { TenantScopeGuard } from '../common/guards/tenant-scope.guard';
@@ -14,20 +35,48 @@ export class AgentController {
   constructor(private agentService: AgentService) {}
 
   @Post('invite')
-  @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
+  @Roles(UserRole.CANDIDATE)
   async inviteAgent(@Body() dto: InviteAgentDto, @CurrentUser() user: any) {
     return this.agentService.inviteAgent(dto, user);
   }
 
   @Get('assignments')
   @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
-  async getAssignments(@CurrentUser('organizationId') organizationId: string) {
-    return this.agentService.getStationAssignments(organizationId);
+  async getAssignments(@CurrentUser() user: any) {
+    return this.agentService.getStationAssignments(user);
   }
 
   @Get('my-station')
   @Roles(UserRole.POLLING_AGENT)
   async getMyStation(@CurrentUser('id') agentId: string) {
     return this.agentService.getMyAgentAssignment(agentId);
+  }
+
+  @Get('requests')
+  @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
+  listRequests(@CurrentUser() user: any) {
+    return this.agentService.listRegistrationRequests(user);
+  }
+
+  @Post('requests/:id/approve')
+  @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
+  approveRequest(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.agentService.decideRegistration(id, user, 'approve');
+  }
+
+  @Post('requests/:id/reject')
+  @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
+  rejectRequest(@Param('id') id: string, @Body() dto: RejectBody, @CurrentUser() user: any) {
+    return this.agentService.decideRegistration(id, user, 'reject', dto.rejectionReason);
+  }
+
+  @Post('assign')
+  @Roles(UserRole.CANDIDATE)
+  assign(@Body() dto: AssignBody, @CurrentUser() user: any) {
+    return this.agentService.assignAgent(user, {
+      agentUserId: dto.agentUserId,
+      pollingStationId: dto.pollingStationId,
+      contestId: dto.contestId || user.candidateProfile?.assignedContestId,
+    });
   }
 }

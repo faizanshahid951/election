@@ -78,10 +78,11 @@ function generate200SyntheticSeats() {
 }
 
 async function main() {
+  if (process.env.NODE_ENV === 'production') throw new Error('Development fixtures require a non-production environment.');
   console.log('[Seed] Starting database seed...');
 
   const superAdminEmail = process.env.SUPER_ADMIN_EMAIL || 'superadmin@electioncommand.internal';
-  const superAdminPassword = process.env.SUPER_ADMIN_PASSWORD || 'ChangeMeInProd123!Secure';
+  const superAdminPassword = process.env.SUPER_ADMIN_PASSWORD;
   const superAdminName = process.env.SUPER_ADMIN_NAME || 'Platform Super Administrator';
 
   // 1. Super Admin
@@ -90,6 +91,7 @@ async function main() {
   });
 
   if (!existingSuperAdmin) {
+    if (!superAdminPassword) throw new Error('Set SUPER_ADMIN_PASSWORD before bootstrapping.');
     const passwordHash = await argon2.hash(superAdminPassword);
     const superAdmin = await prisma.user.create({
       data: {

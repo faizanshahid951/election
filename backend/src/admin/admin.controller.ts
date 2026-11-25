@@ -1,6 +1,7 @@
 import { Controller, Post, Get, Patch, Body, Param, UseGuards } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { CreatePartyDto, UpdatePartyStatusDto } from './dto/admin.dto';
+import { RejectCandidateDto } from '../party/dto/party.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { Roles } from '../common/decorators/roles.decorator';
@@ -35,5 +36,29 @@ export class AdminController {
   @Get('audit-logs')
   async getAuditLogs() {
     return this.adminService.getAuditLogs();
+  }
+
+  @Get('party-admin-requests')
+  async listPartyAdminRequests() {
+    return this.adminService.listPartyAdminRequests();
+  }
+
+  @Post('party-admin-requests/:id/approve')
+  async approvePartyAdminRequest(@Param('id') requestId: string, @CurrentUser('id') adminId: string) {
+    return this.adminService.approvePartyAdminRequest(requestId, adminId);
+  }
+
+  @Post('party-admin-requests/:id/reject')
+  async rejectPartyAdminRequest(
+    @Param('id') requestId: string,
+    @Body() dto: RejectCandidateDto,
+    @CurrentUser('id') adminId: string,
+  ) {
+    return this.adminService.rejectPartyAdminRequest(requestId, dto.rejectionReason, adminId);
+  }
+
+  @Get('party-admin-requests/history')
+  async partyAdminRequestHistory() {
+    return this.adminService.listPartyAdminRequestHistory();
   }
 }

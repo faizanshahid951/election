@@ -22,7 +22,8 @@ export class TenantScopeGuard implements CanActivate {
     }
 
     // If request contains target organizationId (in params or body), strictly verify match
-    const targetOrgId = request.params?.organizationId || request.body?.organizationId;
+    const targetOrgId =
+      request.params?.organizationId || request.body?.organizationId || request.query?.organizationId;
     if (targetOrgId && targetOrgId !== user.organizationId) {
       throw new ForbiddenException("Cross-tenant access forbidden. You cannot access another organization's records.");
     }

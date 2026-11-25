@@ -1,12 +1,17 @@
-import { Injectable, ConflictException, NotFoundException } from '@nestjs/common';
+import { Injectable, ConflictException, NotFoundException, BadRequestException } from '@nestjs/common';
 import * as argon2 from 'argon2';
+import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { SessionSockets } from '../common/session-sockets';
 import { CreatePartyDto, UpdatePartyStatusDto } from './dto/admin.dto';
-import { AccountStatus, UserRole } from '@prisma/client';
+import { AccountStatus, RegistrationStatus, UserRole } from '@prisma/client';
 
 @Injectable()
 export class AdminService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private sockets: SessionSockets,
+  ) {}
 
   async createParty(dto: CreatePartyDto, currentSuperAdminId: string) {
     // 1. Verify party code or name is not duplicate
@@ -63,6 +68,7 @@ export class AdminService {
       await tx.auditLog.create({
         data: {
           userId: currentSuperAdminId,
+          organizationId: organization.id,
           action: 'ORGANIZATION_AND_PARTY_ADMIN_CREATED',
           entityType: 'Organization',
           entityId: organization.id,
@@ -119,10 +125,12 @@ export class AdminService {
       where: { id: partyId },
       data: { status: dto.status as AccountStatus },
     });
+    if (updated.status !== AccountStatus.ACTIVE) this.sockets.disconnectOrg(partyId);
 
     await this.prisma.auditLog.create({
       data: {
         userId: currentSuperAdminId,
+        organizationId: partyId,
         action: 'ORGANIZATION_STATUS_UPDATED',
         entityType: 'Organization',
         entityId: partyId,
@@ -137,6 +145,134 @@ export class AdminService {
       message: `Organization '${updated.name}' status updated to ${updated.status}.`,
       organization: updated,
     };
+  }
+
+  async listPartyAdminRequests() {
+    return this.prisma.partyAdminRegistrationRequest.findMany({
+      where: { status: { in: [RegistrationStatus.SUBMITTED, RegistrationStatus.UNDER_REVIEW] } },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async listPartyAdminRequestHistory() {
+    return this.prisma.partyAdminRegistrationRequest.findMany({
+      where: { status: { in: [RegistrationStatus.APPROVED, RegistrationStatus.REJECTED] } },
+      include: { createdOrganization: { select: { id: true, code: true, status: true } } },
+      orderBy: { updatedAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  async approvePartyAdminRequest(requestId: string, superAdminId: string) {
+    const request = await this.prisma.partyAdminRegistrationRequest.findUnique({ where: { id: requestId } });
+    if (!request) throw new NotFoundException('Party Admin request not found.');
+    if (request.status !== RegistrationStatus.SUBMITTED && request.status !== RegistrationStatus.UNDER_REVIEW) {
+      throw new BadRequestException(`Request cannot be approved: current status is '${request.status}'.`);
+    }
+    const existingOrg = await this.prisma.organization.findFirst({
+      where: { OR: [{ code: request.partyCode }, { name: request.partyName }] },
+    });
+    if (existingOrg) throw new ConflictException('A political party with this code or name already exists.');
+    const existingUser = await this.prisma.user.findFirst({
+      where: { OR: [{ email: request.email }, ...(request.phone ? [{ phone: request.phone }] : [])] },
+    });
+    if (existingUser) throw new ConflictException('An account with this email or phone number already exists.');
+    const canLoginNow = Boolean(request.passwordHash);
+    const placeholderHash = request.passwordHash || await argon2.hash(crypto.randomBytes(32).toString('hex'));
+    const rawToken = canLoginNow ? null : crypto.randomBytes(32).toString('hex');
+    const tokenHash = rawToken ? crypto.createHash('sha256').update(rawToken).digest('hex') : null;
+    const created = await this.prisma.$transaction(async (tx) => {
+      const organization = await tx.organization.create({
+        data: {
+          code: request.partyCode,
+          name: request.partyName,
+          officialSymbol: request.officialSymbol,
+          status: AccountStatus.ACTIVE,
+        },
+      });
+      const partyAdmin = await tx.user.create({
+        data: {
+          email: request.email,
+          phone: request.phone,
+          fullName: request.fullName,
+          passwordHash: placeholderHash,
+          role: UserRole.PARTY_ADMIN,
+          status: canLoginNow ? AccountStatus.ACTIVE : AccountStatus.INVITED,
+          organizationId: organization.id,
+        },
+      });
+      let invitation = null;
+      if (tokenHash) {
+        invitation = await tx.partyAdminInvitation.create({
+          data: {
+            organizationId: organization.id,
+            userId: partyAdmin.id,
+            invitationToken: tokenHash,
+            expiresAt: new Date(Date.now() + 72 * 60 * 60 * 1000),
+          },
+        });
+        await tx.userActivationInvitation.create({
+          data: {
+            userId: partyAdmin.id,
+            invitationToken: tokenHash,
+            expiresAt: invitation.expiresAt,
+          },
+        });
+      }
+      await tx.partyAdminRegistrationRequest.update({
+        where: { id: request.id },
+        data: {
+          status: RegistrationStatus.APPROVED,
+          reviewedByUserId: superAdminId,
+          createdOrganizationId: organization.id,
+          createdUserId: partyAdmin.id,
+          invitationId: invitation?.id,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: superAdminId,
+          organizationId: organization.id,
+          action: 'PARTY_ADMIN_REQUEST_APPROVED',
+          entityType: 'PartyAdminRegistrationRequest',
+          entityId: request.id,
+          metadata: { organizationId: organization.id, userId: partyAdmin.id },
+        },
+      });
+      return { organization, partyAdmin, invitation };
+    });
+    return {
+      message: canLoginNow
+        ? 'Party Admin request approved. The applicant can now sign in with the password they registered.'
+        : 'Party Admin request approved. Share the activation token for password setup.',
+      organization: { id: created.organization.id, code: created.organization.code, name: created.organization.name },
+      partyAdmin: { id: created.partyAdmin.id, email: created.partyAdmin.email, status: created.partyAdmin.status },
+      invitationToken: rawToken,
+      activationUrl: rawToken ? `/?activate=${rawToken}&role=party-admin` : null,
+      expiresAt: created.invitation?.expiresAt || null,
+    };
+  }
+
+  async rejectPartyAdminRequest(requestId: string, rejectionReason: string, superAdminId: string) {
+    const request = await this.prisma.partyAdminRegistrationRequest.findUnique({ where: { id: requestId } });
+    if (!request) throw new NotFoundException('Party Admin request not found.');
+    if (request.status !== RegistrationStatus.SUBMITTED && request.status !== RegistrationStatus.UNDER_REVIEW) {
+      throw new BadRequestException(`Request cannot be rejected: current status is '${request.status}'.`);
+    }
+    const updated = await this.prisma.partyAdminRegistrationRequest.update({
+      where: { id: request.id },
+      data: { status: RegistrationStatus.REJECTED, reviewedByUserId: superAdminId, rejectionReason },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        userId: superAdminId,
+        action: 'PARTY_ADMIN_REQUEST_REJECTED',
+        entityType: 'PartyAdminRegistrationRequest',
+        entityId: request.id,
+        metadata: { rejectionReason },
+      },
+    });
+    return { message: 'Party Admin request rejected.', request: updated };
   }
 
   async getAuditLogs() {

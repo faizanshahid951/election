@@ -16,6 +16,16 @@ export default defineConfig(({ mode }) => {
     build: {
       sourcemap: emitSourcemaps ? "inline" : false,
       minify: !emitSourcemaps,
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: "react-vendor", test: /node_modules[\\/](react|react-dom)[\\/]/ },
+              { name: "socket", test: /node_modules[\\/]socket\.io-client[\\/]/ },
+            ],
+          },
+        },
+      },
     },
     plugins: [
       react(),

@@ -1,0 +1,391 @@
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { Prisma, UserRole } from "@prisma/client";
+import { randomBytes, randomUUID, createHash } from "node:crypto";
+import { PrismaService } from "../prisma/prisma.service";
+import { Assignment, EditStation, StationFields } from "./station.dto";
+import { PreviewRow, readStations } from "./station-file";
+
+type Actor = { id: string; role: UserRole; organizationId: string | null };
+type Tx = Prisma.TransactionClient;
+type Batch = {
+  contestId: string;
+  organizationId: string | null;
+  filename: string;
+  rows: PreviewRow[];
+};
+const agentSelect = { id: true, fullName: true, email: true };
+@Injectable()
+export class StationsService {
+  constructor(private db: PrismaService) {}
+  private scope(u: Actor): Prisma.ElectionContestWhereInput {
+    switch (u.role) {
+      case "SUPER_ADMIN":
+        return {};
+      case "PARTY_ADMIN":
+        return {
+          OR: [
+            { candidateProfiles: { some: { organizationId: u.organizationId } } },
+            { agentAssignments: { some: { organizationId: u.organizationId, status: "ACTIVE" } } },
+          ],
+        };
+      case "CANDIDATE":
+        return { candidateProfiles: { some: { userId: u.id, organizationId: u.organizationId } } };
+      case "POLLING_AGENT":
+        return {
+          agentAssignments: {
+            some: { userId: u.id, organizationId: u.organizationId, status: "ACTIVE" },
+          },
+        };
+    }
+  }
+  contests(u: Actor) {
+    return this.db.electionContest.findMany({
+      where: this.scope(u),
+      include: { constituency: { include: { election: true } } },
+      orderBy: [{ contestTitle: "asc" }, { id: "asc" }],
+    });
+  }
+  private async contest(tx: Tx, u: Actor, id: string, write = false) {
+    const c = await tx.electionContest.findFirst({
+      where: { id, AND: [this.scope(u)] },
+      include: { constituency: { include: { election: true } } },
+    });
+    if (!c) throw new NotFoundException("Contest unavailable.");
+    if (write && (c.constituency.election.status === "ARCHIVED" || u.role === "POLLING_AGENT"))
+      throw new ForbiddenException("Contest is read-only.");
+    return c;
+  }
+  private transaction<T>(fn: (tx: Tx) => Promise<T>) {
+    return this.db
+      .$transaction(fn, { isolationLevel: "Serializable", timeout: 60000 })
+      .catch((e) => {
+        if (["P2002", "P2034"].includes(e.code))
+          throw new ConflictException("Concurrent or duplicate change. Refresh and retry.");
+        throw e;
+      });
+  }
+  private audit(
+    tx: Tx,
+    u: Actor,
+    action: string,
+    entityType: string,
+    entityId: string,
+    metadata: object,
+  ) {
+    return tx.auditLog.create({
+      data: {
+        userId: u.id,
+        organizationId: u.organizationId,
+        action,
+        entityType,
+        entityId,
+        metadata: { ...metadata, organizationId: u.organizationId } as Prisma.InputJsonObject,
+      },
+    });
+  }
+  private stationScope(contestId: string, constituencyId: string): Prisma.PollingStationWhereInput {
+    return {
+      OR: [
+        { contestLinks: { some: { contestId } } },
+        { constituencyId, contestLinks: { none: {} } },
+      ],
+    };
+  }
+  async workspace(u: Actor, id: string) {
+    const contest = await this.contest(this.db, u, id);
+    const assignments: Prisma.PollingAgentAssignmentWhereInput = {
+      contestId: id,
+      status: "ACTIVE",
+      ...(u.role !== "SUPER_ADMIN" && { organizationId: u.organizationId }),
+      ...(u.role === "POLLING_AGENT" && { userId: u.id }),
+    };
+    const stations = await this.db.pollingStation.findMany({
+      where: {
+        ...this.stationScope(id, contest.constituencyId),
+        ...(u.role === "POLLING_AGENT" && { assignments: { some: assignments } }),
+      },
+      include: { assignments: { where: assignments, include: { user: { select: agentSelect } } } },
+      orderBy: { stationNumber: "asc" },
+    });
+    const agents = ["PARTY_ADMIN", "CANDIDATE"].includes(u.role)
+      ? await this.db.user.findMany({
+          where: {
+            organizationId: u.organizationId,
+            role: "POLLING_AGENT",
+            status: "ACTIVE",
+            ...(u.role === "CANDIDATE" && {
+              agentAssignments: { some: { contestId: id, organizationId: u.organizationId } },
+            }),
+          },
+          select: agentSelect,
+          orderBy: { fullName: "asc" },
+        })
+      : [];
+    return { contest, stations, agents };
+  }
+  private async storeStation(
+    tx: Tx,
+    u: Actor,
+    contest: Awaited<ReturnType<StationsService["contest"]>>,
+    data: StationFields,
+  ) {
+    const constituencyId = contest.constituencyId,
+      stationNumber = data.stationNumber.trim();
+    const existing = await tx.pollingStation.findUnique({
+      where: { constituencyId_stationNumber: { constituencyId, stationNumber } },
+    });
+    if (existing && Object.entries(data).some(([k, v]) => v !== undefined && existing[k] !== v))
+      throw new ConflictException(
+        "Station number already exists with different reference details.",
+      );
+    const station =
+      existing ||
+      (await tx.pollingStation.create({
+        data: {
+          ...data,
+          stationNumber,
+          constituencyId,
+          isSynthetic: contest.constituency.isSynthetic,
+        },
+      }));
+    await tx.stationContestLink.upsert({
+      where: {
+        pollingStationId_contestId: { pollingStationId: station.id, contestId: contest.id },
+      },
+      create: { pollingStationId: station.id, contestId: contest.id },
+      update: {},
+    });
+    await this.audit(
+      tx,
+      u,
+      existing ? "STATION_ASSOCIATED" : "STATION_CREATED",
+      "PollingStation",
+      station.id,
+      { contestId: contest.id },
+    );
+    return station;
+  }
+  create(u: Actor, id: string, data: StationFields) {
+    return this.transaction(async (tx) =>
+      this.storeStation(tx, u, await this.contest(tx, u, id, true), data),
+    );
+  }
+  edit(u: Actor, id: string, stationId: string, data: EditStation) {
+    return this.transaction(async (tx) => {
+      const c = await this.contest(tx, u, id, true);
+      if (u.role !== "SUPER_ADMIN")
+        throw new ForbiddenException("Shared reference edits require Super Admin.");
+      if (
+        !(await tx.pollingStation.findFirst({
+          where: { id: stationId, ...this.stationScope(id, c.constituencyId) },
+        }))
+      )
+        throw new NotFoundException();
+      const result = await tx.pollingStation.update({ where: { id: stationId }, data });
+      await this.audit(tx, u, "STATION_UPDATED", "PollingStation", stationId, { contestId: id });
+      return result;
+    });
+  }
+  private async assign(tx: Tx, u: Actor, contestId: string, stationId: string, userId: string) {
+    const user = await tx.user.findFirst({
+      where: {
+        id: userId,
+        role: "POLLING_AGENT",
+        status: "ACTIVE",
+        organizationId: u.organizationId,
+      },
+    });
+    if (!user) throw new BadRequestException("Agent is unavailable for this organization.");
+    const key = { userId, contestId, pollingStationId: stationId };
+    return tx.pollingAgentAssignment.upsert({
+      where: { userId_contestId_pollingStationId: key },
+      create: {
+        ...key,
+        organizationId: u.organizationId,
+        assignedByUserId: u.id,
+        status: "ACTIVE",
+      },
+      update: { status: "ACTIVE", assignedByUserId: u.id },
+    });
+  }
+  async assignment(u: Actor, id: string, data?: Assignment, priorId?: string) {
+    if (!["PARTY_ADMIN", "CANDIDATE"].includes(u.role)) throw new ForbiddenException();
+    return this.transaction(async (tx) => {
+      const c = await this.contest(tx, u, id, true);
+      const prior = priorId
+        ? await tx.pollingAgentAssignment.findFirst({
+            where: {
+              id: priorId,
+              organizationId: u.organizationId,
+              contestId: id,
+              status: "ACTIVE",
+            },
+          })
+        : null;
+      if (priorId && !prior) throw new NotFoundException("Assignment unavailable.");
+      if (
+        data &&
+        !(await tx.pollingStation.findFirst({
+          where: { id: data.stationId, ...this.stationScope(id, c.constituencyId) },
+        }))
+      )
+        throw new BadRequestException("Station unavailable for this contest.");
+      if (prior)
+        await tx.pollingAgentAssignment.update({
+          where: { id: prior.id },
+          data: { status: "DEACTIVATED" },
+        });
+      const result = data ? await this.assign(tx, u, id, data.stationId, data.userId) : null;
+      await this.audit(
+        tx,
+        u,
+        result ? (prior ? "AGENT_REASSIGNED" : "AGENT_ASSIGNED") : "AGENT_UNASSIGNED",
+        "PollingAgentAssignment",
+        result?.id || prior.id,
+        {
+          contestId: id,
+          previous: prior ? { userId: prior.userId, stationId: prior.pollingStationId } : null,
+          current: data || null,
+        },
+      );
+      return { id: result?.id || prior.id };
+    });
+  }
+  async preview(u: Actor, id: string, file: { originalname: string; buffer: Buffer }) {
+    const c = await this.contest(this.db, u, id, true);
+    const rows = await readStations(file);
+    const stations = await this.db.pollingStation.findMany({
+      where: {
+        constituencyId: c.constituencyId,
+        stationNumber: { in: rows.map((r) => r.data.stationNumber).filter(Boolean) },
+      },
+    });
+    const byNumber = new Map(stations.map((s) => [s.stationNumber, s]));
+    const emails = rows.map((r) => r.data.agentEmail).filter(Boolean);
+    const agents = await this.db.user.findMany({
+      where: { email: { in: emails } },
+      select: { email: true, role: true, status: true, organizationId: true },
+    });
+    const byEmail = new Map(agents.map((a) => [a.email, a]));
+    for (const row of rows) {
+      const { agentEmail, ...data } = row.data,
+        existing = byNumber.get(data.stationNumber);
+      if (existing && Object.entries(data).some(([k, v]) => existing[k] !== v))
+        row.errors.push("Station number conflicts with existing reference details.");
+      const agent = byEmail.get(agentEmail);
+      if (
+        agentEmail &&
+        (u.role === "SUPER_ADMIN" ||
+          (agent &&
+            (agent.organizationId !== u.organizationId ||
+              agent.role !== "POLLING_AGENT" ||
+              agent.status !== "ACTIVE")))
+      )
+        row.errors.push("Agent is unavailable for assignment.");
+    }
+    const batch: Batch = {
+      contestId: id,
+      organizationId: u.organizationId,
+      filename: file.originalname.slice(0, 240),
+      rows,
+    };
+    const log = await this.audit(
+      this.db,
+      u,
+      "IMPORT_PREVIEW",
+      "StationImport",
+      randomUUID(),
+      batch,
+    );
+    return { id: log.entityId, rows, valid: rows.every((r) => !r.errors.length) };
+  }
+  async history(u: Actor, id: string) {
+    await this.contest(this.db, u, id);
+    const logs = await this.db.auditLog.findMany({
+      where: {
+        entityType: "StationImport",
+        userId: u.id,
+        metadata: { path: ["contestId"], equals: id },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 100,
+    });
+    return logs.map((l) => ({
+      id: l.entityId,
+      action: l.action,
+      createdAt: l.createdAt,
+      filename: l.metadata["filename"],
+      rowCount: l.metadata["rows"]?.length ?? l.metadata["rowCount"],
+      errors: (l.metadata["rows"] || [])
+        .filter((r) => r.errors.length)
+        .map((r) => ({ number: r.number, errors: r.errors })),
+    }));
+  }
+  confirm(u: Actor, id: string, batchId: string) {
+    return this.transaction(async (tx) => {
+      const c = await this.contest(tx, u, id, true);
+      const log = await tx.auditLog.findFirst({
+        where: {
+          entityId: batchId,
+          entityType: "StationImport",
+          userId: u.id,
+          action: "IMPORT_PREVIEW",
+        },
+      });
+      const batch = log?.metadata as unknown as Batch;
+      if (!batch || batch.contestId !== id || batch.organizationId !== u.organizationId)
+        throw new NotFoundException();
+      if (batch.rows.some((r) => r.errors.length))
+        throw new BadRequestException("Correct row errors and upload again.");
+      if (
+        await tx.auditLog.findFirst({
+          where: { entityType: "StationImport", entityId: batchId, action: "IMPORT_CONFIRMED" },
+        })
+      )
+        throw new ConflictException("Import already confirmed.");
+      const invitations: { email: string; token: string }[] = [];
+      for (const row of batch.rows) {
+        const { agentEmail, ...data } = row.data;
+        const station = await this.storeStation(tx, u, c, data);
+        if (!agentEmail) continue;
+        if (u.role === "SUPER_ADMIN") throw new ForbiddenException();
+        const agent = await tx.user.findUnique({ where: { email: agentEmail } });
+        if (agent) {
+          const assigned = await this.assign(tx, u, id, station.id, agent.id);
+          await this.audit(tx, u, "AGENT_ASSIGNED", "PollingAgentAssignment", assigned.id, {
+            contestId: id,
+            userId: agent.id,
+            stationId: station.id,
+            batchId,
+          });
+        } else {
+          const token = randomBytes(32).toString("hex");
+          await tx.pollingAgentInvitation.create({
+            data: {
+              organizationId: u.organizationId,
+              pollingStationId: station.id,
+              contestId: id,
+              emailOrPhone: agentEmail,
+              invitationToken: createHash("sha256").update(token).digest("hex"),
+              expiresAt: new Date(Date.now() + 48 * 3600000),
+              createdByUserId: u.id,
+            },
+          });
+          invitations.push({ email: agentEmail, token });
+        }
+      }
+      await this.audit(tx, u, "IMPORT_CONFIRMED", "StationImport", batchId, {
+        contestId: id,
+        filename: batch.filename,
+        rowCount: batch.rows.length,
+      });
+      return { id: batchId, count: batch.rows.length, invitations };
+    });
+  }
+}

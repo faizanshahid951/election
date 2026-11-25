@@ -1,37 +1,42 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, ServiceUnavailableException } from '@nestjs/common';
+import { SkipThrottle } from '@nestjs/throttler';
 import { PrismaService } from '../prisma/prisma.service';
 
+@SkipThrottle()
 @Controller('health')
 export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  async checkHealth() {
-    let dbStatus = 'healthy';
-    let dbLatencyMs = 0;
+  liveRoot() {
+    return this.live();
+  }
 
+  @Get('live')
+  live() {
+    return {
+      status: 'ok',
+      timestamp: new Date().toISOString(),
+      service: 'election-command-backend',
+    };
+  }
+
+  @Get('ready')
+  async ready() {
     const start = Date.now();
     try {
       await this.prisma.$queryRaw`SELECT 1`;
-      dbLatencyMs = Date.now() - start;
-    } catch (error) {
-      dbStatus = 'unhealthy';
+      return {
+        status: 'ok',
+        timestamp: new Date().toISOString(),
+        components: { database: { status: 'healthy', latencyMs: Date.now() - start } },
+      };
+    } catch {
+      throw new ServiceUnavailableException({
+        status: 'unhealthy',
+        timestamp: new Date().toISOString(),
+        components: { database: { status: 'unhealthy' } },
+      });
     }
-
-    return {
-      status: dbStatus === 'healthy' ? 'ok' : 'degraded',
-      timestamp: new Date().toISOString(),
-      service: 'election-command-backend',
-      version: '1.0.0',
-      environment: process.env.NODE_ENV || 'development',
-      components: {
-        database: {
-          status: dbStatus,
-          latencyMs: dbLatencyMs,
-          engine: 'PostgreSQL 16',
-        },
-      },
-      provisionalNotice: 'Provisional and internal election monitoring operations platform.',
-    };
   }
 }

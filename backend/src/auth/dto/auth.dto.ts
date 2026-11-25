@@ -55,6 +55,77 @@ export class RegisterCandidateDto {
   nationalIdNumber?: string;
 }
 
+export class RegisterPartyAdminDto {
+  @IsString()
+  @IsNotEmpty()
+  fullName: string;
+
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  @IsOptional()
+  phone?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(8)
+  password: string;
+
+  @IsString()
+  @IsNotEmpty()
+  partyCode: string;
+
+  @IsString()
+  @IsNotEmpty()
+  partyName: string;
+
+  @IsString()
+  @IsOptional()
+  officialSymbol?: string;
+
+  @IsString()
+  @IsOptional()
+  notes?: string;
+}
+
+export class RegisterAgentDto {
+  @IsString()
+  @IsNotEmpty()
+  fullName: string;
+
+  @IsEmail()
+  email: string;
+
+  @IsString()
+  @IsOptional()
+  phone?: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(8)
+  password: string;
+
+  @IsString()
+  @IsNotEmpty()
+  organizationId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  contestId: string;
+}
+
+export class ActivateInvitationDto {
+  @IsString()
+  @IsNotEmpty()
+  token: string;
+
+  @IsString()
+  @IsNotEmpty()
+  @MinLength(8)
+  password: string;
+}
+
 export class ActivateAgentDto {
   @IsString()
   @IsNotEmpty()

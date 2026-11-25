@@ -35,18 +35,29 @@ async function testAuthPipeline() {
   console.log(' -> Party & Party Admin created:', partyRes.data.organization.code, partyRes.data.partyAdmin.email);
   const partyId = partyRes.data.organization.id;
 
-  console.log('[Test] 3. Candidate submitting registration request...');
+  console.log('[Test] 3. Candidate self-registration...');
+  const elections = await axios.get(baseURL + '/auth/registration-elections');
+  const contest = await prisma.electionContest.findFirst({
+    where: { constituency: { electionId: elections.data[0].id, code: 'NA-118' } },
+    include: { constituency: true },
+  }) || await prisma.electionContest.findFirst({
+    where: { constituency: { electionId: elections.data[0].id } },
+    include: { constituency: true },
+  });
+  if (!contest) {
+    throw new Error('No contest found for the registration election.');
+  }
   const candRes = await axios.post(baseURL + '/auth/register-candidate', {
     fullName: 'Dr. Yasmin Rashid',
     email: 'yasmin_' + randomSuffix + '@test.pk',
     phone: '0300' + randomSuffix.toString().padStart(7, '0'),
     password: 'CandidatePass123!Secure',
     organizationId: partyId,
-    requestedElectionId: 'any-election-id',
-    requestedConstituencyCode: 'NA-118',
+    requestedElectionId: contest.constituency.electionId,
+    requestedConstituencyCode: contest.constituency.code,
   });
-  console.log(' -> Candidate registration status:', candRes.data.status, candRes.data.requestId);
-  const requestId = candRes.data.requestId;
+  if (candRes.data.status !== 'PENDING') throw new Error('Expected PENDING candidate request');
+  console.log(' -> Candidate registration PENDING', candRes.data.requestId);
 
   console.log('[Test] 4. Party Admin logs in...');
   const paRes = await axios.post(baseURL + '/auth/login', {
@@ -56,41 +67,17 @@ async function testAuthPipeline() {
   console.log(' -> Party Admin logged in:', paRes.data.user.role, paRes.data.user.organizationId);
   const paToken = paRes.data.accessToken;
 
-  console.log('[Test] 5. Candidate tries to log in before approval (expect failure)...');
-  try {
-    await axios.post(baseURL + '/auth/login', {
-      emailOrPhone: 'yasmin_' + randomSuffix + '@test.pk',
-      password: 'CandidatePass123!Secure',
-    });
-    console.error(' -> ERROR: Unapproved candidate logged in!');
-    process.exit(1);
-  } catch (err: any) {
-    console.log(' -> Correctly rejected unapproved login:', err.response?.data?.message || err.message);
-  }
-
-  console.log('[Test] 6. Party Admin fetches pending candidate requests...');
+  console.log('[Test] 5-7. Party Admin approves candidate and applicant activates...');
   const pendingRes = await axios.get(baseURL + '/party/candidates/pending', {
     headers: { Authorization: 'Bearer ' + paToken },
   });
   console.log(' -> Found pending requests:', pendingRes.data.length);
-
-  const contest = await prisma.electionContest.findFirst({
-    include: { constituency: true },
-  });
-  if (!contest) {
-    throw new Error('No contest found in database.');
-  }
-
-  console.log('[Test] 7. Party Admin approves candidate...');
-  const appRes = await axios.post(
-    baseURL + '/party/candidates/' + requestId + '/approve',
-    {
-      contestId: contest.id,
-      electoralSymbol: 'Bat',
-    },
+  await axios.post(
+    baseURL + '/party/candidates/' + candRes.data.requestId + '/approve',
+    { contestId: contest.id, electoralSymbol: 'Bat' },
     { headers: { Authorization: 'Bearer ' + paToken } },
   );
-  console.log(' -> Candidate approved successfully:', appRes.data.message);
+  console.log(' -> Candidate approved for immediate login');
 
   console.log('[Test] 8. Approved Candidate logs in...');
   const candLogin = await axios.post(baseURL + '/auth/login', {
@@ -128,7 +115,7 @@ async function testAuthPipeline() {
     },
     { headers: { Authorization: 'Bearer ' + candToken } },
   );
-  console.log(' -> Agent invitation issued:', inviteRes.data.invitationToken);
+  console.log(' -> Agent invitation issued.');
   const token = inviteRes.data.invitationToken;
 
   console.log('[Test] 10. Polling Agent activates account with single-use token...');

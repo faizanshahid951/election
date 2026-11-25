@@ -1,6 +1,7 @@
-import { Controller, Get, Post, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Body, Param, UseGuards } from '@nestjs/common';
 import { PartyService } from './party.service';
-import { ApproveCandidateDto, RejectCandidateDto } from './dto/party.dto';
+import { ApproveCandidateDto, RejectCandidateDto, InviteCandidateDto } from './dto/party.dto';
+import { AccountStatus } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { TenantScopeGuard } from '../common/guards/tenant-scope.guard';
@@ -27,6 +28,25 @@ export class PartyController {
   @Get('candidates')
   async getAllCandidates(@CurrentUser('organizationId') organizationId: string) {
     return this.partyService.getAllCandidates(organizationId);
+  }
+
+  @Post('candidates/invite')
+  async inviteCandidate(
+    @Body() dto: InviteCandidateDto,
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+  ) {
+    return this.partyService.inviteCandidate(dto, adminId, organizationId);
+  }
+
+  @Patch('candidates/:userId/status')
+  async setCandidateStatus(
+    @Param('userId') userId: string,
+    @Body() body: { status: AccountStatus },
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+  ) {
+    return this.partyService.setCandidateStatus(userId, body.status, organizationId, adminId);
   }
 
   @Post('candidates/:id/approve')

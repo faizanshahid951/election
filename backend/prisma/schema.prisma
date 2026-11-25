@@ -79,12 +79,17 @@ model Organization {
   createdAt            DateTime                       @default(now())
   updatedAt            DateTime                       @updatedAt
 
-  users                User[]
-  candidates           CandidateProfile[]
-  registrationRequests CandidateRegistrationRequest[]
-  agentInvitations     PollingAgentInvitation[]
-  agentAssignments     PollingAgentAssignment[]
-  resultSubmissions    ResultSubmission[]
+  users                    User[]
+  candidates               CandidateProfile[]
+  registrationRequests     CandidateRegistrationRequest[]
+  agentInvitations         PollingAgentInvitation[]
+  agentAssignments         PollingAgentAssignment[]
+  resultSubmissions        ResultSubmission[]
+  auditLogs                AuditLog[]
+  partyAdminRequests       PartyAdminRegistrationRequest[] @relation("CreatedPartyOrg")
+  partyAdminInvitations    PartyAdminInvitation[]
+  candidateInvitations     CandidateInvitation[]
+  agentRegistrationRequests AgentRegistrationRequest[]
 
   @@index([status])
 }
@@ -109,11 +114,17 @@ model User {
   candidateProfile    CandidateProfile?
   agentAssignments    PollingAgentAssignment[]
   createdAssignments  PollingAgentAssignment[]        @relation("AssignedByAgent")
-  issuedInvitations   PollingAgentInvitation[]        @relation("CreatedInvitations")
-  submissions         ResultSubmission[]              @relation("AgentSubmissions")
-  reviewedRequests    CandidateRegistrationRequest[]  @relation("ReviewedCandidates")
-  authoredCorrections ResultCorrectionLog[]           @relation("AuthoredCorrections")
-  auditLogs           AuditLog[]
+  issuedInvitations        PollingAgentInvitation[]        @relation("CreatedInvitations")
+  submissions              ResultSubmission[]              @relation("AgentSubmissions")
+  reviewedRequests         CandidateRegistrationRequest[]  @relation("ReviewedCandidates")
+  authoredCorrections      ResultCorrectionLog[]           @relation("AuthoredCorrections")
+  reviewEvents             ResultReviewEvent[]             @relation("AuthoredReviews")
+  reviewedPartyAdminReqs   PartyAdminRegistrationRequest[] @relation("ReviewedPartyAdmins")
+  partyAdminInvitations    PartyAdminInvitation[]          @relation("PartyAdminInviteUser")
+  issuedCandidateInvites   CandidateInvitation[]           @relation("CreatedCandidateInvites")
+  reviewedAgentRequests    AgentRegistrationRequest[]      @relation("ReviewedAgents")
+  activationInvitations    UserActivationInvitation[]
+  auditLogs                AuditLog[]
 
   @@index([organizationId, role, status])
 }
@@ -142,7 +153,7 @@ model CandidateRegistrationRequest {
   fullName                  String
   email                     String
   phone                     String
-  passwordHash              String
+  passwordHash              String?
   requestedElectionId       String
   requestedConstituencyCode String
   electoralSymbol           String?
@@ -158,6 +169,97 @@ model CandidateRegistrationRequest {
   updatedAt                 DateTime           @updatedAt
 
   @@index([organizationId, status])
+}
+
+model PartyAdminRegistrationRequest {
+  id                   String             @id @default(uuid())
+  fullName             String
+  email                String
+  phone                String?
+  passwordHash         String?
+  partyCode            String
+  partyName            String
+  officialSymbol       String?
+  notes                String?
+  status               RegistrationStatus @default(SUBMITTED)
+  rejectionReason      String?
+  reviewedByUserId     String?
+  reviewedByUser       User?              @relation("ReviewedPartyAdmins", fields: [reviewedByUserId], references: [id])
+  createdOrganizationId String?
+  createdOrganization  Organization?      @relation("CreatedPartyOrg", fields: [createdOrganizationId], references: [id])
+  createdUserId        String?            @unique
+  invitationId         String?            @unique
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  @@index([status, createdAt])
+}
+
+model PartyAdminInvitation {
+  id               String       @id @default(uuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  userId           String
+  user             User         @relation("PartyAdminInviteUser", fields: [userId], references: [id], onDelete: Cascade)
+  invitationToken  String       @unique
+  expiresAt        DateTime
+  usedAt           DateTime?
+  createdAt        DateTime     @default(now())
+
+  @@index([organizationId])
+}
+
+model CandidateInvitation {
+  id               String          @id @default(uuid())
+  organizationId   String
+  organization     Organization    @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  contestId        String
+  contest          ElectionContest @relation(fields: [contestId], references: [id], onDelete: Restrict)
+  fullName         String
+  email            String
+  phone            String
+  electoralSymbol  String?
+  invitationToken  String          @unique
+  expiresAt        DateTime
+  usedAt           DateTime?
+  createdByUserId  String
+  createdByUser    User            @relation("CreatedCandidateInvites", fields: [createdByUserId], references: [id])
+  createdAt        DateTime        @default(now())
+
+  @@index([organizationId, contestId])
+}
+
+model UserActivationInvitation {
+  id              String    @id @default(uuid())
+  userId          String
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  invitationToken String    @unique
+  expiresAt       DateTime
+  usedAt          DateTime?
+  createdAt       DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model AgentRegistrationRequest {
+  id               String             @id @default(uuid())
+  organizationId   String
+  organization     Organization       @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  contestId        String
+  contest          ElectionContest    @relation(fields: [contestId], references: [id], onDelete: Restrict)
+  fullName         String
+  email            String
+  phone            String?
+  passwordHash     String?
+  status           RegistrationStatus @default(SUBMITTED)
+  rejectionReason  String?
+  reviewedByUserId String?
+  reviewedByUser   User?              @relation("ReviewedAgents", fields: [reviewedByUserId], references: [id])
+  createdUserId    String?            @unique
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+
+  @@index([organizationId, contestId, status])
 }
 
 // -------------------------------------------------------------
@@ -214,6 +316,8 @@ model ElectionContest {
   candidateProfiles CandidateProfile[]
   agentAssignments  PollingAgentAssignment[]
   invitations       PollingAgentInvitation[]
+  candidateInvitations CandidateInvitation[]
+  agentRegistrationRequests AgentRegistrationRequest[]
 
   @@index([constituencyId])
 }
@@ -369,9 +473,12 @@ model ResultSubmission {
   voteEntries        CandidateVoteEntry[]
   evidenceFiles      ResultEvidence[]
   correctionHistory  ResultCorrectionLog[]
+  reviewEvents       ResultReviewEvent[]
 
   @@index([organizationId, contestId, pollingStationId])
   @@index([contestId, isLatestAccepted])
+  // Partial unique index uq_single_latest_accepted_result is defined in SQL migration only
+  // (isLatestAccepted = true). Do not add a full @@unique — historical versions must coexist.
 }
 
 model CandidateVoteEntry {
@@ -416,18 +523,34 @@ model ResultCorrectionLog {
   @@index([submissionId])
 }
 
+model ResultReviewEvent {
+  id               String             @id @default(uuid())
+  submissionId     String
+  submission       ResultSubmission   @relation(fields: [submissionId], references: [id], onDelete: Restrict)
+  status           VerificationStatus
+  reason           String?
+  reviewedByUserId String
+  reviewedByUser   User               @relation("AuthoredReviews", fields: [reviewedByUserId], references: [id])
+  createdAt        DateTime           @default(now())
+
+  @@index([submissionId, createdAt])
+}
+
 model AuditLog {
-  id         String   @id @default(uuid())
-  userId     String?
-  user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
-  action     String   // e.g. "RESULT_PROVISIONAL_ACCEPTED", "EVIDENCE_ATTACHED", "RESULT_CORRECTED"
-  entityType String
-  entityId   String
-  metadata   Json?
-  ipAddress  String?
-  userAgent  String?
-  createdAt  DateTime @default(now())
+  id             String        @id @default(uuid())
+  userId         String?
+  user           User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
+  organizationId String?
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: SetNull)
+  action         String
+  entityType     String
+  entityId       String
+  metadata       Json?
+  ipAddress      String?
+  userAgent      String?
+  createdAt      DateTime      @default(now())
 
   @@index([action, createdAt])
   @@index([entityType, entityId])
+  @@index([organizationId, createdAt])
 }

@@ -1,4 +1,5 @@
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, authStorage } from "./api";
 
 type Props = {
   activeView: string;
@@ -246,42 +247,14 @@ function Heading({
 }
 
 const reportTypes = [
-  [
-    "Election overview",
-    "Executive snapshot of seats, reporting, verification, and outcomes.",
-    "report",
-    "Updated 19:58 PKT",
-  ],
-  [
-    "Constituency result summary",
-    "Candidate totals, margins, coverage, and source status by constituency.",
-    "sheet",
-    "200 constituencies",
-  ],
-  [
-    "Station-by-station results",
-    "Detailed accepted station values with evidence and verification references.",
-    "database",
-    "3,667 stations",
-  ],
-  [
-    "Agent appointment coverage",
-    "Primary, backup, invitation, acceptance, and accreditation status.",
-    "people",
-    "3,494 appointments",
-  ],
-  [
-    "Review discrepancies",
-    "Corrections, disputes, duplicates, overrides, and reviewer actions.",
-    "warning",
-    "38 review items",
-  ],
-  [
-    "Activity audit",
-    "Actor, action, record, before/after values, reason, and timestamp.",
-    "history",
-    "Complete history",
-  ],
+  ["election-overview", "Election overview", "Executive snapshot of seats, reporting, and coverage.", "report"],
+  ["candidate-results", "Candidate result report", "Provisional contest ranking and station coverage.", "sheet"],
+  ["party-overview", "Party overview report", "Authorized contests, leads, and pending coverage.", "database"],
+  ["polling-stations", "Polling station status", "Accepted station results for your organization.", "database"],
+  ["pending-results", "Pending results", "Expected stations still without accepted numbers.", "warning"],
+  ["agent-coverage", "Polling-agent coverage", "Assignments, unassigned stations, and invitations.", "people"],
+  ["evidence-status", "Form-45 evidence", "Evidence pending or attached metadata only.", "sheet"],
+  ["corrections", "Correction history", "Previous and revised versions with reasons.", "history"],
 ] as const;
 
 function ReportsView({ notify }: Pick<Props, "notify">) {
@@ -289,28 +262,62 @@ function ReportsView({ notify }: Pick<Props, "notify">) {
   const [builder, setBuilder] = useState(false);
   const [exportState, setExportState] = useState<"idle" | "progress" | "done">("idle");
   const [publicPage, setPublicPage] = useState<"overview" | "constituency">("overview");
+  const [reportType, setReportType] = useState("election-overview");
+  const [preview, setPreview] = useState<any>(null);
+  const [error, setError] = useState("");
+  const [lastExport, setLastExport] = useState<string>("");
 
-  const startExport = () => {
+  useEffect(() => {
+    if (!builder) return;
+    api
+      .get("/reports/election-overview")
+      .then(setPreview)
+      .catch(() => setPreview(null));
+  }, [builder]);
+
+  const generate = async () => {
     setExportState("progress");
-    window.setTimeout(() => setExportState("done"), 1300);
+    setError("");
+    try {
+      const path = reportType === "election-overview" ? "/reports/election-overview" : `/reports/${reportType}`;
+      const data = await api.get(path);
+      setPreview(data);
+      setExportState("done");
+      notify("Internal provisional report generated");
+    } catch (err: any) {
+      setError(err.message);
+      setExportState("idle");
+      notify(err.message);
+    }
+  };
+
+  const download = async (format: string) => {
+    try {
+      const res = await api.file(`/reports/export?type=${reportType}&format=${format}`);
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `${reportType}.${format}`;
+      link.click();
+      URL.revokeObjectURL(url);
+      setLastExport(`${reportType} · ${format} · ${new Date().toLocaleString()}`);
+      notify(`${format.toUpperCase()} download started`);
+    } catch (err: any) {
+      notify(err.message);
+    }
   };
 
   return (
     <>
       <Heading
-        title="Reports, exports & publication"
-        description="Generate reproducible snapshots and manage the optional public-results experience."
+        title="Reports and exports"
+        description="Generate internal provisional snapshots from PostgreSQL. A public results portal is not enabled."
         action={
-          <>
-            <button className="p4-secondary" onClick={() => setTab("public")}>
-              <Icon name="public" />
-              Preview public portal
-            </button>
-            <button className="p4-primary" onClick={() => setBuilder(true)}>
-              <Icon name="report" />
-              Create report
-            </button>
-          </>
+          <button className="p4-primary" onClick={() => setBuilder(true)}>
+            <Icon name="report" />
+            Create report
+          </button>
         }
       />
       <div className="p4-section-tabs">
@@ -318,13 +325,14 @@ function ReportsView({ notify }: Pick<Props, "notify">) {
           <Icon name="report" />
           Report center
         </button>
-        <button className={tab === "public" ? "active" : ""} onClick={() => setTab("public")}>
+        <button type="button" disabled title="Public publishing is not approved for this release">
           <Icon name="public" />
-          Public results portal <Badge tone="amber">Optional</Badge>
+          Public results portal (not enabled)
         </button>
       </div>
       {tab === "reports" ? (
         <>
+          {error && <p role="alert">{error}</p>}
           <div className="report-snapshot-note">
             <Icon name="shield" />
             <div>
@@ -351,14 +359,19 @@ function ReportsView({ notify }: Pick<Props, "notify">) {
               {reportTypes.map((report) => (
                 <article key={report[0]}>
                   <span className="report-icon">
-                    <Icon name={report[2] as IconName} />
+                    <Icon name={report[3] as IconName} />
                   </span>
                   <div>
-                    <h3>{report[0]}</h3>
-                    <p>{report[1]}</p>
+                    <h3>{report[1]}</h3>
+                    <p>{report[2]}</p>
                   </div>
-                  <small>{report[3]}</small>
-                  <button onClick={() => setBuilder(true)}>
+                  <small>{report[0]}</small>
+                  <button
+                    onClick={() => {
+                      setReportType(report[0]);
+                      setBuilder(true);
+                    }}
+                  >
                     Configure <Icon name="arrow" size={14} />
                   </button>
                 </article>
@@ -371,13 +384,7 @@ function ReportsView({ notify }: Pick<Props, "notify">) {
                 <h2>Recent exports</h2>
                 <p>Generated files remain linked to their immutable data snapshots.</p>
               </div>
-              <button
-                className="p4-secondary"
-                onClick={() => notify("Export history filters opened")}
-              >
-                <Icon name="filter" />
-                Filters
-              </button>
+              <span />
             </header>
             <div className="export-table-wrap">
               <table className="export-table">
@@ -394,72 +401,36 @@ function ReportsView({ notify }: Pick<Props, "notify">) {
                   </tr>
                 </thead>
                 <tbody>
-                  {[
-                    [
-                      "NA-118 constituency summary",
-                      "Latest accepted · 126 / 180 stations",
-                      "Omar Hassan",
-                      "14 Aug · 19:48 PKT",
-                      "PDF",
-                      "Ready",
-                      "13 Sep 2028",
-                    ],
-                    [
-                      "National appointment coverage",
-                      "Appointment records · all provinces",
-                      "Faisal Ahmed",
-                      "14 Aug · 18:31 PKT",
-                      "XLSX",
-                      "Ready",
-                      "13 Sep 2028",
-                    ],
-                    [
-                      "Verification discrepancy log",
-                      "Verified only · NA-118",
-                      "Sana Khalid",
-                      "14 Aug · 17:55 PKT",
-                      "CSV",
-                      "Ready",
-                      "13 Sep 2028",
-                    ],
-                    [
-                      "Station result register",
-                      "Official-source results",
-                      "Omar Hassan",
-                      "14 Aug · 17:04 PKT",
-                      "PDF",
-                      "Failed",
-                      "—",
-                    ],
-                  ].map((row) => (
-                    <tr key={row[0]}>
+                  {lastExport ? (
+                    <tr>
                       <td>
-                        <strong>{row[0]}</strong>
-                        <small>Fictional demonstration report</small>
+                        <strong>{reportType}</strong>
+                        <small>Internal provisional snapshot</small>
                       </td>
-                      <td>{row[1]}</td>
-                      <td>{row[2]}</td>
-                      <td>{row[3]}</td>
+                      <td>{preview?.disclaimer || "Latest accepted"}</td>
+                      <td>Signed-in user</td>
+                      <td>{lastExport}</td>
                       <td>
-                        <span className="format-chip">{row[4]}</span>
+                        <span className="format-chip">File</span>
                       </td>
                       <td>
-                        <Badge tone={row[5] === "Ready" ? "green" : "red"}>{row[5]}</Badge>
+                        <Badge tone="green">Ready</Badge>
                       </td>
-                      <td>{row[6]}</td>
+                      <td>—</td>
                       <td>
-                        <button
-                          onClick={() =>
-                            row[5] === "Ready"
-                              ? notify(`${row[0]} download started`)
-                              : notify("Export retry started")
-                          }
-                        >
-                          <Icon name={row[5] === "Ready" ? "download" : "refresh"} />
+                        <button onClick={() => download("csv")}>
+                          <Icon name="download" />
                         </button>
                       </td>
                     </tr>
-                  ))}
+                  ) : (
+                    <tr>
+                      <td colSpan={8}>
+                        <strong>No export yet</strong>
+                        <small>Generate a report to download CSV, XLSX, or PDF.</small>
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>
@@ -476,7 +447,7 @@ function ReportsView({ notify }: Pick<Props, "notify">) {
             <header>
               <div>
                 <span>Report builder</span>
-                <h2>Constituency result summary</h2>
+                <h2>{reportTypes.find((item) => item[0] === reportType)?.[1] || reportType}</h2>
               </div>
               <button onClick={() => setBuilder(false)}>
                 <Icon name="close" />
@@ -538,8 +509,11 @@ function ReportsView({ notify }: Pick<Props, "notify">) {
                       <div>
                         <strong>Latest accepted submissions</strong>
                         <span>
-                          126 of 180 expected stations included · 112 verified · updated 14 Aug
-                          2028, 19:58 PKT.
+                          {preview?.reportedStations != null
+                            ? `${preview.reportedStations} of ${preview.expectedStations ?? 0} expected stations included · updated ${
+                                preview.lastUpdated ? new Date(preview.lastUpdated).toLocaleString() : "never"
+                              }`
+                            : "No accepted station reports in your authorized scope yet."}
                         </span>
                         <small>
                           Each station contributes once. Corrected submissions replace prior
@@ -592,7 +566,7 @@ function ReportsView({ notify }: Pick<Props, "notify">) {
                   <div className="export-progress">
                     <span className="progress-spinner" />
                     <h3>Generating report snapshot</h3>
-                    <p>Compiling 126 accepted station records and verification references…</p>
+                    <p>Compiling accepted station records from PostgreSQL…</p>
                     <div>
                       <i />
                     </div>
@@ -612,10 +586,10 @@ function ReportsView({ notify }: Pick<Props, "notify">) {
                     <div className="generated-file">
                       <Icon name="report" />
                       <div>
-                        <strong>NA-118_result_summary_2028-08-14_1958.pdf</strong>
-                        <small>2.4 MB · Snapshot ID RPT-SNP-118-1958</small>
+                        <strong>{reportType} snapshot</strong>
+                        <small>Download from the footer using CSV, XLSX, or PDF</small>
                       </div>
-                      <button onClick={() => notify("Report download started")}>
+                      <button type="button" onClick={() => download("pdf")}>
                         <Icon name="download" />
                       </button>
                     </div>
@@ -626,15 +600,19 @@ function ReportsView({ notify }: Pick<Props, "notify">) {
                       </div>
                       <div>
                         <dt>Stations</dt>
-                        <dd>126 / 180</dd>
+                        <dd>
+                          {preview?.reportedStations != null
+                            ? `${preview.reportedStations} / ${preview.expectedStations ?? 0}`
+                            : "None"}
+                        </dd>
                       </div>
                       <div>
-                        <dt>Verification</dt>
-                        <dd>112 / 180</dd>
+                        <dt>Coverage</dt>
+                        <dd>{preview?.coveragePercent != null ? `${preview.coveragePercent}%` : "—"}</dd>
                       </div>
                       <div>
                         <dt>Generated</dt>
-                        <dd>19:58 PKT</dd>
+                        <dd>{new Date().toLocaleString()}</dd>
                       </div>
                     </dl>
                   </div>
@@ -648,11 +626,11 @@ function ReportsView({ notify }: Pick<Props, "notify">) {
                     Cancel
                   </button>
                   <div>
-                    <button className="p4-secondary">
+                    <button className="p4-secondary" onClick={generate}>
                       <Icon name="eye" />
                       Preview
                     </button>
-                    <button className="p4-primary" onClick={startExport}>
+                    <button className="p4-primary" onClick={generate}>
                       Generate snapshot <Icon name="arrow" size={14} />
                     </button>
                   </div>
@@ -668,7 +646,9 @@ function ReportsView({ notify }: Pick<Props, "notify">) {
                   >
                     Close
                   </button>
-                  <button className="p4-primary" onClick={() => notify("Report download started")}>
+                  <button className="p4-secondary" onClick={() => download("csv")}>CSV</button>
+                  <button className="p4-secondary" onClick={() => download("xlsx")}>XLSX</button>
+                  <button className="p4-primary" onClick={() => download("pdf")}>
                     <Icon name="download" />
                     Download PDF
                   </button>
@@ -2169,24 +2149,48 @@ const auditRows = [
 ];
 
 function ActivityLog({ notify }: Pick<Props, "notify">) {
-  const [selected, setSelected] = useState<(typeof auditRows)[number] | null>(auditRows[0]);
+  const [rows, setRows] = useState<any[]>([]);
+  const [total, setTotal] = useState(0);
+  const [selected, setSelected] = useState<any | null>(null);
   const [query, setQuery] = useState("");
-  const filtered = useMemo(
-    () =>
-      auditRows.filter((row) =>
-        `${row.actor} ${row.action} ${row.record} ${row.type}`
-          .toLowerCase()
-          .includes(query.toLowerCase()),
-      ),
-    [query],
-  );
+  const [action, setAction] = useState("");
+  const load = () =>
+    api
+      .get(`/audit-logs?q=${encodeURIComponent(query)}${action ? `&action=${encodeURIComponent(action)}` : ""}`)
+      .then((data) => {
+        setRows(data.rows || []);
+        setTotal(data.total || 0);
+        setSelected(data.rows?.[0] || null);
+      })
+      .catch((err) => notify(err.message));
+  useEffect(() => {
+    load();
+  }, []);
+  const filtered = rows;
   return (
     <>
       <Heading
         title="Activity and audit log"
         description="Immutable, permission-aware history of consequential platform and data changes."
         action={
-          <button className="p4-secondary" onClick={() => notify("Audit export prepared")}>
+          <button
+            className="p4-secondary"
+            onClick={async () => {
+              try {
+                const res = await api.file("/audit-logs?format=csv");
+                const blob = await res.blob();
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement("a");
+                link.href = url;
+                link.download = "audit-logs.csv";
+                link.click();
+                URL.revokeObjectURL(url);
+                notify("Audit CSV download started");
+              } catch (err: any) {
+                notify(err.message);
+              }
+            }}
+          >
             <Icon name="download" />
             Export audit snapshot
           </button>
@@ -2209,6 +2213,7 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              onBlur={load}
               placeholder="Search actor, action, or record"
             />
           </label>
@@ -2216,7 +2221,7 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
             <Icon name="filter" />
             Actor
           </button>
-          <button className="p4-secondary">
+          <button className="p4-secondary" onClick={() => { setAction(action ? "" : "REPORT_EXPORTED"); load(); }}>
             <Icon name="filter" />
             Action
           </button>
@@ -2241,36 +2246,31 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
             </thead>
             <tbody>
               {filtered.map((row) => (
-                <tr key={`${row.record}-${row.time}`} onClick={() => setSelected(row)}>
+                <tr key={row.id} onClick={() => setSelected(row)}>
                   <td>
-                    <div className={`audit-avatar ${row.tone}`}>{row.initials}</div>
+                    <div className="audit-avatar blue">{(row.user?.fullName || "SY").slice(0, 2)}</div>
                     <span>
-                      <strong>{row.actor}</strong>
-                      <small>
-                        {row.actor === "System" ? "Automated process" : "Authorized user"}
-                      </small>
+                      <strong>{row.user?.fullName || "System"}</strong>
+                      <small>{row.user?.role || "Automated process"}</small>
                     </span>
                   </td>
                   <td>
-                    <Badge tone={row.tone as "green" | "red" | "blue" | "amber" | "purple"}>
-                      {row.action}
-                    </Badge>
+                    <Badge tone="blue">{row.action}</Badge>
                   </td>
                   <td>
-                    <strong>{row.record}</strong>
-                    <small>{row.type}</small>
+                    <strong>{row.entityId}</strong>
+                    <small>{row.entityType}</small>
                   </td>
-                  <td>{row.reason}</td>
+                  <td>{row.action}</td>
                   <td>
                     <span className="change-summary">
-                      <del>{row.previous}</del>
-                      <ins>{row.next}</ins>
+                      <ins>{row.metadata ? JSON.stringify(row.metadata).slice(0, 80) : "—"}</ins>
                     </span>
                   </td>
                   <td>
                     <span className="audit-time">
-                      {row.time.split(" · ")[1]}
-                      <small>{row.time.split(" · ")[0]}</small>
+                      {new Date(row.createdAt).toLocaleTimeString()}
+                      <small>{new Date(row.createdAt).toLocaleDateString()}</small>
                     </span>
                   </td>
                   <td>
@@ -2284,7 +2284,7 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
           </table>
         </div>
         <footer className="audit-footer">
-          <span>Showing {filtered.length} of 18,442 audit entries</span>
+          <span>Showing {filtered.length} of {total} audit entries</span>
           <div>
             <button disabled>Previous</button>
             <button className="active">1</button>
@@ -2302,7 +2302,7 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
               <div>
                 <span>Audit event</span>
                 <h2>{selected.action}</h2>
-                <p>{selected.time}</p>
+                <p>{selected.createdAt ? new Date(selected.createdAt).toLocaleString() : ""}</p>
               </div>
               <button onClick={() => setSelected(null)}>
                 <Icon name="close" />
@@ -2310,15 +2310,11 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
             </header>
             <div className="audit-drawer-body">
               <div className="audit-actor-card">
-                <span className={`audit-avatar ${selected.tone}`}>{selected.initials}</span>
+                <span className="audit-avatar blue">{(selected.user?.fullName || "SY").slice(0, 2)}</span>
                 <div>
                   <small>Actor</small>
-                  <strong>{selected.actor}</strong>
-                  <span>
-                    {selected.actor === "System"
-                      ? "Automated platform process"
-                      : "Central Organization Admin · authorized scope"}
-                  </span>
+                  <strong>{selected.user?.fullName || "System"}</strong>
+                  <span>{selected.user?.role || "Automated platform process"}</span>
                 </div>
                 <Badge tone="blue">Authenticated</Badge>
               </div>
@@ -2329,19 +2325,19 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
                 </div>
                 <div>
                   <dt>Record</dt>
-                  <dd>{selected.record}</dd>
+                  <dd>{selected.entityId}</dd>
                 </div>
                 <div>
                   <dt>Record type</dt>
-                  <dd>{selected.type}</dd>
+                  <dd>{selected.entityType}</dd>
                 </div>
                 <div>
                   <dt>Reason</dt>
-                  <dd>{selected.reason}</dd>
+                  <dd>{selected.action}</dd>
                 </div>
                 <div>
                   <dt>Timestamp</dt>
-                  <dd>{selected.time}</dd>
+                  <dd>{selected.createdAt ? new Date(selected.createdAt).toLocaleString() : "—"}</dd>
                 </div>
                 <div>
                   <dt>Source</dt>
@@ -2352,12 +2348,12 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
                 <h3>Recorded change</h3>
                 <div>
                   <span>Previous value</span>
-                  <p>{selected.previous}</p>
+                  <p>{selected.metadata ? JSON.stringify(selected.metadata) : "—"}</p>
                 </div>
                 <Icon name="arrow" />
                 <div>
                   <span>New value</span>
-                  <p>{selected.next}</p>
+                  <p>—</p>
                 </div>
               </div>
               <div className="audit-context">
@@ -2393,8 +2389,26 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
   );
 }
 
+function AccountSettings() {
+  const user = authStorage.getUser();
+  return (
+    <section className="ops-panel">
+      <h1>Account</h1>
+      <p>Organization branding, publication, custom roles, and retention are not approved settings in this release. Signed-in context is shown below.</p>
+      <dl>
+        <dt>Name</dt>
+        <dd>{user?.fullName}</dd>
+        <dt>Role</dt>
+        <dd>{user?.role}</dd>
+        <dt>Organization</dt>
+        <dd>{user?.organizationName || "Platform"}</dd>
+      </dl>
+    </section>
+  );
+}
+
 export function GovernanceView({ activeView, notify }: Props) {
   if (activeView === "Reports") return <ReportsView notify={notify} />;
   if (activeView === "Activity Log") return <ActivityLog notify={notify} />;
-  return <SettingsView notify={notify} />;
+  return <AccountSettings />;
 }

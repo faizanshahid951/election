@@ -65,17 +65,27 @@ async function runSecurityAudit() {
   });
   const tokenB = loginB.data.accessToken;
 
-  console.log('[Audit 3] Submitting Candidate Application to Party A...');
-  const candA = await axios.post(baseURL + '/auth/register-candidate', {
-    fullName: 'Candidate Alpha 1',
-    email: `cand_a_${suffix}@alpha.pk`,
-    phone: `0311${suffix}`,
-    password: 'CandidatePass123!Secure',
-    organizationId: partyAId,
-    requestedElectionId: 'election-1',
-    requestedConstituencyCode: 'NA-118',
+  console.log('[Audit 3] Party A invites a candidate...');
+  const elections = await axios.get(baseURL + '/auth/registration-elections');
+  const contest = await prisma.electionContest.findFirst({
+    where: { constituency: { code: 'NA-118', electionId: elections.data[0].id } },
+    include: { constituency: true },
+  }) || await prisma.electionContest.findFirst({
+    where: { constituency: { electionId: elections.data[0].id } },
+    include: { constituency: true },
   });
-  const requestAId = candA.data.requestId;
+  if (!contest) throw new Error('No eligible contest found.');
+  const candA = await axios.post(
+    baseURL + '/party/candidates/invite',
+    {
+      fullName: 'Candidate Alpha 1',
+      email: `cand_a_${suffix}@alpha.pk`,
+      phone: `0311${suffix}`,
+      contestId: contest.id,
+    },
+    { headers: { Authorization: `Bearer ${tokenA}` } },
+  );
+  const requestAId = candA.data.invitationId;
 
   console.log('[Audit 4] Testing Cross-Party Isolation: Party B Admin attempts to read Party A pending candidates...');
   const bPending = await axios.get(baseURL + '/party/candidates/pending', {
@@ -85,18 +95,18 @@ async function runSecurityAudit() {
   if (leaked) {
     throw new Error('SECURITY VIOLATION: Party B saw Party A candidate application!');
   }
-  console.log(' -> Cross-party read isolation VERIFIED: Party B cannot see Party A applications.');
+  console.log(' -> Cross-party read isolation VERIFIED: Party B cannot see Party A invitations as pending applications.');
 
-  console.log('[Audit 5] Testing Cross-Party Isolation: Party B Admin attempts to approve Party A candidate...');
-  const contest = await prisma.electionContest.findFirst();
+  console.log('[Audit 5] Testing Cross-Party Isolation: Party B Admin attempts to invite using Party A identity is blocked by tenant scope...');
   try {
     await axios.post(
       `${baseURL}/party/candidates/${requestAId}/approve`,
-      { contestId: contest!.id },
+      { contestId: contest.id },
       { headers: { Authorization: `Bearer ${tokenB}` } },
     );
     throw new Error('SECURITY VIOLATION: Party B approved Party A candidate!');
   } catch (err: any) {
+    if (!err.response) throw err;
     console.log(` -> Cross-party mutation correctly FORBIDDEN (${err.response?.status}):`, err.response?.data?.message);
   }
 
