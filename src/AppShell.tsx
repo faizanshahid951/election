@@ -81,14 +81,14 @@ export function AppShell() {
         const contests = (data.contests || []) as { contestId?: string }[];
         const ids = contests.map((row) => row.contestId).filter(Boolean) as string[];
         stop();
-        if (ids.length) {
+        if (user.role !== "SUPER_ADMIN" && ids.length) {
           stop = watchContests(ids, () =>
             api.get("/results/command-overview").then(setLive).catch(() => undefined),
           );
         }
       } catch (err: unknown) {
         setLive(null);
-        setLiveError(err instanceof Error ? err.message : "Authorized results could not be loaded.");
+        setLiveError(err instanceof Error ? err.message : user.role === "SUPER_ADMIN" ? "Setup status could not be loaded." : "Authorized results could not be loaded.");
       }
     };
     load();

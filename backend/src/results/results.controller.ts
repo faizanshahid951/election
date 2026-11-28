@@ -221,7 +221,7 @@ export class ResultsController {
   }
 
   @Post(':submissionId/correct')
-  @Roles(UserRole.POLLING_AGENT, UserRole.PARTY_ADMIN, UserRole.SUPER_ADMIN, UserRole.CANDIDATE)
+  @Roles(UserRole.POLLING_AGENT, UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
   correct() {
     return this.results.forbidCorrection();
   }

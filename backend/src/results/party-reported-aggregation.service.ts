@@ -59,7 +59,7 @@ export class PartyReportedAggregationService {
   }
 
   async partyDashboard(user: any) {
-    if (user.role !== UserRole.PARTY_ADMIN && user.role !== UserRole.SUPER_ADMIN) {
+    if (user.role !== UserRole.PARTY_ADMIN) {
       throw new ForbiddenException('Only a party admin can open this dashboard.');
     }
     const organizationId = user.organizationId as string | undefined;
@@ -139,7 +139,7 @@ export class PartyReportedAggregationService {
       if (user.candidateProfile?.assignedContestId !== contestId) throw new NotFoundException('Contest not found.');
       return;
     }
-    if (user.role === UserRole.SUPER_ADMIN) return;
+    if (user.role === UserRole.SUPER_ADMIN) throw new ForbiddenException('Operational results are not available to the platform administrator.');
     if (user.role !== UserRole.PARTY_ADMIN) throw new ForbiddenException('You cannot view these results.');
     const allowed = await this.prisma.electionContest.findFirst({
       where: {

@@ -52,16 +52,10 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   SUPER_ADMIN: [
     { section: "Workspace", label: "Overview", icon: "home", to: "/super-admin/dashboard", end: true },
     { label: "Parties", icon: "building", to: "/super-admin/parties" },
-    { label: "Party Admins", icon: "people", to: "/super-admin/party-admins" },
     { label: "Elections", icon: "elections", to: "/super-admin/elections" },
     { label: "Constituencies", icon: "map", to: "/super-admin/constituencies" },
     { label: "Polling Stations", icon: "stations", to: "/super-admin/stations" },
-    { label: "Candidates", icon: "candidates", to: "/super-admin/candidates" },
-    { section: "Operations", label: "Results", icon: "activity", to: "/super-admin/results" },
-    { label: "Reports", icon: "reports", to: "/super-admin/reports" },
     { section: "Administration", label: "Activity Log", icon: "clipboard", to: "/super-admin/activity-log" },
-    { label: "Settings", icon: "settings", to: "/super-admin/settings" },
-    { label: "Profile", icon: "people", to: "/super-admin/profile" },
   ],
   PARTY_ADMIN: [
     { section: "Workspace", label: "Overview", icon: "home", to: "/party-admin/dashboard", end: true },
@@ -116,11 +110,6 @@ export function safeNext(next: string | null | undefined, role: Role): string {
     return home;
   }
   return next;
-}
-
-export function reportsPath(role: Role): string {
-  if (role === "POLLING_AGENT") return ROLE_HOME[role];
-  return `${ROLE_PREFIX[role]}/reports`;
 }
 
 export function activityPath(role: Role): string {

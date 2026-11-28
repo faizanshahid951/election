@@ -45,22 +45,22 @@ export default function App() {
             <Route path="parties" element={<RoleDashboard role="SUPER_ADMIN" portal="parties" />} />
             <Route path="parties/create" element={<RoleDashboard role="SUPER_ADMIN" portal="create-party" />} />
             <Route path="parties/:partyId" element={<RoleDashboard role="SUPER_ADMIN" portal="parties" />} />
-            <Route path="party-admins" element={<RoleDashboard role="SUPER_ADMIN" portal="party-admins" />} />
-            <Route path="party-admins/requests" element={<Navigate to="/super-admin/party-admins" replace />} />
-            <Route path="party-admins/:userId" element={<RoleDashboard role="SUPER_ADMIN" portal="party-admins" />} />
+            <Route path="party-admins" element={<Navigate to="/super-admin/parties" replace />} />
+            <Route path="party-admins/requests" element={<Navigate to="/super-admin/parties" replace />} />
+            <Route path="party-admins/:userId" element={<RoleDashboard role="SUPER_ADMIN" portal="parties" />} />
             <Route path="elections" element={<OpsPage view="Elections" />} />
             <Route path="elections/:electionId" element={<OpsPage view="Elections" />} />
             <Route path="constituencies" element={<OpsPage view="Constituencies" />} />
             <Route path="constituencies/new" element={<OpsPage view="Constituencies" mode="create" />} />
             <Route path="constituencies/:constituencyId" element={<OpsPage view="Constituencies" />} />
             <Route path="stations" element={<OpsPage view="Polling Stations" />} />
-            <Route path="candidates" element={<OpsPage view="Candidates" />} />
-            <Route path="candidates/:candidateId" element={<OpsPage view="Candidates" />} />
-            <Route path="results" element={<OpsPage view="Results" />} />
-            <Route path="results/:electionId" element={<OpsPage view="Results" />} />
-            <Route path="reports" element={<OpsPage view="Reports" />} />
+            <Route path="candidates" element={<Navigate to="/403" replace />} />
+            <Route path="candidates/:candidateId" element={<Navigate to="/403" replace />} />
+            <Route path="results" element={<Navigate to="/403" replace />} />
+            <Route path="results/:electionId" element={<Navigate to="/403" replace />} />
+            <Route path="reports" element={<Navigate to="/403" replace />} />
             <Route path="activity-log" element={<OpsPage view="Activity Log" />} />
-            <Route path="settings" element={<OpsPage view="Settings" />} />
+            <Route path="settings" element={<Navigate to="/super-admin/dashboard" replace />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="requests" element={<Navigate to="/super-admin/parties" replace />} />
           </Route>

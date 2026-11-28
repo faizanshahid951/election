@@ -3,6 +3,7 @@ import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
 import { ElectionType, PrismaClient } from '@prisma/client';
+import { forceActivateUser } from './helpers/force-activate';
 
 const envFile = path.join(__dirname, '../.env');
 if (fs.existsSync(envFile)) {
@@ -76,7 +77,7 @@ async function main() {
   const port = '3042';
   const child = spawn(process.execPath, ['dist/src/main.js'], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, PORT: port },
+    env: { ...process.env, PORT: port, SUPER_ADMIN_CREATE_PARTY: 'true' },
     stdio: 'ignore',
   });
   const baseURL = `http://127.0.0.1:${port}`;
@@ -210,6 +211,40 @@ async function main() {
     record('A failed batch creates neither constituency nor contest', failed.status === 400 && leaked === 0, `status=${failed.status} leaked=${leaked}`);
     const party = await axios.post(`${baseURL}/constituencies/batch`, { constituencies: [] }, { headers, validateStatus: () => true });
     record('An empty batch is rejected', party.status === 400, `status=${party.status}`);
+    const bare = await prisma.constituency.create({
+      data: {
+        electionId: election.data.id,
+        code: `NA-Z${suffix.slice(-4)}`,
+        name: 'Seat without contest',
+        assembly: 'National Assembly',
+        province: 'Punjab',
+        district: 'Lahore',
+        isSynthetic: true,
+      },
+    });
+    const linked = await axios.patch(`${baseURL}/constituencies/${bare.id}`, { name: 'Seat now has contest' }, { headers });
+    const linkedContests = await prisma.electionContest.findMany({ where: { constituencyId: bare.id } });
+    record(
+      'An existing constituency without a contest receives one on save',
+      linked.status === 200 && linkedContests.length === 1 && linkedContests[0].contestTitle === `General Election ${suffix} - NA-Z${suffix.slice(-4)}`,
+      linkedContests.map((row) => row.contestTitle).join(', '),
+    );
+    await axios.patch(`${baseURL}/elections/${election.data.id}/status`, { status: 'SCHEDULED' }, { headers });
+    const adminEmail = `ac_${suffix}@party.pk`;
+    const createdParty = await axios.post(
+      `${baseURL}/admin/parties`,
+      { code: `AC${suffix.slice(-6)}`, name: `Auto Contest ${suffix}`, adminFullName: 'Auto Admin', adminEmail },
+      { headers },
+    );
+    await forceActivateUser(prisma, createdParty.data.partyAdmin.id, 'Password123!Secure');
+    const partyHeaders = { Authorization: `Bearer ${await login(baseURL, adminEmail, 'Password123!Secure')}` };
+    const visible = await axios.get(`${baseURL}/contests`, { headers: partyHeaders, params: { electionId: election.data.id, limit: 100 } });
+    const denied = await axios.post(`${baseURL}/contests`, { constituencyId: bare.id, contestTitle: `Manual ${suffix}` }, { headers: partyHeaders, validateStatus: () => true });
+    record(
+      'Party Admin can read the automatic contest and cannot create one',
+      (visible.data.items || []).some((row: { contestTitle: string }) => row.contestTitle === `General Election ${suffix} - NA-Z${suffix.slice(-4)}`) && denied.status === 403,
+      `visible=${visible.status} create=${denied.status}`,
+    );
     const afterResults = JSON.stringify(
       await prisma.resultSubmission.findMany({
         where: { pollingStationId: { in: preservedIds } },

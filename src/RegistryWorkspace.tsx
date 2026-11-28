@@ -4,8 +4,8 @@ import { api, authStorage } from "./api";
 import { useShell } from "./AppShell";
 import { rolePrefix } from "./routing";
 
-type Area = "elections" | "constituencies" | "candidates";
-type Catalog = Area | "contests";
+type Area = "elections" | "constituencies";
+type Catalog = Area;
 type Election = {
   id: string;
   title: string;
@@ -35,29 +35,14 @@ type Seat = {
   registeredVoters: number;
   contests?: { id: string; contestTitle: string }[];
 };
-type ContestOption = {
-  id: string;
-  contestTitle: string;
-  constituency: Seat;
-};
-type Candidate = {
-  id: string;
-  user: { fullName: string; status: string };
-  organization: { name: string };
-  assignedContest: ContestOption | null;
-  electoralSymbol: string | null;
-};
-type Row = Election | Seat | Candidate;
-type Choice = ContestOption | Election;
+type Row = Election | Seat;
 const labels: Record<Area, string> = {
   elections: "Election registry",
   constituencies: "Constituency workspace",
-  candidates: "Candidate directory",
 };
 const singular: Record<Area, string> = {
   elections: "election",
   constituencies: "constituency",
-  candidates: "assignment",
 };
 const types = ["NATIONAL_ASSEMBLY", "PROVINCIAL_ASSEMBLY", "LOCAL_GOVERNMENT"] as const;
 const typeLabels: Record<(typeof types)[number], string> = {
@@ -81,11 +66,9 @@ const provinces = [
   "AJK",
 ];
 const pretty = (s: string) => s.replace(/_/g, " ").toLowerCase();
-function name(row: Row | ContestOption) {
+function name(row: Row) {
   if ("title" in row) return row.title;
-  if ("contestTitle" in row) return row.contestTitle;
-  if ("code" in row) return row.code + " · " + row.name;
-  return row.user.fullName;
+  return row.code + " · " + row.name;
 }
 function details(row: Row): Record<string, string | number> {
   if ("title" in row)
@@ -104,13 +87,7 @@ function details(row: Row): Record<string, string | number> {
       "Registered voters": row.registeredVoters,
       "Election contest": row.contests?.map((contest) => contest.contestTitle).join("; ") || "Not created",
     };
-  return {
-    Party: row.organization.name,
-    Election: row.assignedContest?.constituency.election.title || "Unassigned",
-    Constituency: row.assignedContest?.constituency.code || "—",
-    Contest: row.assignedContest?.contestTitle || "—",
-    Status: pretty(row.user.status),
-  };
+  return {};
 }
 async function options<T>(catalog: Catalog, query = ""): Promise<T[]> {
   const result: T[] = [];
@@ -131,29 +108,8 @@ function Editor({
   onSave: () => void;
   onClose: () => void;
 }) {
-  const [choices, setChoices] = useState<Choice[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    let live = true;
-    const source =
-      area === "candidates"
-        ? "contests"
-        : !row && area === "constituencies"
-          ? "elections"
-          : null;
-    if (source)
-      options<Choice>(source)
-        .then((items) => {
-          if (live) setChoices(items);
-        })
-        .catch((e) => {
-          if (live) setError(e.message);
-        });
-    return () => {
-      live = false;
-    };
-  }, [area, row]);
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data: Record<string, unknown> = Object.fromEntries(new FormData(event.currentTarget));
@@ -161,11 +117,7 @@ function Editor({
     setBusy(true);
     setError("");
     try {
-      if (row)
-        await api.patch(
-          "/" + area + "/" + row.id + (area === "candidates" ? "/assignment" : ""),
-          data,
-        );
+      if (row) await api.patch("/" + area + "/" + row.id, data);
       else await api.post("/" + area, data);
       onSave();
     } catch (e) {
@@ -190,30 +142,6 @@ function Editor({
       />
     </label>
   );
-  const select = (key: string, label: string) => (
-    <label>
-      {label}
-      <select required name={key} defaultValue="">
-        <option value="" disabled>
-          Select {label.toLowerCase()}
-        </option>
-        {choices
-          .filter(
-            (r) =>
-              area !== "candidates" ||
-              ("constituency" in r && r.constituency.election.status === "SCHEDULED"),
-          )
-          .map((r) => (
-            <option key={r.id} value={r.id}>
-              {name(r)}
-              {"constituency" in r
-                ? " · " + r.constituency.code + " · " + r.constituency.election.title
-                : ""}
-            </option>
-          ))}
-      </select>
-    </label>
-  );
   return (
     <form className="ops-panel" onSubmit={save}>
       <div className="ops-panel-head">
@@ -232,7 +160,6 @@ function Editor({
             {field("registeredVoters", "Registered voters", "number")}
           </>
         )}
-        {area === "candidates" && select("contestId", "Scheduled contest")}
         <button className="button primary" disabled={busy}>
           Save
         </button>
@@ -869,11 +796,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                 </div>
               ))}
             </dl>
-            {"electoralSymbol" in selected && (
-              <p>Electoral symbol · {selected.electoralSymbol || "Unspecified"}</p>
-            )}
-            {((admin && (area === "elections" || area === "constituencies")) ||
-              (role === "PARTY_ADMIN" && area === "candidates")) && (
+            {admin && (area === "elections" || area === "constituencies") && (
               <button className="button secondary" onClick={() => setEditing(true)}>
                 Update {singular[area]}
               </button>

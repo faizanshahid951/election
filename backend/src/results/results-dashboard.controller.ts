@@ -79,43 +79,43 @@ export class ResultsDashboardController {
   }
 
   @Get('party-reported/party')
-  @Roles(UserRole.PARTY_ADMIN, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.PARTY_ADMIN)
   partyReportedParty(@CurrentUser() user) {
     return this.partyReported.partyDashboard(user);
   }
 
   @Get('party-reported/contests/:contestId/stations')
-  @Roles(UserRole.CANDIDATE, UserRole.PARTY_ADMIN, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.CANDIDATE, UserRole.PARTY_ADMIN)
   partyReportedStations(@CurrentUser() user, @Param('contestId') contestId: string) {
     return this.partyReported.contestStations(user, contestId);
   }
 
   @Get('party/dashboard')
-  @Roles(UserRole.PARTY_ADMIN, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.PARTY_ADMIN)
   party(@CurrentUser() user, @Query() query: Record<string, string>) {
     return this.aggregation.partyDashboard(user, query);
   }
 
   @Get('contests/:contestId/summary')
-  @Roles(UserRole.CANDIDATE, UserRole.PARTY_ADMIN, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.CANDIDATE, UserRole.PARTY_ADMIN)
   summary(@CurrentUser() user, @Param('contestId') contestId: string) {
     return this.aggregation.summary(user, contestId);
   }
 
   @Get('contests/:contestId/stations')
-  @Roles(UserRole.CANDIDATE, UserRole.PARTY_ADMIN, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.CANDIDATE, UserRole.PARTY_ADMIN)
   stations(@CurrentUser() user, @Param('contestId') contestId: string, @Query() query) {
     return this.aggregation.stations(user, contestId, query);
   }
 
   @Get('contests/:contestId/candidates')
-  @Roles(UserRole.CANDIDATE, UserRole.PARTY_ADMIN, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.CANDIDATE, UserRole.PARTY_ADMIN)
   candidates(@CurrentUser() user, @Param('contestId') contestId: string) {
     return this.aggregation.candidates(user, contestId);
   }
 
   @Get('stations/:stationId/summary')
-  @Roles(UserRole.CANDIDATE, UserRole.PARTY_ADMIN, UserRole.SUPER_ADMIN)
+  @Roles(UserRole.CANDIDATE, UserRole.PARTY_ADMIN)
   station(@CurrentUser() user, @Param('stationId') stationId: string, @Query('contestId') contestId: string) {
     return this.aggregation.station(user, stationId, contestId);
   }

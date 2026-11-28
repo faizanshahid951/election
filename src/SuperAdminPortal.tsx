@@ -24,11 +24,12 @@ type PartyRow = {
   _count?: { candidates?: number; resultSubmissions?: number; users?: number };
 };
 
-type AdminRow = PartyAdminUser & {
-  organization?: { id: string; code: string; name: string; officialSymbol?: string | null; status: string };
-};
-
 const PAGE_SIZE = 20;
+
+function partyAdmins(party: PartyRow) {
+  if (party.partyAdmins?.length) return party.partyAdmins;
+  return party.partyAdmin ? [party.partyAdmin] : [];
+}
 
 function setupStatus(status: string) {
   if (status === "INVITED") return { label: "Pending setup", tone: "amber" };
@@ -40,7 +41,7 @@ function setupStatus(status: string) {
 
 interface SuperAdminPortalProps {
   notify: (msg: string) => void;
-  mode?: "parties" | "party-admins" | "create-party";
+  mode?: "parties" | "create-party";
   selectedPartyId?: string;
   selectedUserId?: string;
 }
@@ -53,7 +54,6 @@ export function SuperAdminPortal({
 }: SuperAdminPortalProps) {
   const navigate = useNavigate();
   const [parties, setParties] = useState<PartyRow[]>([]);
-  const [admins, setAdmins] = useState<AdminRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [resendId, setResendId] = useState<string | null>(null);
@@ -61,17 +61,15 @@ export function SuperAdminPortal({
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
   const [selectedParty, setSelectedParty] = useState<PartyRow | null>(null);
-  const [selectedAdmin, setSelectedAdmin] = useState<AdminRow | null>(null);
+  const [selectedAdminId, setSelectedAdminId] = useState<string | null>(selectedUserId || null);
 
   const fetchData = async () => {
     try {
       setLoading(true);
-      const [orgs, adminRows] = await Promise.all([
-        api.get("/admin/parties"),
-        api.get("/admin/party-admins").catch(() => []),
-      ]);
-      setParties(Array.isArray(orgs) ? orgs : []);
-      setAdmins(Array.isArray(adminRows) ? adminRows : []);
+      const orgs = await api.get("/admin/parties");
+      const rows = Array.isArray(orgs) ? orgs : [];
+      setParties(rows);
+      setSelectedParty((current) => (current ? rows.find((party: PartyRow) => party.id === current.id) || current : current));
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : "Failed to load parties");
     } finally {
@@ -91,17 +89,20 @@ export function SuperAdminPortal({
   }, [selectedPartyId, parties]);
 
   useEffect(() => {
-    if (!selectedUserId || !admins.length) return;
-    const match = admins.find((row) => row.id === selectedUserId);
-    if (match) setSelectedAdmin(match);
-  }, [selectedUserId, admins]);
+    if (!selectedUserId || !parties.length) return;
+    const party = parties.find((row) => partyAdmins(row).some((admin) => admin.id === selectedUserId));
+    if (!party) return;
+    setSelectedParty(party);
+    setSelectedAdminId(selectedUserId);
+  }, [selectedUserId, parties]);
 
   const filteredParties = useMemo(() => {
     const q = search.trim().toLowerCase();
     return parties.filter((p) => {
       if (statusFilter && p.status !== statusFilter) return false;
       if (!q) return true;
-      return [p.code, p.name, p.officialSymbol, p.partyAdmin?.email, p.partyAdmin?.fullName]
+      const admins = partyAdmins(p);
+      return [p.code, p.name, p.officialSymbol, ...admins.flatMap((admin) => [admin.fullName, admin.username, admin.email])]
         .filter(Boolean)
         .join(" ")
         .toLowerCase()
@@ -109,20 +110,8 @@ export function SuperAdminPortal({
     });
   }, [parties, search, statusFilter]);
 
-  const filteredAdmins = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return admins.filter((row) => {
-      if (statusFilter && row.status !== statusFilter) return false;
-      if (!q) return true;
-      return [row.fullName, row.username, row.email, row.organization?.code, row.organization?.name]
-        .filter(Boolean)
-        .join(" ")
-        .toLowerCase()
-        .includes(q);
-    });
-  }, [admins, search, statusFilter]);
-
-  const list = mode === "party-admins" ? filteredAdmins : filteredParties;
+  const list = filteredParties;
+  const adminCount = parties.reduce((total, party) => total + partyAdmins(party).length, 0);
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const pageItems = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -163,12 +152,8 @@ export function SuperAdminPortal({
     <section className="sa-portal ops-panel">
       <div className="sa-portal-head">
         <div>
-          <h2>{mode === "party-admins" ? "Party Admin directory" : "Parties directory"}</h2>
-          <p>
-            {mode === "party-admins"
-              ? "Party Admin accounts across organizations. Status is account setup, not election result."
-              : "Provision political parties. The first Party Admin receives emailed credentials."}
-          </p>
+          <h2>Parties directory</h2>
+          <p>Provision political parties and manage the Party Admin accounts associated with each party.</p>
         </div>
         <div className="sa-head-actions">
           <button type="button" className="button secondary" onClick={fetchData} disabled={loading}>
@@ -191,30 +176,16 @@ export function SuperAdminPortal({
         </article>
         <article>
           <span>Party Admins</span>
-          <strong>{admins.length}</strong>
+          <strong>{adminCount}</strong>
         </article>
       </div>
 
-      <div className="sa-tabs" role="tablist">
-        <Link role="tab" aria-selected={mode === "parties"} className={mode === "parties" ? "active" : ""} to="/super-admin/parties">
-          Parties
-        </Link>
-        <Link
-          role="tab"
-          aria-selected={mode === "party-admins"}
-          className={mode === "party-admins" ? "active" : ""}
-          to="/super-admin/party-admins"
-        >
-          Party admins
-        </Link>
-      </div>
-
       <div className="ops-panel-head">
-        <h2>{mode === "party-admins" ? "Party Admins" : "Parties"}</h2>
+        <h2>Parties</h2>
         <div className="ops-search">
           <input
-            aria-label={mode === "party-admins" ? "Search party admins" : "Search parties"}
-            placeholder={mode === "party-admins" ? "Search name, username, or party" : "Search code, name, or admin"}
+            aria-label="Search parties"
+            placeholder="Search code, name, or Party Admin"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -233,25 +204,15 @@ export function SuperAdminPortal({
           }}
         >
           <option value="">All statuses</option>
-          {mode === "party-admins" ? (
-            <>
-              <option value="INVITED">Pending setup</option>
-              <option value="ACTIVE">Active</option>
-              <option value="SUSPENDED">Suspended</option>
-            </>
-          ) : (
-            <>
-              <option value="ACTIVE">Active</option>
-              <option value="SUSPENDED">Suspended</option>
-              <option value="DEACTIVATED">Deactivated</option>
-            </>
-          )}
+          <option value="ACTIVE">Active</option>
+          <option value="SUSPENDED">Suspended</option>
+          <option value="DEACTIVATED">Deactivated</option>
         </select>
       </div>
 
       {loading ? <p role="status">Loading records…</p> : null}
 
-      {mode === "parties" && (
+      {(
         <div className="ops-table-wrap sa-table-wrap">
           <table className="ops-table sa-table">
             <thead>
@@ -259,6 +220,7 @@ export function SuperAdminPortal({
                 <th>Party</th>
                 <th>Symbol</th>
                 <th>Status</th>
+                <th>Party Admins</th>
                 <th>Candidates</th>
                 <th>Submissions</th>
                 <th>Action</th>
@@ -267,7 +229,7 @@ export function SuperAdminPortal({
             <tbody>
               {!loading && pageItems.length === 0 && (
                 <tr>
-                  <td colSpan={6}>
+                  <td colSpan={7}>
                     <EmptyState title="No matching parties" body="Add a party or adjust search and filters." />
                   </td>
                 </tr>
@@ -293,6 +255,7 @@ export function SuperAdminPortal({
                   <td>
                     <span className={`badge ${p.status === "ACTIVE" ? "badge-green" : "badge-red"}`}>{p.status}</span>
                   </td>
+                  <td>{partyAdmins(p).length}</td>
                   <td>{p._count?.candidates ?? 0}</td>
                   <td>{p._count?.resultSubmissions ?? 0}</td>
                   <td>
@@ -315,73 +278,7 @@ export function SuperAdminPortal({
         </div>
       )}
 
-      {mode === "party-admins" && (
-        <div className="ops-table-wrap sa-table-wrap">
-          <table className="ops-table sa-table">
-            <thead>
-              <tr>
-                <th>Admin</th>
-                <th>Username</th>
-                <th>Party</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {!loading && pageItems.length === 0 && (
-                <tr>
-                  <td colSpan={5}>
-                    <EmptyState title="No matching Party Admins" body="Add a party to provision the first admin." />
-                  </td>
-                </tr>
-              )}
-              {(pageItems as AdminRow[]).map((row) => {
-                const status = setupStatus(row.status);
-                return (
-                  <tr
-                    key={row.id}
-                    className={selectedAdmin?.id === row.id ? "is-selected" : undefined}
-                    onClick={() => {
-                      setSelectedAdmin(row);
-                      navigate(`/super-admin/party-admins/${row.id}`);
-                    }}
-                    style={{ cursor: "pointer" }}
-                  >
-                    <td>
-                      <strong>{row.fullName}</strong>
-                      <div className="sa-cell-meta">{row.email}</div>
-                    </td>
-                    <td>{row.username || "—"}</td>
-                    <td>
-                      {row.organization ? `${row.organization.code} · ${row.organization.name}` : "—"}
-                    </td>
-                    <td>
-                      <span className={`ops-badge ${status.tone}`}>{status.label}</span>
-                    </td>
-                    <td>
-                      {row.status === "INVITED" && row.organization?.id ? (
-                        <button
-                          type="button"
-                          className="button secondary small"
-                          disabled={resendId === row.organization.id}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            resendAdmin(row.organization!.id);
-                          }}
-                        >
-                          {resendId === row.organization.id ? "Sending…" : "Resend credentials"}
-                        </button>
-                      ) : null}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
-      {mode === "parties" && selectedParty && (
+      {selectedParty && (
         <div className="ops-panel">
           <div className="ops-panel-head">
             <h2>{selectedParty.code}</h2>
@@ -390,6 +287,7 @@ export function SuperAdminPortal({
               className="button secondary"
               onClick={() => {
                 setSelectedParty(null);
+                setSelectedAdminId(null);
                 navigate("/super-admin/parties");
               }}
             >
@@ -406,58 +304,60 @@ export function SuperAdminPortal({
               <dd>{selectedParty.officialSymbol || "—"}</dd>
             </div>
             <div>
-              <dt>Status</dt>
+              <dt>Party status</dt>
               <dd>{selectedParty.status}</dd>
             </div>
-            <div>
-              <dt>Primary admin</dt>
-              <dd>
-                {selectedParty.partyAdmin
-                  ? `${selectedParty.partyAdmin.fullName} · ${selectedParty.partyAdmin.email} · ${setupStatus(selectedParty.partyAdmin.status).label}`
-                  : "—"}
-              </dd>
-            </div>
           </dl>
-        </div>
-      )}
-
-      {mode === "party-admins" && selectedAdmin && (
-        <div className="ops-panel">
-          <div className="ops-panel-head">
-            <h2>{selectedAdmin.fullName}</h2>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => {
-                setSelectedAdmin(null);
-                navigate("/super-admin/party-admins");
-              }}
-            >
-              Close
-            </button>
+          <h3>Party Admins</h3>
+          <div className="ops-table-wrap sa-table-wrap">
+            <table className="ops-table sa-table">
+              <thead>
+                <tr>
+                  <th>Admin</th>
+                  <th>Username</th>
+                  <th>Account</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {partyAdmins(selectedParty).length === 0 ? (
+                  <tr>
+                    <td colSpan={4}>No Party Admin is associated with this party.</td>
+                  </tr>
+                ) : (
+                  partyAdmins(selectedParty).map((admin) => {
+                    const status = setupStatus(admin.status);
+                    return (
+                      <tr key={admin.id} className={selectedAdminId === admin.id ? "is-selected" : undefined}>
+                        <td>
+                          <strong>{admin.fullName}</strong>
+                          <div className="sa-cell-meta">{admin.email}</div>
+                        </td>
+                        <td>{admin.username || "—"}</td>
+                        <td>
+                          <span className={`ops-badge ${status.tone}`}>{status.label}</span>
+                        </td>
+                        <td>
+                          {admin.status === "INVITED" ? (
+                            <button
+                              type="button"
+                              className="button secondary small"
+                              disabled={resendId === selectedParty.id}
+                              onClick={() => resendAdmin(selectedParty.id)}
+                            >
+                              {resendId === selectedParty.id ? "Sending…" : "Resend setup link"}
+                            </button>
+                          ) : (
+                            "—"
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
           </div>
-          <dl>
-            <div>
-              <dt>Username</dt>
-              <dd>{selectedAdmin.username || "—"}</dd>
-            </div>
-            <div>
-              <dt>Email</dt>
-              <dd>{selectedAdmin.email}</dd>
-            </div>
-            <div>
-              <dt>Account setup</dt>
-              <dd>{setupStatus(selectedAdmin.status).label}</dd>
-            </div>
-            <div>
-              <dt>Party</dt>
-              <dd>
-                {selectedAdmin.organization
-                  ? `${selectedAdmin.organization.code} · ${selectedAdmin.organization.name}`
-                  : "—"}
-              </dd>
-            </div>
-          </dl>
         </div>
       )}
 

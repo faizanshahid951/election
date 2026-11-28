@@ -84,6 +84,7 @@ export class ReportsService {
 
   assertReporter(user: any) {
     if (user.role === UserRole.POLLING_AGENT) throw new ForbiddenException('Polling agents cannot open administrator reports.');
+    if (user.role === UserRole.SUPER_ADMIN) throw new ForbiddenException('Operational reports are not available to the platform administrator.');
   }
 
   lockCandidate(user: any, query: Record<string, string | undefined>) {
@@ -95,7 +96,7 @@ export class ReportsService {
   }
 
   organizationId(user: any, query: Record<string, string | undefined>) {
-    if (user.role === UserRole.SUPER_ADMIN) return query.organizationId || null;
+    if (user.role === UserRole.SUPER_ADMIN) throw new ForbiddenException('Operational reports are not available to the platform administrator.');
     if (!user.organizationId) throw new ForbiddenException('Organization scope is required.');
     if (query.organizationId && query.organizationId !== user.organizationId) {
       throw new ForbiddenException('You cannot request another organization report.');

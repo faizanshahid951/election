@@ -21,49 +21,28 @@ export class ResultsAggregationService {
   async commandOverview(user: any) {
     const activity = await this.recentAudit(user);
     if (user.role === UserRole.SUPER_ADMIN) {
-      const contests = await this.prisma.electionContest.findMany({
-        where: { submissions: { some: FULL_FORM45_LATEST } },
-        include: {
-          candidates: { orderBy: { ballotNumber: 'asc' } },
-          constituency: { include: { election: true } },
-        },
-        take: 80,
-      });
-      const summaries = [];
-      for (const contest of contests) summaries.push(await this.summarize(null, contest));
-      const [elections, constituencies, organizations, stations, acceptedResults, users, pendingReview] =
-        await Promise.all([
-          this.prisma.election.count(),
-          this.prisma.constituency.count(),
-          this.prisma.organization.count(),
-          this.prisma.pollingStation.count(),
-          this.prisma.resultSubmission.count({ where: FULL_FORM45_LATEST }),
-          this.prisma.user.groupBy({ by: ['role'], _count: true }),
-          this.prisma.resultSubmission.count({
-            where: { ...FULL_FORM45_LATEST, verificationStatus: VerificationStatus.PENDING_REVIEW },
-          }),
-        ]);
+      const [elections, constituencies, organizations, stations] = await Promise.all([
+        this.prisma.election.count(),
+        this.prisma.constituency.count(),
+        this.prisma.organization.count(),
+        this.prisma.pollingStation.count(),
+      ]);
       const election = await this.prisma.election.findFirst({ orderBy: { date: 'desc' } });
       return {
         kind: 'platform',
-        label,
+        label: 'Setup status. Party vote totals are not included.',
         election: election
           ? { id: election.id, title: election.title, status: election.status, isSynthetic: election.isSynthetic }
           : null,
         kpis: [
           { label: 'Elections', value: String(elections), helper: 'Registry records', tone: 'neutral' },
           { label: 'Constituencies', value: String(constituencies), helper: 'Includes labelled synthetic seats', tone: 'neutral' },
-          { label: 'Organizations', value: String(organizations), helper: 'Includes leftover QA tenants', tone: 'neutral' },
+          { label: 'Organizations', value: String(organizations), helper: 'Political parties', tone: 'neutral' },
           { label: 'Polling stations', value: String(stations), helper: 'Shared geographic references', tone: 'neutral' },
-          { label: 'Accepted internal reports', value: String(acceptedResults), helper: 'Count of latest accepted rows only', tone: 'info' },
-          { label: 'Pending reviews', value: String(pendingReview), helper: 'Party-scoped verification, not public', tone: 'warning' },
         ],
-        users: Object.fromEntries(users.map((row) => [row.role, row._count])),
-        contests: summaries,
+        contests: [],
         activity,
-        attention: [
-          { label: 'Pending verification (all tenants)', count: pendingReview, meta: 'Visible to each party only in review' },
-        ],
+        attention: [],
       };
     }
     if (user.role === UserRole.PARTY_ADMIN) {
@@ -150,31 +129,8 @@ export class ResultsAggregationService {
   }
 
   async partyDashboard(user: any, filters: Record<string, string | undefined>) {
-    if (user.role !== UserRole.PARTY_ADMIN && user.role !== UserRole.SUPER_ADMIN) {
+    if (user.role !== UserRole.PARTY_ADMIN) {
       throw new ForbiddenException('Only a party admin can open this dashboard.');
-    }
-    if (user.role === UserRole.SUPER_ADMIN && !filters.organizationId) {
-      const contests = await this.prisma.electionContest.findMany({
-        where: { submissions: { some: FULL_FORM45_LATEST } },
-        include: {
-          candidates: { orderBy: { ballotNumber: 'asc' } },
-          constituency: { include: { election: true } },
-        },
-        take: 80,
-      });
-      const summaries = [];
-      for (const contest of contests) summaries.push(await this.summarize(null, contest));
-      return {
-        label,
-        constituencies: summaries.length,
-        contests: summaries,
-        expectedStations: summaries.reduce((total, row) => total + row.expectedStations, 0),
-        reportedStations: summaries.reduce((total, row) => total + row.reportedStations, 0),
-        pendingStations: summaries.reduce((total, row) => total + row.pendingStations, 0),
-      };
-    }
-    if (user.role === UserRole.SUPER_ADMIN && filters.organizationId) {
-      user = { ...user, organizationId: filters.organizationId };
     }
     if (!user.organizationId) throw new ForbiddenException('Organization scope is required.');
     const contests = await this.visibleContests(user.organizationId, filters);
@@ -211,7 +167,8 @@ export class ResultsAggregationService {
   async summary(user: any, contestId: string) {
     await this.assertAccess(user, contestId);
     const contest = await this.contest(contestId);
-    return this.summarize(user.role === UserRole.SUPER_ADMIN ? null : user.organizationId, contest, user.candidateProfile?.id);
+    if (!user.organizationId) throw new ForbiddenException('Organization scope is required.');
+    return this.summarize(user.organizationId, contest, user.candidateProfile?.id);
   }
 
   async candidates(user: any, contestId: string) {
@@ -228,7 +185,7 @@ export class ResultsAggregationService {
     });
     const submissions = await this.prisma.resultSubmission.findMany({
       where: {
-        ...(user.role === UserRole.SUPER_ADMIN ? {} : { organizationId: user.organizationId }),
+        organizationId: user.organizationId,
         contestId,
         ...FULL_FORM45_LATEST,
         numericalStatus: NumericalStatus.PROVISIONAL_ACCEPTED,
@@ -279,7 +236,7 @@ export class ResultsAggregationService {
     if (!link) throw new NotFoundException('Station not found for this contest.');
     const submission = await this.prisma.resultSubmission.findFirst({
       where: {
-        ...(user.role === UserRole.SUPER_ADMIN ? {} : { organizationId: user.organizationId }),
+        organizationId: user.organizationId,
         contestId,
         pollingStationId: stationId,
         ...FULL_FORM45_LATEST,
@@ -344,7 +301,7 @@ export class ResultsAggregationService {
       if (user.candidateProfile?.assignedContestId !== contestId) throw new NotFoundException('Contest not found.');
       return;
     }
-    if (user.role === UserRole.SUPER_ADMIN) return;
+    if (user.role === UserRole.SUPER_ADMIN) throw new ForbiddenException('Operational results are not available to the platform administrator.');
     if (user.role !== UserRole.PARTY_ADMIN) throw new ForbiddenException('You cannot view these results.');
     const allowed = await this.prisma.electionContest.findFirst({
       where: {
@@ -359,12 +316,12 @@ export class ResultsAggregationService {
     if (!allowed) throw new NotFoundException('Contest not found.');
   }
 
-  private async summarize(organizationId: string | null, contest: any, viewerProfileId?: string) {
+  private async summarize(organizationId: string, contest: any, viewerProfileId?: string) {
     const [expectedStations, submissions] = await Promise.all([
       this.prisma.stationContestLink.count({ where: { contestId: contest.id } }),
       this.prisma.resultSubmission.findMany({
         where: {
-          ...(organizationId ? { organizationId } : {}),
+          organizationId,
           contestId: contest.id,
           ...FULL_FORM45_LATEST,
           numericalStatus: NumericalStatus.PROVISIONAL_ACCEPTED,

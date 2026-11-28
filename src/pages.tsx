@@ -9,7 +9,7 @@ import { PartyAdminPortal } from "./PartyAdminPortal";
 import { SuperAdminPortal } from "./SuperAdminPortal";
 import { useShell } from "./AppShell";
 import { AuthLoading } from "./NotFound";
-import { activityPath, reportsPath, ROLE_HOME, safeNext, type Role } from "./routing";
+import { activityPath, ROLE_HOME, safeNext, type Role } from "./routing";
 
 const OperationsView = lazy(() =>
   import("./Operations").then((module) => ({ default: module.OperationsView })),
@@ -185,7 +185,6 @@ export function ProfilePage() {
 type PortalMode =
   | "dashboard"
   | "parties"
-  | "party-admins"
   | "candidate-requests"
   | "create-candidate"
   | "create-party"
@@ -201,8 +200,6 @@ export function RoleDashboard({ role, portal }: { role: Role; portal?: PortalMod
     <OverviewDashboard
       live={live as never}
       liveError={liveError}
-      role={role}
-      onOpenReports={() => navigate(reportsPath(role))}
       onOpenActivity={() => navigate(activityPath(role))}
     />
     ) : null;
@@ -211,7 +208,7 @@ export function RoleDashboard({ role, portal }: { role: Role; portal?: PortalMod
     return (
       <SuperAdminPortal
         notify={notify}
-        mode={portal === "create-party" ? "create-party" : portal === "party-admins" ? "party-admins" : "parties"}
+        mode={portal === "create-party" ? "create-party" : "parties"}
         selectedPartyId={params.partyId}
         selectedUserId={params.userId}
       />
@@ -252,7 +249,6 @@ export function OpsPage({
         selectedId={params.electionId || params.constituencyId || params.candidateId || params.stationId || params.submissionId}
         stationMode={stationMode}
         mode={mode}
-        electionId={params.electionId}
         contestId={params.contestId}
         stationId={params.stationId}
       />

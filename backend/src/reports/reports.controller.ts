@@ -24,61 +24,61 @@ export class ReportsController {
   ) {}
 
   @Get('reports/types')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
+  @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
   types() {
     return this.reports.types();
   }
 
   @Get('reports/election-overview')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
+  @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
   election(@CurrentUser() user, @Query() query) {
     return this.reports.run(user, 'election-overview', query);
   }
 
   @Get('reports/candidate-results')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
+  @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
   candidates(@CurrentUser() user, @Query() query) {
     return this.reports.run(user, 'candidate-results', query);
   }
 
   @Get('reports/party-overview')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN)
+  @Roles(UserRole.PARTY_ADMIN)
   party(@CurrentUser() user, @Query() query) {
     return this.reports.run(user, 'party-overview', query);
   }
 
   @Get('reports/polling-stations')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
+  @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
   stations(@CurrentUser() user, @Query() query) {
     return this.reports.run(user, 'polling-stations', query);
   }
 
   @Get('reports/pending-results')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
+  @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
   pending(@CurrentUser() user, @Query() query) {
     return this.reports.run(user, 'pending-results', query);
   }
 
   @Get('reports/agent-coverage')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN)
+  @Roles(UserRole.PARTY_ADMIN)
   agents(@CurrentUser() user, @Query() query) {
     return this.reports.run(user, 'agent-coverage', query);
   }
 
   @Get('reports/evidence-status')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
+  @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
   evidence(@CurrentUser() user, @Query() query) {
     return this.reports.run(user, 'evidence-status', query);
   }
 
   @Get('reports/corrections')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
+  @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
   corrections(@CurrentUser() user, @Query() query) {
     return this.reports.run(user, 'corrections', query);
   }
 
   @Get('reports/export')
-  @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
+  @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
   async export(@CurrentUser() user, @Query() query, @Res() res, @Req() req) {
     const type = query.type || 'election-overview';
     const format = query.format || 'csv';
