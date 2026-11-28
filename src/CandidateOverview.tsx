@@ -280,10 +280,10 @@ export function CandidateOverview() {
         </p>
       </header>
       {error ? (
-        <p className="candidate-overview-status" role="alert">{error}</p>
+        <p className="cand-command-status" role="alert">{error}</p>
       ) : null}
       {stale ? (
-        <p className="candidate-overview-status" role="status">Showing the last successful update. {stale}</p>
+        <p className="cand-command-status" role="status">Showing the last successful update. {stale}</p>
       ) : null}
       <div className="cand-kpis">
         <article><span>Total Stations</span><strong>{dashboard ? totalStations : "—"}</strong></article>
