@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "./api";
-import { EmptyState } from "./ui";
+import { EmptyState, SetupBadge, SetupPager } from "./ui";
 import { AddPartyForm } from "./AddPartyForm";
 
 type PartyAdminUser = {
@@ -116,9 +116,11 @@ export function SuperAdminPortal({
   const pageItems = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const handleToggleStatus = async (partyId: string, currentStatus: string) => {
+    const nextStatus = currentStatus === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
+    const verb = nextStatus === "SUSPENDED" ? "Suspend" : "Activate";
+    if (!window.confirm(`${verb} this party?`)) return;
     try {
       setBusyId(partyId);
-      const nextStatus = currentStatus === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
       const res = await api.patch(`/admin/parties/${partyId}/status`, { status: nextStatus });
       notify(res.message);
       await fetchData();
@@ -147,139 +149,137 @@ export function SuperAdminPortal({
   }
 
   const activeParties = parties.filter((p) => p.status === "ACTIVE").length;
+  function openParty(party: PartyRow, admins = false) {
+    setSelectedParty(party);
+    setSelectedAdminId(null);
+    navigate(`/super-admin/parties/${party.id}`);
+    if (admins) {
+      window.setTimeout(() => document.getElementById("party-admins")?.scrollIntoView({ block: "start" }), 0);
+    }
+  }
 
   return (
-    <section className="sa-portal ops-panel">
-      <div className="sa-portal-head">
-        <div>
-          <h2>Parties directory</h2>
-          <p>Provision political parties and manage the Party Admin accounts associated with each party.</p>
-        </div>
-        <div className="sa-head-actions">
+    <section className="setup-page">
+      <div className="setup-heading">
+        <h1>Parties</h1>
+        <div className="setup-actions">
           <button type="button" className="button secondary" onClick={fetchData} disabled={loading}>
             {loading ? "Refreshing…" : "Refresh"}
           </button>
           <Link className="button primary" to="/super-admin/parties/create">
-            + Add party
+            Add Party
           </Link>
         </div>
       </div>
 
-      <div className="sa-stat-row">
-        <article>
-          <span>Organizations</span>
+      <div className="setup-stats">
+        <article className="setup-stat">
+          <span>Total Parties</span>
           <strong>{parties.length}</strong>
         </article>
-        <article>
-          <span>Active parties</span>
+        <article className="setup-stat">
+          <span>Active Parties</span>
           <strong>{activeParties}</strong>
         </article>
-        <article>
+        <article className="setup-stat">
           <span>Party Admins</span>
           <strong>{adminCount}</strong>
         </article>
       </div>
 
-      <div className="ops-panel-head">
-        <h2>Parties</h2>
-        <div className="ops-search">
+      <section className="setup-panel">
+        <div className="setup-toolbar">
           <input
-            aria-label="Search parties"
-            placeholder="Search code, name, or Party Admin"
+            aria-label="Search Parties"
+            placeholder="Search Parties"
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
               setPage(1);
             }}
           />
+          <select
+            aria-label="Status"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All statuses</option>
+            <option value="ACTIVE">Active</option>
+            <option value="SUSPENDED">Suspended</option>
+            <option value="DEACTIVATED">Deactivated</option>
+          </select>
         </div>
-      </div>
-      <div className="ops-context-bar">
-        <select
-          aria-label="Filter by status"
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">All statuses</option>
-          <option value="ACTIVE">Active</option>
-          <option value="SUSPENDED">Suspended</option>
-          <option value="DEACTIVATED">Deactivated</option>
-        </select>
-      </div>
 
-      {loading ? <p role="status">Loading records…</p> : null}
-
-      {(
-        <div className="ops-table-wrap sa-table-wrap">
-          <table className="ops-table sa-table">
+        {loading ? <p role="status">Loading records…</p> : null}
+        <div className="setup-table-wrap">
+          <table className="setup-table">
             <thead>
               <tr>
                 <th>Party</th>
-                <th>Symbol</th>
+                <th>Election Symbol</th>
                 <th>Status</th>
                 <th>Party Admins</th>
-                <th>Candidates</th>
-                <th>Submissions</th>
-                <th>Action</th>
+                <th>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {!loading && pageItems.length === 0 && (
+              {!loading && pageItems.length === 0 ? (
                 <tr>
-                  <td colSpan={7}>
+                  <td colSpan={5}>
                     <EmptyState title="No matching parties" body="Add a party or adjust search and filters." />
                   </td>
                 </tr>
-              )}
-              {(pageItems as PartyRow[]).map((p) => (
-                <tr
-                  key={p.id}
-                  className={selectedParty?.id === p.id ? "is-selected" : undefined}
-                  onClick={() => {
-                    setSelectedParty(p);
-                    navigate(`/super-admin/parties/${p.id}`);
-                  }}
-                  style={{ cursor: "pointer" }}
-                >
-                  <td>
-                    <strong>{p.code}</strong>
-                    <div className="sa-cell-meta">
-                      {p.name}
-                      {p.isSynthetic ? " · Synthetic" : ""}
-                    </div>
-                  </td>
-                  <td>{p.officialSymbol || "—"}</td>
-                  <td>
-                    <span className={`badge ${p.status === "ACTIVE" ? "badge-green" : "badge-red"}`}>{p.status}</span>
-                  </td>
-                  <td>{partyAdmins(p).length}</td>
-                  <td>{p._count?.candidates ?? 0}</td>
-                  <td>{p._count?.resultSubmissions ?? 0}</td>
-                  <td>
-                    <button
-                      type="button"
-                      className="button secondary small"
-                      disabled={busyId === p.id}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleStatus(p.id, p.status);
-                      }}
-                    >
-                      {busyId === p.id ? "Updating…" : p.status === "ACTIVE" ? "Suspend" : "Activate"}
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              ) : null}
+              {pageItems.map((party) => {
+                const tone = party.status === "ACTIVE" ? "green" : party.status === "SUSPENDED" ? "red" : "gray";
+                return (
+                  <tr key={party.id}>
+                    <td>
+                      <strong className="setup-clip" title={party.name}>
+                        {party.name}
+                      </strong>
+                      <span className="setup-meta">
+                        {party.code}
+                        {party.isSynthetic ? <span className="setup-flag">Demonstration</span> : null}
+                      </span>
+                    </td>
+                    <td>{party.officialSymbol || "—"}</td>
+                    <td>
+                      <SetupBadge tone={tone}>{setupStatus(party.status).label}</SetupBadge>
+                    </td>
+                    <td>{partyAdmins(party).length}</td>
+                    <td>
+                      <div className="setup-row-actions">
+                        <button type="button" className="button secondary small" onClick={() => openParty(party)}>
+                          View
+                        </button>
+                        <button type="button" className="button secondary small" onClick={() => openParty(party, true)}>
+                          Manage admins
+                        </button>
+                        <button
+                          type="button"
+                          className="button secondary small"
+                          disabled={busyId === party.id}
+                          onClick={() => handleToggleStatus(party.id, party.status)}
+                        >
+                          {busyId === party.id ? "Updating…" : party.status === "ACTIVE" ? "Suspend" : "Activate"}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-      )}
+        <SetupPager page={page} pages={totalPages} total={list.length} onPage={setPage} />
+      </section>
 
       {selectedParty && (
-        <div className="ops-panel">
+        <div className="setup-panel" id="party-admins">
           <div className="ops-panel-head">
             <h2>{selectedParty.code}</h2>
             <button
@@ -305,12 +305,12 @@ export function SuperAdminPortal({
             </div>
             <div>
               <dt>Party status</dt>
-              <dd>{selectedParty.status}</dd>
+              <dd>{setupStatus(selectedParty.status).label}</dd>
             </div>
           </dl>
           <h3>Party Admins</h3>
-          <div className="ops-table-wrap sa-table-wrap">
-            <table className="ops-table sa-table">
+          <div className="setup-table-wrap">
+            <table className="setup-table">
               <thead>
                 <tr>
                   <th>Admin</th>
@@ -335,7 +335,9 @@ export function SuperAdminPortal({
                         </td>
                         <td>{admin.username || "—"}</td>
                         <td>
-                          <span className={`ops-badge ${status.tone}`}>{status.label}</span>
+                          <SetupBadge tone={status.tone === "green" || status.tone === "amber" || status.tone === "red" ? status.tone : "gray"}>
+                            {status.label}
+                          </SetupBadge>
                         </td>
                         <td>
                           {admin.status === "INVITED" ? (
@@ -361,22 +363,6 @@ export function SuperAdminPortal({
         </div>
       )}
 
-      <div className="ops-panel-head">
-        <button type="button" className="button secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>
-          Previous
-        </button>
-        <span>
-          Page {page} of {totalPages} · {list.length} records
-        </span>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={page >= totalPages}
-          onClick={() => setPage(page + 1)}
-        >
-          Next
-        </button>
-      </div>
     </section>
   );
 }

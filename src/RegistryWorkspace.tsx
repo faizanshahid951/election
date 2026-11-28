@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, authStorage } from "./api";
+import { EmptyState, SetupBadge, SetupPager } from "./ui";
 import { useShell } from "./AppShell";
 import { rolePrefix } from "./routing";
 
@@ -66,6 +67,30 @@ const provinces = [
   "AJK",
 ];
 const pretty = (s: string) => s.replace(/_/g, " ").toLowerCase();
+const statusLabels: Record<string, string> = {
+  DRAFT: "Draft",
+  SCHEDULED: "Scheduled",
+  POLLING_ACTIVE: "Polling Active",
+  POLLING_CONCLUDED: "Polling Concluded",
+  ARCHIVED: "Archived",
+};
+function statusLabel(value: string) {
+  return statusLabels[value] || value.replace(/_/g, " ");
+}
+function typeLabel(value: string) {
+  return typeLabels[value as keyof typeof typeLabels] || value.replace(/_/g, " ");
+}
+function compactDate(iso: string) {
+  const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
+  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  if (!year || !month || !day) return iso.slice(0, 10);
+  return `${day} ${months[month - 1]} ${year}`;
+}
+function statusTone(value: string): "green" | "amber" | "gray" {
+  if (value === "POLLING_ACTIVE") return "green";
+  if (value === "SCHEDULED" || value === "DRAFT") return "amber";
+  return "gray";
+}
 function name(row: Row) {
   if ("title" in row) return row.title;
   return row.code + " · " + row.name;
@@ -678,7 +703,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                 setEditing(true);
               }}
             >
-              New {singular[area]}
+              {area === "elections" ? "New Election" : "New Constituency"}
             </button>
           )}
         </div>
@@ -705,19 +730,58 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
           onClose={() => setEditing(false)}
         />
       )}
-      {!showingElection && <section className="ops-panel">
-        <div className="ops-panel-head">
-          <h2>{labels[area]}</h2>
-          <div className="ops-search">
+      {!showingElection && <section className={admin ? "setup-panel" : "ops-panel"}>
+        {admin ? (
+          <div className="setup-toolbar">
             <input
-              aria-label="Search records"
-              placeholder={"Search " + area}
+              aria-label={area === "elections" ? "Search Elections" : "Search Constituencies"}
+              placeholder={area === "elections" ? "Search Elections" : "Search Constituencies"}
               value={filters.search || ""}
               onChange={(e) => filter("search", e.target.value)}
             />
+            {area === "constituencies" ? (
+              <>
+                <select aria-label="Election" value={filters.electionId || ""} onChange={(e) => filter("electionId", e.target.value)}>
+                  <option value="">All elections</option>
+                  {elections.map((election) => (
+                    <option key={election.id} value={election.id}>{election.title}</option>
+                  ))}
+                </select>
+                <select aria-label="Assembly" value={filters.assembly || ""} onChange={(e) => filter("assembly", e.target.value)}>
+                  <option value="">All assemblies</option>
+                  {assemblies.map(([label]) => (
+                    <option key={label} value={label}>{label}</option>
+                  ))}
+                </select>
+                <select aria-label="Province" value={filters.province || ""} onChange={(e) => filter("province", e.target.value)}>
+                  <option value="">All provinces</option>
+                  {provinces.map((province) => (
+                    <option key={province} value={province}>{province}</option>
+                  ))}
+                </select>
+                <input
+                  aria-label="District"
+                  placeholder="District"
+                  value={filters.district || ""}
+                  onChange={(e) => filter("district", e.target.value)}
+                />
+              </>
+            ) : null}
           </div>
-        </div>
-        {area !== "elections" && (
+        ) : (
+          <div className="ops-panel-head">
+            <h2>{labels[area]}</h2>
+            <div className="ops-search">
+              <input
+                aria-label="Search records"
+                placeholder={"Search " + area}
+                value={filters.search || ""}
+                onChange={(e) => filter("search", e.target.value)}
+              />
+            </div>
+          </div>
+        )}
+        {!admin && area !== "elections" && (
           <div className="ops-context-bar">
             <select
               aria-label="Filter by election"
@@ -748,7 +812,87 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
         ) : !rows.length && !error ? (
           <p>No matching records.</p>
         ) : null}
-        <div className={area === "elections" ? "election-cards" : "candidate-directory"}>
+        {admin ? (
+          <div className="setup-table-wrap">
+            <table className="setup-table">
+              <thead>
+                <tr>
+                  {area === "elections" ? (
+                    <>
+                      <th>Election Name</th>
+                      <th>Election Type</th>
+                      <th>Election Date</th>
+                      <th>Status</th>
+                      <th>Actions</th>
+                    </>
+                  ) : (
+                    <>
+                      <th>Constituency Code</th>
+                      <th>Constituency Name</th>
+                      <th>Election</th>
+                      <th>Province</th>
+                      <th>District</th>
+                      <th>Registered Voters</th>
+                      <th>Actions</th>
+                    </>
+                  )}
+                </tr>
+              </thead>
+              <tbody>
+                {!loading && !rows.length ? (
+                  <tr>
+                    <td colSpan={area === "elections" ? 5 : 7}>
+                      <EmptyState title="No matching records" body="Adjust the search or filters, or add a new record." />
+                    </td>
+                  </tr>
+                ) : (
+                  rows.map((row) => (
+                    <tr key={row.id}>
+                      {"title" in row ? (
+                        <>
+                          <td>
+                            <strong className="setup-clip" title={row.title}>{row.title}</strong>
+                            {row.isSynthetic ? <span className="setup-flag">Demonstration</span> : null}
+                          </td>
+                          <td>{typeLabel(row.type)}</td>
+                          <td>{compactDate(row.date)}</td>
+                          <td><SetupBadge tone={statusTone(row.status)}>{statusLabel(row.status)}</SetupBadge></td>
+                        </>
+                      ) : (
+                        <>
+                          <td>{row.code}</td>
+                          <td><span className="setup-clip" title={row.name}>{row.name}</span></td>
+                          <td><span className="setup-clip" title={row.election.title}>{row.election.title}</span></td>
+                          <td>{row.province}</td>
+                          <td><span className="setup-clip" title={row.district}>{row.district}</span></td>
+                          <td>{row.registeredVoters.toLocaleString()}</td>
+                        </>
+                      )}
+                      <td>
+                        <button
+                          type="button"
+                          className="button secondary small"
+                          onClick={() => {
+                            if (area === "elections" && "title" in row) {
+                              const base = portalBase(role);
+                              if (base) navigate(base + "/elections/" + row.id);
+                              return;
+                            }
+                            setSelected(row);
+                            setEditing(false);
+                          }}
+                        >
+                          View Details
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        ) : null}
+        {!admin ? <div className={area === "elections" ? "election-cards" : "candidate-directory"}>
           {rows.map((row) => (
             <article className={area === "elections" ? "election-card" : undefined} key={row.id}>
               <div className="candidate-card-head">
@@ -778,7 +922,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
               </button>
             </article>
           ))}
-        </div>
+        </div> : null}
         {selected && !editing && (
           <div className="ops-panel">
             <div className="ops-panel-head">
@@ -788,12 +932,28 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
               </button>
             </div>
             <dl>
-              {Object.entries(details(selected)).map(([key, v]) => (
+              {Object.entries(details(selected))
+                .filter(([key]) => !(admin && key === "Election contest"))
+                .map(([key, v]) => (
                 <div key={key}>
                   <dt>{key}</dt>
                   <dd>{v}</dd>
                 </div>
               ))}
+              {admin && "code" in selected ? (
+                <div>
+                  <dt>Election contests</dt>
+                  <dd>
+                    {!selected.contests?.length
+                      ? "Not created"
+                      : selected.contests.map((contest) => (
+                          <span key={contest.id} className="setup-clip" title={contest.contestTitle}>
+                            {contest.contestTitle}
+                          </span>
+                        ))}
+                  </dd>
+                </div>
+              ) : null}
             </dl>
             {admin && (area === "elections" || area === "constituencies") && (
               <button className="button secondary" onClick={() => setEditing(true)}>
@@ -807,7 +967,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                     className="button primary"
                     onClick={() => status(selected, states[states.indexOf(selected.status) + 1])}
                   >
-                    Move to {pretty(states[states.indexOf(selected.status) + 1])}
+                    Move to {statusLabel(states[states.indexOf(selected.status) + 1])}
                   </button>
                 )}
                 <button className="button secondary" onClick={() => status(selected, "ARCHIVED")}>
@@ -817,6 +977,17 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
             )}
           </div>
         )}
+        {admin ? (
+          <SetupPager
+            page={page}
+            pages={Math.max(1, Math.ceil(total / 20))}
+            total={total}
+            onPage={(next) => {
+              setPage(next);
+              setSelected(null);
+            }}
+          />
+        ) : (
         <div className="ops-panel-head">
           <button
             className="button secondary"
@@ -842,6 +1013,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
             Next
           </button>
         </div>
+        )}
       </section>}
     </>
   );
@@ -883,15 +1055,15 @@ function ElectionDetail({
             </div>
             <div>
               <dt>Type</dt>
-              <dd>{pretty(election.type)}</dd>
+              <dd>{typeLabel(election.type)}</dd>
             </div>
             <div>
               <dt>Date</dt>
-              <dd>{election.date.slice(0, 10)}</dd>
+              <dd>{compactDate(election.date)}</dd>
             </div>
             <div>
               <dt>Status</dt>
-              <dd>{pretty(election.status)}</dd>
+              <dd>{statusLabel(election.status)}</dd>
             </div>
           </dl>
           <h3>Constituencies</h3>
@@ -913,7 +1085,15 @@ function ElectionDetail({
                     <tr key={seat.id}>
                       <td>{seat.code}</td>
                       <td>{seat.name}</td>
-                      <td>{seat.contests?.map((contest) => contest.contestTitle).join("; ") || "Not created"}</td>
+                      <td>
+                        <span className="setup-clip" title={seat.contests?.map((contest) => contest.contestTitle).join("; ") || "Not created"}>
+                          {!seat.contests?.length
+                            ? "Not created"
+                            : seat.contests.length === 1
+                              ? seat.contests[0].contestTitle
+                              : `${seat.contests.length} contests`}
+                        </span>
+                      </td>
                       <td>{seat.assembly}</td>
                       <td>{seat.province}</td>
                       <td>{seat.district}</td>
@@ -933,7 +1113,7 @@ function ElectionDetail({
                   className="button primary"
                   onClick={() => onStatus(states[states.indexOf(election.status) + 1])}
                 >
-                  Move to {pretty(states[states.indexOf(election.status) + 1])}
+                  Move to {statusLabel(states[states.indexOf(election.status) + 1])}
                 </button>
               ) : null}
               <button type="button" className="button secondary" onClick={() => onStatus("ARCHIVED")}>

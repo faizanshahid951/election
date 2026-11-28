@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, authStorage } from "./api";
 import { filterStations, stationReportingProgress } from "./stationFilters";
+import { EmptyState, SetupPager } from "./ui";
 type Context = {
   id: string;
   contestTitle: string;
@@ -90,9 +91,14 @@ export function StationWorkspace({
     };
   }, [user?.candidateProfile?.assignedContestId]);
   const active = contexts.find((c) => c.id === id);
+  const setup = user?.role === "SUPER_ADMIN" && !teams;
+  const electionChoices = [...new Map(contexts.map((row) => [row.constituency.election.id, row.constituency.election.title])).entries()];
+  const seatChoices = contexts.filter((row) => row.constituency.election.id === active?.constituency.election.id);
+  const uniqueSeats = [...new Map(seatChoices.map((row) => [row.constituency.id, row])).values()];
+  const contestChoices = contexts.filter((row) => row.constituency.id === active?.constituency.id);
   return (
     <div className={`station-workspace ${isCandidate ? "candidate-stations" : ""}`}>
-      <div className="ops-page-title">
+      {!setup ? <div className="ops-page-title">
         <div>
           <h1>{teams ? "Teams & appointments" : "Polling Stations"}</h1>
           {isCandidate && active ? (
@@ -104,8 +110,8 @@ export function StationWorkspace({
             <p>Shared master stations are created by Super Admin. Assign agents from your own party.</p>
           ) : null}
         </div>
-      </div>
-      {!isCandidate ? (
+      </div> : null}
+      {!setup && !isCandidate ? (
       <div className="ops-context-bar">
         <label>
           Election, constituency and contest{" "}
@@ -127,7 +133,50 @@ export function StationWorkspace({
           teams={teams}
           stationMode={stationMode}
           selectedStationId={selectedStationId}
-        />
+          toolbar={setup ? (
+        <>
+          <select
+            aria-label="Election"
+            title={active?.constituency.election.title || "Election"}
+            value={active?.constituency.election.id || ""}
+            onChange={(event) => {
+              const match = contexts.find((row) => row.constituency.election.id === event.target.value);
+              if (match) select(match.id);
+            }}
+          >
+            {electionChoices.map(([electionId, title]) => (
+              <option key={electionId} value={electionId} title={title}>{title}</option>
+            ))}
+          </select>
+          <select
+            aria-label="Constituency"
+            title={active ? `${active.constituency.code} · ${active.constituency.name}` : "Constituency"}
+            value={active?.constituency.id || ""}
+            onChange={(event) => {
+              const match = contexts.find(
+                (row) => row.constituency.id === event.target.value && row.constituency.election.id === active?.constituency.election.id,
+              );
+              if (match) select(match.id);
+            }}
+          >
+            {uniqueSeats.map((row) => {
+              const label = `${row.constituency.code} · ${row.constituency.name}`;
+              return (
+                <option key={row.constituency.id} value={row.constituency.id} title={label}>
+                  {label}
+                </option>
+              );
+            })}
+          </select>
+          {contestChoices.length > 1 ? (
+            <select aria-label="Contest" title="Contest" value={id} onChange={(event) => select(event.target.value)}>
+              {contestChoices.map((row, index) => (
+                <option key={row.id} value={row.id}>Contest {index + 1}</option>
+              ))}
+            </select>
+          ) : null}
+        </>
+      ) : null} />
       )}
     </div>
   );
@@ -137,11 +186,13 @@ function StationPanel({
   teams,
   stationMode,
   selectedStationId,
+  toolbar,
 }: {
   context: Context;
   teams: boolean;
   stationMode?: string;
   selectedStationId?: string;
+  toolbar?: ReactNode;
 }) {
   const role = authStorage.getUser()?.role,
     isCandidate = role === "CANDIDATE",
@@ -160,6 +211,7 @@ function StationPanel({
     [station, setStation] = useState<Station | null>(null),
     [link, setLink] = useState<Link | null>(null);
   const [query, setQuery] = useState(""),
+    [page, setPage] = useState(1),
     [coverage, setCoverage] = useState("all"),
     [reporting, setReporting] = useState<"all" | "reported" | "pending">("all"),
     [reports, setReports] = useState<
@@ -297,6 +349,7 @@ function StationPanel({
       }),
     [stations, reports],
   );
+  const setup = role === "SUPER_ADMIN" && !teams;
   const filtered = isCandidate
     ? filterStations(listed, query, reporting, coverage as "all" | "assigned" | "unassigned")
     : listed.filter(
@@ -306,8 +359,40 @@ function StationPanel({
       );
   const progress = stationReportingProgress(listed);
   const halqa = `${context.constituency.code} · ${context.constituency.name}`;
-  return (
+  const pageSize = 20;
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pages);
+  const visible = setup ? filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize) : filtered;
+  const content = (
     <>
+      {setup ? (
+        <div className="setup-heading">
+          <h1>Polling Stations</h1>
+          {canManageStations ? (
+            <div className="setup-actions">
+              <button className="button secondary" onClick={() => open("import")}>Import Stations</button>
+              <button
+                className="button secondary"
+                onClick={() =>
+                  run(async () => {
+                    open("history");
+                    setHistory(await api.get(base + "/imports"));
+                  })
+                }
+              >
+                Import History
+              </button>
+              <button className="button primary" onClick={() => open("station")}>Add Station</button>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {setup ? (
+        <article className="setup-stat station-setup-total">
+          <span>Total Polling Stations</span>
+          <strong>{stations.length}</strong>
+        </article>
+      ) : (
       <div className="ops-stat-grid four">
         {(isCandidate
           ? [
@@ -329,11 +414,27 @@ function StationPanel({
           </div>
         ))}
       </div>
-      <section className="ops-panel">
-        <div className="ops-panel-head">
+      )}
+      <section className={setup ? "setup-panel station-setup-panel" : "ops-panel"}>
+        {setup ? (
+          <div className="station-setup-toolbar">
+            {toolbar}
+            <input
+              aria-label="Search by station number or name"
+              placeholder="Search by station number or name"
+              title="Search by station number or name"
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
+        ) : null}
+        {!setup ? <div className="ops-panel-head">
           <h2>{teams ? "Station appointment matrix" : "Polling stations"}</h2>
           <div className="ops-title-actions">
-            {canManageStations && (
+            {canManageStations && !setup && (
               <>
                 <button className="button secondary" onClick={() => open("import")}>
                   Import stations
@@ -360,7 +461,7 @@ function StationPanel({
               </button>
             )}
           </div>
-        </div>
+        </div> : null}
         {error && <p role="alert">{error}</p>}
         {message && <p role="status">{message}</p>}
         {tokens.map((t) => (
@@ -405,6 +506,12 @@ function StationPanel({
             {mode === "details" && station && (
               <>
                 <dl>
+                  {setup ? (
+                    <div>
+                      <dt>Constituency / Halqa</dt>
+                      <dd>{halqa}</dd>
+                    </div>
+                  ) : null}
                   {Object.entries(fields).map(([key, label]) => (
                     <div key={key}>
                       <dt>{label}</dt>
@@ -570,6 +677,7 @@ function StationPanel({
             )}
           </div>
         )}
+        {!setup ? (
         <div className="ops-panel-head">
           <div className="ops-search">
             <input
@@ -596,13 +704,14 @@ function StationPanel({
             <option value="unassigned">Unassigned</option>
           </select>
         </div>
+        ) : null}
         {loading ? (
-          <p>Loading stations…</p>
+          <p role="status">Loading stations…</p>
         ) : !filtered.length ? (
-          <p>No matching stations.</p>
+          setup ? <EmptyState title="No matching stations" body="Adjust the search or add a station for this constituency." /> : <p>No matching stations.</p>
         ) : (
-          <div className="ops-table-wrap sa-table-wrap">
-            <table className={isCandidate ? "sa-table" : "ops-table"}>
+          <div className={setup ? "setup-table-wrap" : "ops-table-wrap sa-table-wrap"}>
+            <table className={isCandidate ? "sa-table" : setup ? "setup-table" : "ops-table"}>
               <thead>
                 <tr>
                   {isCandidate ? (
@@ -616,6 +725,15 @@ function StationPanel({
                       <th>Form-45 Evidence Status</th>
                       <th>Actions</th>
                     </>
+                  ) : setup ? (
+                    <>
+                      <th>Station Number</th>
+                      <th>Station Name</th>
+                      <th>Constituency / Halqa</th>
+                      <th>District</th>
+                      <th>Registered Voters</th>
+                      <th>Actions</th>
+                    </>
                   ) : (
                     <>
                       <th>Station</th>
@@ -627,7 +745,7 @@ function StationPanel({
                 </tr>
               </thead>
               <tbody>
-                {filtered.map((s) => (
+                {visible.map((s) => (
                   <tr key={s.id}>
                     {isCandidate ? (
                       <>
@@ -655,6 +773,17 @@ function StationPanel({
                               Assign
                             </button>
                           ) : null}
+                        </td>
+                      </>
+                    ) : setup ? (
+                      <>
+                        <td>{s.stationNumber}</td>
+                        <td><span className="setup-clip" title={s.name}>{s.name}</span></td>
+                        <td><span className="setup-clip" title={halqa}>{halqa}</span></td>
+                        <td>{s.district}</td>
+                        <td>{s.registeredVoters.toLocaleString()}</td>
+                        <td>
+                          <button className="button secondary small" onClick={() => open("details", s)}>View Details</button>
                         </td>
                       </>
                     ) : (
@@ -716,7 +845,9 @@ function StationPanel({
             </table>
           </div>
         )}
+        {setup ? <SetupPager page={currentPage} pages={pages} total={filtered.length} onPage={setPage} /> : null}
       </section>
     </>
   );
+  return setup ? <div className="station-setup">{content}</div> : content;
 }

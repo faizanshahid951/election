@@ -182,28 +182,38 @@ export function AppShell() {
     <ShellProvider value={shellValue}>
     <div className={`app ${collapsed ? "is-collapsed" : ""} ${language === "UR" ? "urdu-mode" : ""}`}>
       <aside id="app-sidebar" className={`sidebar ${drawerOpen ? "mobile-open" : ""}`}>
-        <div className="brand">
-          <div className="brand-mark">
-            <span>EC</span>
+        {user.role === "SUPER_ADMIN" ? (
+          <div className="sidebar-mobile-bar">
+            <button className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
+              <Icon name="close" />
+            </button>
           </div>
-          <div className="brand-copy">
-            <strong>Election Command</strong>
-            <span>Operations platform</span>
-          </div>
-          <button className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
-            <Icon name="close" />
-          </button>
-        </div>
-        <div className="election-context">
-          <div className="election-context-icon">
-            <Icon name="calendar" size={18} />
-          </div>
-          <div>
-            <span>Active election</span>
-            <strong>{String((live as { election?: { title?: string } } | null)?.election?.title || "No election selected")}</strong>
-            <small>{String((live as { election?: { status?: string } } | null)?.election?.status || "None").replace(/_/g, " ")}</small>
-          </div>
-        </div>
+        ) : (
+          <>
+            <div className="brand">
+              <div className="brand-mark">
+                <span>EC</span>
+              </div>
+              <div className="brand-copy">
+                <strong>Election Command</strong>
+                <span>Operations platform</span>
+              </div>
+              <button className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
+                <Icon name="close" />
+              </button>
+            </div>
+            <div className="election-context">
+              <div className="election-context-icon">
+                <Icon name="calendar" size={18} />
+              </div>
+              <div>
+                <span>Active election</span>
+                <strong>{String((live as { election?: { title?: string } } | null)?.election?.title || "No election selected")}</strong>
+                <small>{String((live as { election?: { status?: string } } | null)?.election?.status || "None").replace(/_/g, " ")}</small>
+              </div>
+            </div>
+          </>
+        )}
         <nav className="main-nav" aria-label="Main navigation">
           {items.map((item) => (
             <div key={item.to}>
