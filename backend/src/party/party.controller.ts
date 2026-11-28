@@ -1,6 +1,17 @@
-import { Controller, Get, Post, Patch, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Query, Req, UseGuards, Headers, UseInterceptors, UploadedFile, StreamableFile, BadRequestException } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { memoryStorage } from 'multer';
 import { PartyService } from './party.service';
-import { ApproveCandidateDto, RejectCandidateDto, InviteCandidateDto } from './dto/party.dto';
+import { ContestantRosterService } from './contestant-roster.service';
+import { ContestantPublicationService } from './contestant-publication.service';
+import { ContestantCorrectionDto, CreateContestantDto, ListContestantsQuery, PublishRosterDto, ReviseRosterDto, UpdateContestantDto } from './dto/contestant.dto';
+import {
+  ApproveCandidateDto,
+  AssignExistingCandidateDto,
+  CreateCandidateDto,
+  InviteCandidateDto,
+  RejectCandidateDto,
+} from './dto/party.dto';
 import { AccountStatus } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -13,7 +24,140 @@ import { UserRole } from '@prisma/client';
 @UseGuards(JwtAuthGuard, RolesGuard, TenantScopeGuard)
 @Roles(UserRole.PARTY_ADMIN)
 export class PartyController {
-  constructor(private partyService: PartyService) {}
+  constructor(
+    private partyService: PartyService,
+    private contestants: ContestantRosterService,
+    private publication: ContestantPublicationService,
+  ) {}
+
+  @Get('contestants')
+  listContestants(@CurrentUser('organizationId') organizationId: string, @Query() query: ListContestantsQuery) {
+    return this.contestants.list(organizationId, query.contestId);
+  }
+
+  @Get('contestants/import-template')
+  async contestantTemplate() {
+    const file = await this.contestants.template();
+    return new StreamableFile(file, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: 'attachment; filename="contestants.xlsx"',
+    });
+  }
+
+  @Get('contestants/imports')
+  listContestantImports(@CurrentUser('organizationId') organizationId: string, @Query() query: ListContestantsQuery) {
+    return this.contestants.listImports(organizationId, query.contestId);
+  }
+
+  @Post('contestants/import-preview')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } }))
+  previewContestantImport(
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @UploadedFile() file: { originalname: string; buffer: Buffer },
+    @Body('contestId') contestId: string,
+    @Req() req,
+  ) {
+    if (!contestId) throw new BadRequestException('Select a contest before uploading.');
+    if (!file) throw new BadRequestException('Choose a CSV or XLSX file.');
+    return this.contestants.previewImport(adminId, organizationId, contestId, file, {
+      ip: req.ip,
+      ua: req.headers['user-agent'],
+    });
+  }
+
+  @Post('contestants/imports/:batchId/confirm')
+  confirmContestantImport(
+    @Param('batchId') batchId: string,
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Req() req,
+  ) {
+    return this.contestants.confirmImport(adminId, organizationId, batchId, idempotencyKey, {
+      ip: req.ip,
+      ua: req.headers['user-agent'],
+    });
+  }
+
+  @Get('contestants/roster')
+  reviewRoster(
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @Query() query: ListContestantsQuery,
+  ) {
+    return this.publication.review(organizationId, query.contestId, adminId);
+  }
+
+  @Post('contestants/roster/publish')
+  publishRoster(
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @Body() dto: PublishRosterDto,
+    @Req() req,
+  ) {
+    return this.publication.publish(adminId, organizationId, dto, { ip: req.ip, ua: req.headers['user-agent'] });
+  }
+
+  @Post('contestants/roster/revise')
+  reviseRoster(
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @Body() dto: ReviseRosterDto,
+    @Req() req,
+  ) {
+    return this.publication.revise(adminId, organizationId, dto.contestId, { ip: req.ip, ua: req.headers['user-agent'] });
+  }
+
+  @Post('contestants/:id/correction-request')
+  requestContestantCorrection(
+    @Param('id') id: string,
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @Body() dto: ContestantCorrectionDto,
+    @Req() req,
+  ) {
+    return this.publication.requestCorrection(adminId, organizationId, id, dto.reason, dto.changes, {
+      ip: req.ip,
+      ua: req.headers['user-agent'],
+    });
+  }
+
+  @Get('contestants/:id')
+  getContestant(@CurrentUser('organizationId') organizationId: string, @Param('id') id: string) {
+    return this.contestants.one(organizationId, id);
+  }
+
+  @Post('contestants')
+  createContestant(
+    @Body() dto: CreateContestantDto,
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @Req() req,
+  ) {
+    return this.contestants.create(adminId, organizationId, dto, { ip: req.ip, ua: req.headers['user-agent'] });
+  }
+
+  @Patch('contestants/:id')
+  updateContestant(
+    @Param('id') id: string,
+    @Body() dto: UpdateContestantDto,
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @Req() req,
+  ) {
+    return this.contestants.update(adminId, organizationId, id, dto, { ip: req.ip, ua: req.headers['user-agent'] });
+  }
+
+  @Delete('contestants/:id')
+  removeContestant(
+    @Param('id') id: string,
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @Req() req,
+  ) {
+    return this.contestants.remove(adminId, organizationId, id, { ip: req.ip, ua: req.headers['user-agent'] });
+  }
 
   @Get('dashboard')
   async getDashboard(@CurrentUser('organizationId') organizationId: string) {
@@ -37,6 +181,35 @@ export class PartyController {
     @CurrentUser('organizationId') organizationId: string,
   ) {
     return this.partyService.inviteCandidate(dto, adminId, organizationId);
+  }
+
+  @Post('candidates')
+  async createCandidate(
+    @Body() dto: CreateCandidateDto,
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.partyService.createCandidate(dto, adminId, organizationId, idempotencyKey);
+  }
+
+  @Post('candidates/:userId/resend-credentials')
+  async resendCandidateCredentials(
+    @Param('userId') userId: string,
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+  ) {
+    return this.partyService.resendCandidateCredentials(userId, organizationId, adminId);
+  }
+
+  @Post('candidates/assign')
+  async assignExistingCandidate(
+    @Body() dto: AssignExistingCandidateDto,
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @Headers('idempotency-key') idempotencyKey?: string,
+  ) {
+    return this.partyService.assignExistingCandidate(dto, adminId, organizationId, idempotencyKey);
   }
 
   @Patch('candidates/:userId/status')

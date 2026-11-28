@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class CreatePartyDto {
   @IsString()
@@ -24,11 +24,6 @@ export class CreatePartyDto {
   @IsString()
   @IsOptional()
   adminPhone?: string;
-
-  @IsString()
-  @IsNotEmpty()
-  @MinLength(8)
-  adminPassword: string;
 }
 
 export class UpdatePartyStatusDto {

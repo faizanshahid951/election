@@ -2,6 +2,21 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
+const ACTION_LABELS: Record<string, string> = {
+  POLLING_AGENT_ACCOUNT_CREATED: 'Polling agent created',
+  POLLING_AGENT_ASSIGNED: 'Agent assigned',
+  AGENT_ASSIGNED: 'Agent assigned',
+  AGENT_REASSIGNED: 'Agent moved',
+  AGENT_UNASSIGNED: 'Agent unassigned',
+  PARTY_REPORTED_CANDIDATE_VOTES_ACCEPTED: 'Vote addition accepted',
+  PARTY_REPORTED_CANDIDATE_VOTES_INCREMENT: 'Vote addition accepted',
+  EVIDENCE_ATTACHED: 'Form-45 evidence uploaded',
+  STATION_UPDATED: 'Polling station updated',
+  STATION_CREATED: 'Polling station created',
+  IMPORT_COMMITTED: 'Station import committed',
+  IMPORT_PREVIEW: 'Station import previewed',
+};
+
 @Injectable()
 export class AuditQueryService {
   constructor(private prisma: PrismaService) {}
@@ -9,7 +24,7 @@ export class AuditQueryService {
   async list(user: any, query: Record<string, string | undefined>) {
     const page = Math.max(1, Number(query.page) || 1);
     const take = Math.min(200, Math.max(1, Number(query.take) || 50));
-    const where = this.scope(user, query);
+    const where = await this.scope(user, query);
     const [total, rows] = await Promise.all([
       this.prisma.auditLog.count({ where }),
       this.prisma.auditLog.findMany({
@@ -20,7 +35,7 @@ export class AuditQueryService {
         take,
       }),
     ]);
-    return { total, page, take, rows };
+    return { total, page, take, rows: await this.present(rows) };
   }
 
   async one(user: any, id: string) {
@@ -29,14 +44,12 @@ export class AuditQueryService {
       include: { user: { select: { id: true, fullName: true, email: true, role: true } } },
     });
     if (!row) throw new NotFoundException('Audit event not found.');
-    const allowed = await this.list(user, {});
-    const ok = await this.prisma.auditLog.findFirst({ where: { id, ...this.scope(user, {}) } });
+    const ok = await this.prisma.auditLog.findFirst({ where: { id, ...(await this.scope(user, {})) } });
     if (!ok) throw new NotFoundException('Audit event not found.');
-    return row;
-    void allowed;
+    return (await this.present([row]))[0];
   }
 
-  private scope(user: any, query: Record<string, string | undefined>): Prisma.AuditLogWhereInput {
+  private async scope(user: any, query: Record<string, string | undefined>): Promise<Prisma.AuditLogWhereInput> {
     const filters: Prisma.AuditLogWhereInput = {};
     if (query.action) filters.action = query.action;
     if (query.entityType) filters.entityType = query.entityType;
@@ -46,6 +59,7 @@ export class AuditQueryService {
         { action: { contains: query.q, mode: 'insensitive' } },
         { entityType: { contains: query.q, mode: 'insensitive' } },
         { entityId: { contains: query.q, mode: 'insensitive' } },
+        { user: { fullName: { contains: query.q, mode: 'insensitive' } } },
       ];
     }
     if (query.from || query.to) {
@@ -63,14 +77,27 @@ export class AuditQueryService {
       return filters;
     }
     if (user.role === UserRole.CANDIDATE) {
+      const contestId = user.candidateProfile?.assignedContestId as string | undefined;
+      if (!contestId || !user.organizationId) {
+        return { id: '__none__' };
+      }
+      const agentIds = [
+        ...new Set(
+          (
+            await this.prisma.pollingAgentAssignment.findMany({
+              where: { organizationId: user.organizationId, contestId },
+              select: { userId: true },
+            })
+          ).map((row) => row.userId),
+        ),
+      ];
       filters.AND = [
         { organizationId: user.organizationId },
         {
           OR: [
             { userId: user.id },
-            user.candidateProfile?.assignedContestId
-              ? { metadata: { path: ['contestId'], equals: user.candidateProfile.assignedContestId } }
-              : { userId: user.id },
+            ...(agentIds.length ? [{ userId: { in: agentIds } }] : []),
+            { metadata: { path: ['contestId'], equals: contestId } },
           ],
         },
       ];
@@ -81,5 +108,79 @@ export class AuditQueryService {
       return filters;
     }
     throw new ForbiddenException('You cannot read audit logs.');
+  }
+
+  private async present(
+    rows: Array<{
+      id: string;
+      action: string;
+      entityType: string;
+      entityId: string;
+      metadata: Prisma.JsonValue;
+      createdAt: Date;
+      user: { id: string; fullName: string; email: string; role: UserRole } | null;
+    }>,
+  ) {
+    const meta = rows.map((row) => (row.metadata && typeof row.metadata === 'object' ? (row.metadata as Record<string, unknown>) : {}));
+    const contestIds = [...new Set(meta.map((row) => String(row.contestId || '')).filter(Boolean))];
+    const stationIds = [...new Set(meta.map((row) => String(row.pollingStationId || row.stationId || '')).filter(Boolean))];
+    const [contests, stations] = await Promise.all([
+      contestIds.length
+        ? this.prisma.electionContest.findMany({
+            where: { id: { in: contestIds } },
+            include: { constituency: { select: { code: true, name: true } } },
+          })
+        : [],
+      stationIds.length
+        ? this.prisma.pollingStation.findMany({
+            where: { id: { in: stationIds } },
+            select: { id: true, stationNumber: true, name: true },
+          })
+        : [],
+    ]);
+    const contestById = new Map(contests.map((row) => [row.id, row] as const));
+    const stationById = new Map(stations.map((row) => [row.id, row] as const));
+    return rows.map((row, index) => {
+      const data = meta[index];
+      const contest = contestById.get(String(data.contestId || ''));
+      const station = stationById.get(String(data.pollingStationId || data.stationId || ''));
+      const stationLabel =
+        (data.stationNumber && data.stationName ? `${data.stationNumber} · ${data.stationName}` : null) ||
+        (station ? `${station.stationNumber} · ${station.name}` : null);
+      const halqa = contest ? `${contest.constituency.code} · ${contest.constituency.name}` : null;
+      const votesAdded = data.votesAdded ?? data.votesReceived ?? data.incrementAmount;
+      const detail = this.detail(row.action, data, votesAdded);
+      return {
+        ...row,
+        actorName: (typeof data.agentName === 'string' && data.agentName) || row.user?.fullName || 'System',
+        actionLabel: ACTION_LABELS[row.action] || row.action.replace(/_/g, ' '),
+        constituency: halqa,
+        pollingStation: stationLabel,
+        detail,
+        status: this.status(row.action),
+        timestamp: row.createdAt.toISOString(),
+      };
+    });
+  }
+
+  private detail(action: string, data: Record<string, unknown>, votesAdded: unknown) {
+    if (action === 'PARTY_REPORTED_CANDIDATE_VOTES_INCREMENT' || action === 'PARTY_REPORTED_CANDIDATE_VOTES_ACCEPTED') {
+      const previous = data.previousTotal ?? 0;
+      const total = data.cumulativeTotal ?? data.votesReceived;
+      return `+${votesAdded ?? 0} votes (previous ${previous}, station total ${total ?? '—'})`;
+    }
+    if (action === 'EVIDENCE_ATTACHED') return 'Form-45 photo attached. Vote counts were not changed.';
+    if (action === 'AGENT_REASSIGNED') return 'Agent moved between authorized polling stations.';
+    if (action === 'AGENT_UNASSIGNED') return 'Agent unassigned from a polling station.';
+    if (action === 'AGENT_ASSIGNED' || action === 'POLLING_AGENT_ASSIGNED') return 'Agent assigned to an authorized polling station.';
+    if (action === 'POLLING_AGENT_ACCOUNT_CREATED') return 'Polling agent account created and credentials emailed.';
+    return typeof data.username === 'string' ? `Username ${data.username}` : null;
+  }
+
+  private status(action: string) {
+    if (action.includes('REJECT')) return 'Rejected';
+    if (action.includes('UNASSIGN')) return 'Unassigned';
+    if (action.includes('ACCEPTED') || action.includes('INCREMENT') || action.includes('ATTACHED')) return 'Accepted';
+    return 'Recorded';
   }
 }

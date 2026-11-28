@@ -1,13 +1,284 @@
-import { Injectable, NotFoundException, BadRequestException, ForbiddenException, ConflictException } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+  ForbiddenException,
+  ConflictException,
+  BadGatewayException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
-import { InviteAgentDto } from './dto/agent.dto';
-import { AccountStatus, RegistrationStatus, UserRole } from '@prisma/client';
+import { MailService } from '../mail/mail.service';
+import { TEMP_PASSWORD_HOURS } from '../auth/temp-password';
+import { hashSecret, newSetupSecret } from '../auth/token-hash';
+import { allocateUsername } from '../auth/username';
+import { CreateAgentDto, InviteAgentDto } from './dto/agent.dto';
+import { AccountStatus, RegistrationStatus, ResultReportKind, UserRole } from '@prisma/client';
 
 @Injectable()
 export class AgentService {
-  constructor(private prisma: PrismaService) {}
+  private readonly logger = new Logger(AgentService.name);
+
+  constructor(
+    private prisma: PrismaService,
+    private mail: MailService,
+    private config: ConfigService,
+  ) {}
+
+  private isCandidateCreateAgentEnabled() {
+    return this.config.get<string>('CANDIDATE_CREATE_AGENT') === 'true';
+  }
+
+  async createAgent(dto: CreateAgentDto, inviterUser: any) {
+    if (!this.isCandidateCreateAgentEnabled()) {
+      throw new ForbiddenException('Candidate agent creation is not enabled.');
+    }
+    if (inviterUser.role !== UserRole.CANDIDATE) {
+      throw new ForbiddenException('Only a candidate can create polling agents.');
+    }
+    const organizationId = inviterUser.organizationId as string | undefined;
+    const contestId = inviterUser.candidateProfile?.assignedContestId as string | undefined;
+    if (!organizationId) throw new ForbiddenException('Organization scope is required.');
+    if (!contestId) {
+      throw new ForbiddenException('You can only create polling agents for your assigned contest.');
+    }
+
+    const email = dto.email.trim().toLowerCase();
+    const phone = dto.phone?.trim() || null;
+
+    const org = await this.prisma.organization.findUnique({ where: { id: organizationId } });
+    if (!org || org.status !== AccountStatus.ACTIVE) {
+      throw new BadRequestException('The political party is not active.');
+    }
+
+    const station = await this.prisma.pollingStation.findUnique({ where: { id: dto.pollingStationId } });
+    if (!station) throw new NotFoundException('Polling station not found.');
+    const contest = await this.prisma.electionContest.findUnique({ where: { id: contestId } });
+    if (!contest) throw new NotFoundException('Election contest not found.');
+    const linked = await this.prisma.stationContestLink.findUnique({
+      where: { pollingStationId_contestId: { pollingStationId: station.id, contestId } },
+    });
+    if (station.constituencyId !== contest.constituencyId && !linked) {
+      throw new BadRequestException('Polling station does not serve your assigned contest.');
+    }
+
+    const existing = await this.prisma.user.findFirst({
+      where: { OR: [{ email }, ...(phone ? [{ phone }] : [])] },
+    });
+    if (existing) throw new ConflictException('An account with this email or phone number already exists.');
+
+    const username = await allocateUsername(this.prisma, dto.fullName, 'agent');
+    const passwordHash = await argon2.hash(crypto.randomBytes(32).toString('base64url'));
+    const setupSecret = newSetupSecret();
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({
+        data: {
+          email,
+          username,
+          phone,
+          fullName: dto.fullName.trim(),
+          passwordHash,
+          role: UserRole.POLLING_AGENT,
+          status: AccountStatus.INVITED,
+          organizationId,
+        },
+      });
+      await tx.accountSetupToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: hashSecret(setupSecret),
+          expiresAt: new Date(Date.now() + TEMP_PASSWORD_HOURS * 60 * 60 * 1000),
+        },
+      });
+      const assignment = await tx.pollingAgentAssignment.create({
+        data: {
+          organizationId,
+          userId: user.id,
+          pollingStationId: station.id,
+          contestId,
+          assignedByUserId: inviterUser.id,
+          isPrimary: true,
+          status: AccountStatus.ACTIVE,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: inviterUser.id,
+          organizationId,
+          action: 'POLLING_AGENT_ACCOUNT_CREATED',
+          entityType: 'User',
+          entityId: user.id,
+          metadata: {
+            username: user.username,
+            pollingStationId: station.id,
+            contestId,
+            assignmentId: assignment.id,
+            status: user.status,
+          },
+        },
+      });
+      return { user, assignment, setupSecret };
+    });
+
+    try {
+      await this.deliverAgentWelcome(
+        {
+          userId: created.user.id,
+          email: created.user.email,
+          fullName: created.user.fullName,
+          username: created.user.username!,
+          setupSecret: created.setupSecret,
+        },
+        inviterUser.id,
+        organizationId,
+      );
+    } catch (err) {
+      await this.rollbackFailedOnboarding(created.user.id);
+      throw err;
+    }
+
+    return {
+      message: 'Polling agent created. A one-time password setup link was emailed.',
+      agent: {
+        id: created.user.id,
+        userId: created.user.id,
+        username: created.user.username,
+        email: created.user.email,
+        fullName: created.user.fullName,
+        status: created.user.status,
+        assignmentId: created.assignment.id,
+        pollingStationId: station.id,
+        stationNumber: station.stationNumber,
+        stationName: station.name,
+        contestId,
+      },
+    };
+  }
+
+  async resendAgentCredentials(agentUserId: string, inviterUser: any) {
+    if (!this.isCandidateCreateAgentEnabled()) {
+      throw new ForbiddenException('Candidate agent creation is not enabled.');
+    }
+    if (inviterUser.role !== UserRole.CANDIDATE) {
+      throw new ForbiddenException('Only a candidate can resend polling agent credentials.');
+    }
+    const organizationId = inviterUser.organizationId as string | undefined;
+    const contestId = inviterUser.candidateProfile?.assignedContestId as string | undefined;
+    if (!organizationId || !contestId) {
+      throw new ForbiddenException('Organization and assigned contest are required.');
+    }
+    const user = await this.prisma.user.findFirst({
+      where: { id: agentUserId, organizationId, role: UserRole.POLLING_AGENT },
+    });
+    if (!user) throw new NotFoundException('Polling agent not found in this party.');
+    const assignment = await this.prisma.pollingAgentAssignment.findFirst({
+      where: { userId: user.id, organizationId, contestId },
+    });
+    if (!assignment) throw new ForbiddenException('You can only resend credentials for agents in your contest.');
+    if (user.status === AccountStatus.ACTIVE) {
+      throw new BadRequestException('This agent already completed password setup. Use password reset instead.');
+    }
+
+    const setupSecret = newSetupSecret();
+    const username = user.username || (await allocateUsername(this.prisma, user.fullName, 'agent'));
+    await this.prisma.$transaction(async (tx) => {
+      await tx.temporaryCredential.updateMany({
+        where: { userId: user.id, replacedAt: null, invalidatedAt: null },
+        data: { invalidatedAt: new Date(), challengeSid: null },
+      });
+      await tx.accountSetupToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      await tx.accountSetupToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: hashSecret(setupSecret),
+          expiresAt: new Date(Date.now() + TEMP_PASSWORD_HOURS * 60 * 60 * 1000),
+        },
+      });
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          username,
+          status: AccountStatus.INVITED,
+          refreshTokenHash: null,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: inviterUser.id,
+          organizationId,
+          action: 'POLLING_AGENT_CREDENTIALS_ROTATED',
+          entityType: 'User',
+          entityId: user.id,
+          metadata: {},
+        },
+      });
+    });
+    try {
+      await this.deliverAgentWelcome(
+        {
+          userId: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          username,
+          setupSecret,
+        },
+        inviterUser.id,
+        organizationId,
+      );
+    } catch (err) {
+      throw err;
+    }
+    return { message: 'A new one-time password setup link was emailed.' };
+  }
+
+  private async deliverAgentWelcome(
+    welcome: { userId: string; email: string; fullName: string; username: string; setupSecret: string },
+    actorId: string,
+    organizationId: string,
+  ) {
+    const mailResult = await this.mail.sendAccountWelcome({
+      to: welcome.email,
+      fullName: welcome.fullName,
+      username: welcome.username,
+      setupUrl: `${this.mail.appPublicUrl()}/account-setup?token=${encodeURIComponent(welcome.setupSecret)}`,
+      expiresHours: TEMP_PASSWORD_HOURS,
+      role: 'polling_agent',
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        userId: actorId,
+        organizationId,
+        action: 'POLLING_AGENT_WELCOME_EMAIL',
+        entityType: 'User',
+        entityId: welcome.userId,
+        metadata: {
+          provider: mailResult.provider,
+          delivered: mailResult.delivered,
+        },
+      },
+    });
+    if (!mailResult.delivered) {
+      this.logger.warn(`Polling agent welcome email not delivered for user ${welcome.userId}`);
+      throw new BadGatewayException(
+        'Could not deliver polling agent credentials. The account was not onboarded. Try again after the mailbox is reachable.',
+      );
+    }
+  }
+
+  private async rollbackFailedOnboarding(userId: string) {
+    await this.prisma.temporaryCredential.updateMany({
+      where: { userId, replacedAt: null, invalidatedAt: null },
+      data: { invalidatedAt: new Date(), challengeSid: null },
+    });
+    await this.prisma.user.delete({ where: { id: userId } }).catch(() => undefined);
+  }
 
   async inviteAgent(dto: InviteAgentDto, inviterUser: any) {
     const { organizationId } = inviterUser;
@@ -99,19 +370,93 @@ export class AgentService {
     const contestId = user.role === UserRole.CANDIDATE ? user.candidateProfile?.assignedContestId : undefined;
     if (user.role === UserRole.CANDIDATE && !contestId) return [];
     const organizationId = user.organizationId;
-    return this.prisma.pollingAgentAssignment.findMany({
+    const include = {
+      user: {
+        select: { id: true, fullName: true, username: true, email: true, phone: true, status: true },
+      },
+      pollingStation: true,
+      contest: { include: { constituency: { select: { code: true, name: true } } } },
+    } as const;
+    const assignments = await this.prisma.pollingAgentAssignment.findMany({
       where: {
         organizationId,
         ...(contestId ? { contestId } : {}),
+        ...(user.role === UserRole.CANDIDATE ? { status: AccountStatus.ACTIVE } : {}),
       },
-      include: {
-        user: {
-          select: { id: true, fullName: true, email: true, phone: true, status: true },
-        },
-        pollingStation: true,
-        contest: true,
-      },
+      include,
       orderBy: { createdAt: 'desc' },
+    });
+    let rows: Array<
+      (typeof assignments)[number] & {
+        reportingStatus?: string;
+        lastSubmittedAt?: string | null;
+        latestVotes?: number | null;
+      }
+    > = assignments;
+    if (user.role === UserRole.CANDIDATE && contestId) {
+      const activeUserIds = new Set(assignments.map((row) => row.userId));
+      const contest = await this.prisma.electionContest.findUnique({
+        where: { id: contestId },
+        include: { constituency: { select: { code: true, name: true } } },
+      });
+      const unassignedAgents = await this.prisma.user.findMany({
+        where: {
+          organizationId,
+          role: UserRole.POLLING_AGENT,
+          agentAssignments: { some: { organizationId, contestId } },
+          ...(activeUserIds.size ? { id: { notIn: [...activeUserIds] } } : {}),
+        },
+        select: { id: true, fullName: true, username: true, email: true, phone: true, status: true },
+      });
+      rows = [
+        ...assignments,
+        ...unassignedAgents.map((agent) => ({
+          id: `unassigned:${agent.id}`,
+          organizationId,
+          userId: agent.id,
+          pollingStationId: '',
+          contestId,
+          assignedByUserId: user.id,
+          isPrimary: false,
+          status: AccountStatus.DEACTIVATED,
+          createdAt: new Date(0),
+          user: agent,
+          pollingStation: null,
+          contest,
+        })),
+      ] as typeof rows;
+    }
+    const userIds = [...new Set(rows.map((row) => row.userId))];
+    const latest = userIds.length
+      ? await this.prisma.resultSubmission.findMany({
+          where: {
+            organizationId,
+            reportKind: ResultReportKind.PARTY_REPORTED_CANDIDATE_VOTES,
+            isLatestAccepted: true,
+            ...(contestId ? { contestId } : {}),
+            submittingUserId: { in: userIds },
+          },
+          select: {
+            submittingUserId: true,
+            pollingStationId: true,
+            submissionTime: true,
+            validBallots: true,
+          },
+        })
+      : [];
+    const latestByKey = new Map(
+      latest.map((row) => [`${row.submittingUserId}:${row.pollingStationId}`, row]),
+    );
+    return rows.map((row) => {
+      const report = row.pollingStationId ? latestByKey.get(`${row.userId}:${row.pollingStationId}`) : undefined;
+      const constituency = row.contest?.constituency;
+      return {
+        ...row,
+        halqa: constituency ? `${constituency.code} · ${constituency.name}` : null,
+        reportingStatus: report ? 'reported' : 'pending',
+        lastSubmittedAt: report?.submissionTime?.toISOString() || null,
+        latestVotes: report ? report.validBallots : null,
+      };
     });
   }
 
@@ -259,8 +604,8 @@ export class AgentService {
     const agent = await this.prisma.user.findFirst({
       where: { id: dto.agentUserId, organizationId: user.organizationId, role: UserRole.POLLING_AGENT },
     });
-    if (!agent || agent.status !== AccountStatus.ACTIVE) {
-      throw new BadRequestException('Agent must be an activated account in your party.');
+    if (!agent || (agent.status !== AccountStatus.ACTIVE && agent.status !== AccountStatus.INVITED)) {
+      throw new BadRequestException('Agent must belong to your party.');
     }
     const station = await this.prisma.pollingStation.findUnique({ where: { id: dto.pollingStationId } });
     if (!station) throw new NotFoundException('Polling station not found.');
@@ -272,17 +617,25 @@ export class AgentService {
     if (station.constituencyId !== contest.constituencyId && !linked) {
       throw new BadRequestException('Polling station does not serve the selected contest.');
     }
-    const assignment = await this.prisma.pollingAgentAssignment.create({
-      data: {
-        organizationId: user.organizationId,
-        userId: agent.id,
-        pollingStationId: station.id,
-        contestId,
-        assignedByUserId: user.id,
-        isPrimary: true,
-        status: AccountStatus.ACTIVE,
-      },
-    });
+    let assignment;
+    try {
+      assignment = await this.prisma.pollingAgentAssignment.create({
+        data: {
+          organizationId: user.organizationId,
+          userId: agent.id,
+          pollingStationId: station.id,
+          contestId,
+          assignedByUserId: user.id,
+          isPrimary: true,
+          status: AccountStatus.ACTIVE,
+        },
+      });
+    } catch (err: any) {
+      if (err?.code === 'P2002') {
+        throw new ConflictException('This agent is already assigned to that polling station.');
+      }
+      throw err;
+    }
     await this.prisma.auditLog.create({
       data: {
         userId: user.id,

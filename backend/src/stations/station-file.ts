@@ -20,7 +20,7 @@ export const columns = [
 ];
 const required = ["stationNumber", "name", "province", "district", "area", "fullAddress"];
 const numeric = new Set(["latitude", "longitude", "registeredVoters"]);
-export type PreviewRow = { number: number; data: ImportRow; errors: string[] };
+export type PreviewRow = { number: number; data: ImportRow; errors: string[]; notices: string[] };
 export async function template() {
   const workbook = new Workbook();
   workbook.addWorksheet("Stations").addRow(columns);
@@ -106,9 +106,12 @@ export async function readStations(file: {
     });
     const data = plainToInstance(ImportRow, values);
     for (const issue of validateSync(data)) errors.push(...Object.values(issue.constraints || {}));
+    if (data.stationNumber && !/^[A-Za-z0-9-]{1,32}$/.test(data.stationNumber)) {
+      errors.push("Station number must use letters, numbers, or hyphens.");
+    }
     if (seen.has(data.stationNumber)) errors.push("Duplicate station number in file.");
     seen.add(data.stationNumber);
-    rows.push({ number: i + 1, data, errors });
+    rows.push({ number: i + 1, data, errors, notices: [] });
   }
   if (!rows.length) throw new BadRequestException("File contains no station records.");
   return rows;

@@ -1,9 +1,11 @@
 import {
   Injectable,
+  Logger,
   UnauthorizedException,
   BadRequestException,
   ConflictException,
   NotFoundException,
+  GoneException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
@@ -19,25 +21,42 @@ import {
   RegisterAgentDto,
   ActivateInvitationDto,
   ActivateAgentDto,
+  ForgotPasswordDto,
+  SetupAccountDto,
+  ValidateResetTokenDto,
+  ResetPasswordDto,
+  ChangePasswordDto,
 } from './dto/auth.dto';
+import { isStrongPassword } from './temp-password';
+import { hashSecret } from './token-hash';
+import { MailService } from '../mail/mail.service';
 import { JwtPayload } from './jwt.strategy';
 import { AccountStatus, RegistrationStatus, UserRole } from '@prisma/client';
 
+const PASSWORD_RESET_GENERIC =
+  'If an account exists for this email, password reset instructions will be sent.';
+
 @Injectable()
 export class AuthService {
+  private readonly resetTtlMinutes = 20;
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private prisma: PrismaService,
     private jwtService: JwtService,
     private configService: ConfigService,
     private sockets: SessionSockets,
+    private mail: MailService,
   ) {}
 
   async login(loginDto: LoginDto) {
     const { emailOrPhone, password } = loginDto;
+    const identifier = emailOrPhone.trim();
+    const identifierLower = identifier.toLowerCase();
 
     const user = await this.prisma.user.findFirst({
       where: {
-        OR: [{ email: emailOrPhone }, { phone: emailOrPhone }],
+        OR: [{ email: identifierLower }, { phone: identifier }, { username: identifierLower }],
       },
       include: {
         organization: true,
@@ -46,7 +65,7 @@ export class AuthService {
     });
 
     if (!user) {
-      const pendingMessage = await this.pendingAccessMessage(emailOrPhone);
+      const pendingMessage = await this.pendingAccessMessage(identifierLower);
       if (pendingMessage) throw new UnauthorizedException(pendingMessage);
       throw new UnauthorizedException('Invalid credentials.');
     }
@@ -56,46 +75,100 @@ export class AuthService {
       throw new UnauthorizedException('Invalid credentials.');
     }
 
-    if (user.status !== AccountStatus.ACTIVE) {
-      throw new UnauthorizedException(
-        `Account cannot log in: current status is '${user.status}'. Requires activation or approval.`,
-      );
-    }
-
     if (user.role !== UserRole.SUPER_ADMIN && user.organization?.status !== AccountStatus.ACTIVE) {
       throw new UnauthorizedException(
         `Party account is '${user.organization?.status}'. Contact Super Administrator.`,
       );
     }
 
-    this.sockets.disconnectUser(user.id);
-    const sessionId = crypto.randomUUID();
-    const tokens = await this.generateTokens(user.id, user.email, user.role, user.organizationId, sessionId);
-    await this.prisma.user.update({
-      where: { id: user.id },
-      data: { lastLoginAt: new Date(), refreshTokenHash: sessionId + ':' + await argon2.hash(tokens.refreshToken) },
+    const temp = await this.prisma.temporaryCredential.findFirst({
+      where: { userId: user.id, replacedAt: null, invalidatedAt: null },
+      orderBy: { createdAt: 'desc' },
+    });
+    if (temp) {
+      return this.beginPasswordSetup(user, temp, password);
+    }
+
+    if (user.status !== AccountStatus.ACTIVE) {
+      throw new UnauthorizedException(
+        `Account cannot log in: current status is '${user.status}'. Requires activation or approval.`,
+      );
+    }
+
+    return this.issueOperationalSession(user);
+  }
+
+  async completeFirstPassword(user: { id: string; email: string; username?: string | null; setupOnly?: boolean }, dto: ChangePasswordDto) {
+    if (!user.setupOnly) {
+      throw new UnauthorizedException('This endpoint is only for replacing a temporary password.');
+    }
+    if (dto.password !== dto.confirmPassword) {
+      throw new BadRequestException('Passwords do not match.');
+    }
+    if (!isStrongPassword(dto.password)) {
+      throw new BadRequestException('Password must be at least 12 characters and include letters and numbers.');
+    }
+    if (user.username && dto.password.toLowerCase() === user.username.toLowerCase()) {
+      throw new BadRequestException('Password cannot match your username.');
+    }
+    if (dto.password.toLowerCase() === user.email.toLowerCase()) {
+      throw new BadRequestException('Password cannot match your email.');
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      const credential = await tx.temporaryCredential.findFirst({
+        where: {
+          userId: user.id,
+          replacedAt: null,
+          invalidatedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (!credential) {
+        throw new UnauthorizedException('Temporary credential is no longer valid.');
+      }
+      const reused = await argon2.verify(credential.passwordHash, dto.password);
+      if (reused) {
+        throw new BadRequestException('Choose a new password. The temporary password cannot be reused.');
+      }
+      const passwordHash = await argon2.hash(dto.password);
+      const replaced = await tx.temporaryCredential.updateMany({
+        where: { id: credential.id, replacedAt: null, invalidatedAt: null },
+        data: { replacedAt: new Date(), challengeSid: null },
+      });
+      if (replaced.count !== 1) {
+        throw new ConflictException('Temporary credential was already replaced.');
+      }
+      await tx.temporaryCredential.updateMany({
+        where: { userId: user.id, id: { not: credential.id }, replacedAt: null, invalidatedAt: null },
+        data: { invalidatedAt: new Date(), challengeSid: null },
+      });
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          passwordHash,
+          status: AccountStatus.ACTIVE,
+          refreshTokenHash: null,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          action: 'TEMPORARY_PASSWORD_REPLACED',
+          entityType: 'User',
+          entityId: user.id,
+          metadata: { sessionsRevoked: true },
+        },
+      });
     });
 
-    return {
-      accessToken: tokens.accessToken,
-      refreshToken: tokens.refreshToken,
-      user: {
-        id: user.id,
-        email: user.email,
-        fullName: user.fullName,
-        role: user.role,
-        status: user.status,
-        organizationId: user.organizationId,
-        organizationName: user.organization?.name || null,
-        candidateProfile: user.candidateProfile
-          ? {
-              id: user.candidateProfile.id,
-              assignedContestId: user.candidateProfile.assignedContestId,
-              electoralSymbol: user.candidateProfile.electoralSymbol,
-            }
-          : null,
-      },
-    };
+    this.sockets.disconnectUser(user.id);
+    const fresh = await this.prisma.user.findUniqueOrThrow({
+      where: { id: user.id },
+      include: { organization: true, candidateProfile: true },
+    });
+    return this.issueOperationalSession(fresh);
   }
 
   async refreshToken(dto: RefreshTokenDto) {
@@ -246,129 +319,16 @@ export class AuthService {
     return null;
   }
 
-  async registerCandidate(dto: RegisterCandidateDto) {
-    const org = await this.prisma.organization.findUnique({ where: { id: dto.organizationId } });
-    if (!org || org.status !== AccountStatus.ACTIVE) {
-      throw new BadRequestException('Requested political party does not exist or is inactive.');
-    }
-    const election = await this.prisma.election.findFirst({
-      where: { id: dto.requestedElectionId, status: { in: ['SCHEDULED', 'POLLING_ACTIVE'] } },
-    });
-    if (!election) throw new BadRequestException('Requested election is not available for candidate registration.');
-    const constituencyCode = dto.requestedConstituencyCode.trim().toUpperCase();
-    const contests = await this.prisma.electionContest.findMany({
-      where: {
-        constituency: {
-          code: constituencyCode,
-          electionId: election.id,
-          election: { status: { in: ['SCHEDULED', 'POLLING_ACTIVE'] } },
-        },
-      },
-      take: 2,
-    });
-    if (contests.length !== 1) {
-      throw new BadRequestException('Requested constituency must match a single eligible contest for that election.');
-    }
-    const existingUser = await this.prisma.user.findFirst({
-      where: { OR: [{ email: dto.email }, ...(dto.phone ? [{ phone: dto.phone }] : [])] },
-    });
-    if (existingUser) throw new ConflictException('An account with this email or phone number already exists.');
-    const existingReq = await this.prisma.candidateRegistrationRequest.findFirst({
-      where: {
-        OR: [{ email: dto.email }, ...(dto.phone ? [{ phone: dto.phone }] : [])],
-        status: { in: [RegistrationStatus.SUBMITTED, RegistrationStatus.UNDER_REVIEW] },
-      },
-    });
-    if (existingReq) throw new ConflictException('A pending candidate registration request already exists.');
-    const duplicateSeat = await this.prisma.candidateRegistrationRequest.findFirst({
-      where: {
-        organizationId: org.id,
-        requestedElectionId: election.id,
-        requestedConstituencyCode: constituencyCode,
-        status: { in: [RegistrationStatus.SUBMITTED, RegistrationStatus.UNDER_REVIEW] },
-      },
-    });
-    if (duplicateSeat) {
-      throw new ConflictException('This party already has a pending candidate application for that constituency.');
-    }
-    const request = await this.prisma.candidateRegistrationRequest.create({
-      data: {
-        organizationId: org.id,
-        fullName: dto.fullName,
-        email: dto.email,
-        phone: dto.phone,
-        passwordHash: await argon2.hash(dto.password),
-        requestedElectionId: election.id,
-        requestedConstituencyCode: constituencyCode,
-        electoralSymbol: dto.electoralSymbol || null,
-        nationalIdNumber: dto.nationalIdNumber || null,
-        status: RegistrationStatus.SUBMITTED,
-      },
-    });
-    await this.prisma.auditLog.create({
-      data: {
-        organizationId: org.id,
-        action: 'CANDIDATE_REGISTRATION_SUBMITTED',
-        entityType: 'CandidateRegistrationRequest',
-        entityId: request.id,
-        metadata: { electionId: election.id, constituencyCode, contestId: contests[0].id },
-      },
-    });
-    return {
-      message: 'Candidate registration submitted. After Party Admin approval you can sign in with this email and password.',
-      requestId: request.id,
-      status: 'PENDING',
-    };
+  async registerCandidate(_dto: RegisterCandidateDto) {
+    throw new GoneException(
+      'Public candidate registration is closed. Candidate accounts are created by an authorized Party Admin.',
+    );
   }
 
-  async registerAgent(dto: RegisterAgentDto) {
-    const org = await this.prisma.organization.findUnique({ where: { id: dto.organizationId } });
-    if (!org || org.status !== AccountStatus.ACTIVE) {
-      throw new BadRequestException('Requested political party does not exist or is inactive.');
-    }
-    const contest = await this.prisma.electionContest.findUnique({
-      where: { id: dto.contestId },
-      include: { constituency: { include: { election: true } } },
-    });
-    if (!contest || !['SCHEDULED', 'POLLING_ACTIVE'].includes(contest.constituency.election.status)) {
-      throw new BadRequestException('Requested constituency contest is not available.');
-    }
-    const existingUser = await this.prisma.user.findFirst({
-      where: { OR: [{ email: dto.email }, ...(dto.phone ? [{ phone: dto.phone }] : [])] },
-    });
-    if (existingUser) throw new ConflictException('An account with this email or phone number already exists.');
-    const pending = await this.prisma.agentRegistrationRequest.findFirst({
-      where: {
-        status: { in: [RegistrationStatus.SUBMITTED, RegistrationStatus.UNDER_REVIEW] },
-        OR: [{ email: dto.email }, ...(dto.phone ? [{ phone: dto.phone }] : [])],
-      },
-    });
-    if (pending) throw new ConflictException('A pending polling agent registration request already exists.');
-    const request = await this.prisma.agentRegistrationRequest.create({
-      data: {
-        organizationId: org.id,
-        contestId: contest.id,
-        fullName: dto.fullName,
-        email: dto.email,
-        phone: dto.phone || null,
-        passwordHash: await argon2.hash(dto.password),
-        status: RegistrationStatus.SUBMITTED,
-      },
-    });
-    await this.prisma.auditLog.create({
-      data: {
-        organizationId: org.id,
-        action: 'AGENT_REGISTRATION_SUBMITTED',
-        entityType: 'AgentRegistrationRequest',
-        entityId: request.id,
-        metadata: { contestId: contest.id },
-      },
-    });
-    return {
-      message: 'Polling agent registration submitted. After approval you can sign in with this email and password.',
-      requestId: request.id,
-      status: 'PENDING',
-    };
+  async registerAgent(_dto: RegisterAgentDto) {
+    throw new GoneException(
+      'Public polling agent registration is closed. Polling agent accounts are created by an authorized Candidate.',
+    );
   }
 
   async activateAccount(dto: ActivateInvitationDto) {
@@ -415,55 +375,10 @@ export class AuthService {
     }
   }
 
-  async registerPartyAdmin(dto: RegisterPartyAdminDto) {
-    const partyCode = dto.partyCode.trim().toUpperCase();
-    const existingUser = await this.prisma.user.findFirst({
-      where: { OR: [{ email: dto.email }, { phone: dto.phone }] },
-    });
-    if (existingUser) {
-      throw new ConflictException('An account with this email or phone number already exists.');
-    }
-    const existingOrg = await this.prisma.organization.findFirst({
-      where: { OR: [{ code: partyCode }, { name: dto.partyName.trim() }] },
-    });
-    if (existingOrg) {
-      throw new ConflictException('A political party with this code or name already exists.');
-    }
-    const pending = await this.prisma.partyAdminRegistrationRequest.findFirst({
-      where: {
-        status: { in: [RegistrationStatus.SUBMITTED, RegistrationStatus.UNDER_REVIEW] },
-        OR: [{ email: dto.email }, { phone: dto.phone }, { partyCode }],
-      },
-    });
-    if (pending) {
-      throw new ConflictException('A pending Party Admin registration request already exists for this email, phone, or party code.');
-    }
-    const request = await this.prisma.partyAdminRegistrationRequest.create({
-      data: {
-        fullName: dto.fullName,
-        email: dto.email,
-        phone: dto.phone,
-        partyCode,
-        partyName: dto.partyName.trim(),
-        officialSymbol: dto.officialSymbol || null,
-        notes: dto.notes || null,
-        passwordHash: await argon2.hash(dto.password),
-        status: RegistrationStatus.SUBMITTED,
-      },
-    });
-    await this.prisma.auditLog.create({
-      data: {
-        action: 'PARTY_ADMIN_REGISTRATION_SUBMITTED',
-        entityType: 'PartyAdminRegistrationRequest',
-        entityId: request.id,
-        metadata: { partyCode, partyName: request.partyName },
-      },
-    });
-    return {
-      message: 'Party Admin registration submitted. After Super Admin approval you can sign in with this email and password.',
-      requestId: request.id,
-      status: 'PENDING',
-    };
+  async registerPartyAdmin(_dto: RegisterPartyAdminDto) {
+    throw new GoneException(
+      'Public Party Admin registration is closed. Party organizations are created by a Super Admin.',
+    );
   }
 
   async activatePartyAdmin(dto: ActivateInvitationDto) {
@@ -545,7 +460,7 @@ export class AuthService {
         },
       });
       const nextBallotNumber =
-        ((await tx.contestCandidate.aggregate({ where: { contestId: invitation.contestId }, _max: { ballotNumber: true } }))._max.ballotNumber ?? 0) + 1;
+        ((await tx.contestCandidate.aggregate({ where: { contestId: invitation.contestId, managedByOrganizationId: invitation.organizationId }, _max: { ballotNumber: true } }))._max.ballotNumber ?? 0) + 1;
       await tx.contestCandidate.create({
         data: {
           contestId: invitation.contestId,
@@ -554,6 +469,10 @@ export class AuthService {
           partyName: invitation.organization.name,
           partySymbol: invitation.electoralSymbol || invitation.organization.officialSymbol || 'Party Symbol',
           ballotNumber: nextBallotNumber,
+          managedByOrganizationId: invitation.organizationId,
+          affiliation: 'OWN_PARTY',
+          isIndependent: false,
+          rosterStatus: 'ACTIVE',
         },
       });
       await tx.auditLog.create({
@@ -668,7 +587,341 @@ export class AuthService {
     });
   }
 
-  private async generateTokens(userId: string, email: string, role: string, organizationId: string | null, sid: string) {
+  async validateSetupToken(token: string) {
+    const record = await this.findActiveSetupRecord(token);
+    if (!record) throw new BadRequestException('This setup link is invalid or has expired.');
+    return { valid: true };
+  }
+
+  async completeAccountSetup(dto: SetupAccountDto) {
+    if (dto.password !== dto.confirmPassword) throw new BadRequestException('Passwords do not match.');
+    if (!isStrongPassword(dto.password)) throw new BadRequestException('Choose a stronger password.');
+    const tokenHash = hashSecret(dto.token);
+    const passwordHash = await argon2.hash(dto.password);
+    const userId = await this.prisma.$transaction(async (tx) => {
+      const record = await tx.accountSetupToken.findFirst({
+        where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
+      });
+      if (!record) throw new BadRequestException('This setup link is invalid or has expired.');
+      const consumed = await tx.accountSetupToken.updateMany({
+        where: { id: record.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      if (consumed.count !== 1) throw new BadRequestException('This setup link is invalid or has expired.');
+      await tx.accountSetupToken.updateMany({
+        where: { userId: record.userId, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      await tx.user.update({
+        where: { id: record.userId },
+        data: { passwordHash, status: 'ACTIVE' },
+      });
+      await tx.temporaryCredential.updateMany({
+        where: { userId: record.userId, consumedAt: null, invalidatedAt: null },
+        data: { invalidatedAt: new Date() },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: record.userId,
+          action: 'ACCOUNT_SETUP_COMPLETED',
+          entityType: 'User',
+          entityId: record.userId,
+          metadata: { channel: 'setup-link' },
+        },
+      });
+      return record.userId;
+    });
+    return { message: 'Password set. You can sign in.', userId };
+  }
+
+  private findActiveSetupRecord(rawToken: string) {
+    return this.prisma.accountSetupToken.findFirst({
+      where: { tokenHash: hashSecret(rawToken), usedAt: null, expiresAt: { gt: new Date() } },
+    });
+  }
+
+  async forgotPassword(dto: ForgotPasswordDto) {
+    const email = dto.email.trim().toLowerCase();
+    const user = await this.prisma.user.findUnique({
+      where: { email },
+      include: { organization: { select: { status: true } } },
+    });
+
+    if (user && this.isEligibleForPasswordReset(user)) {
+      const rawToken = crypto.randomBytes(32).toString('base64url');
+      const tokenHash = this.hashResetToken(rawToken);
+      const expiresAt = new Date(Date.now() + this.resetTtlMinutes * 60 * 1000);
+
+      await this.prisma.$transaction(async (tx) => {
+        await tx.passwordResetToken.updateMany({
+          where: { userId: user.id, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+        await tx.passwordResetToken.create({
+          data: { userId: user.id, tokenHash, expiresAt },
+        });
+      });
+
+      const resetUrl = `${this.mail.appPublicUrl()}/reset-password?token=${encodeURIComponent(rawToken)}`;
+      const mailResult = await this.mail.sendPasswordReset({
+        to: user.email,
+        fullName: user.fullName,
+        resetUrl,
+        expiresMinutes: this.resetTtlMinutes,
+      });
+
+      if (!mailResult.delivered) {
+        this.logger.warn(
+          `Password reset email not delivered for user ${user.id} via ${mailResult.provider}${mailResult.error ? `: ${mailResult.error}` : ''}`,
+        );
+      }
+
+      await this.prisma.auditLog.create({
+        data: {
+          userId: user.id,
+          organizationId: user.organizationId,
+          action: 'PASSWORD_RESET_REQUESTED',
+          entityType: 'User',
+          entityId: user.id,
+          metadata: {
+            channel: 'email',
+            provider: mailResult.provider,
+            delivered: mailResult.delivered,
+          },
+        },
+      });
+    }
+
+    return { message: PASSWORD_RESET_GENERIC };
+  }
+
+  async validateResetToken(dto: ValidateResetTokenDto) {
+    const record = await this.findActiveResetRecord(dto.token);
+    if (!record || !this.isEligibleForPasswordReset(record.user)) {
+      throw new BadRequestException('This reset link is invalid or has expired.');
+    }
+    return { valid: true };
+  }
+
+  async resetPassword(dto: ResetPasswordDto) {
+    if (dto.password !== dto.confirmPassword) {
+      throw new BadRequestException('Passwords do not match.');
+    }
+    if (dto.password.length < 8) {
+      throw new BadRequestException('Password must be at least 8 characters.');
+    }
+
+    const tokenHash = this.hashResetToken(dto.token);
+    let userIdToDisconnect: string | null = null;
+
+    await this.prisma.$transaction(async (tx) => {
+      const record = await tx.passwordResetToken.findFirst({
+        where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
+        include: { user: { include: { organization: { select: { status: true } } } } },
+      });
+      if (!record || !this.isEligibleForPasswordReset(record.user)) {
+        throw new BadRequestException('This reset link is invalid or has expired.');
+      }
+
+      const consumed = await tx.passwordResetToken.updateMany({
+        where: { id: record.id, usedAt: null, expiresAt: { gt: new Date() } },
+        data: { usedAt: new Date() },
+      });
+      if (consumed.count !== 1) {
+        throw new BadRequestException('This reset link has already been used.');
+      }
+
+      const passwordHash = await argon2.hash(dto.password);
+      await tx.user.update({
+        where: { id: record.userId },
+        data: { passwordHash, refreshTokenHash: null },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: record.userId,
+          organizationId: record.user.organizationId,
+          action: 'PASSWORD_RESET_COMPLETED',
+          entityType: 'User',
+          entityId: record.userId,
+          metadata: { sessionsRevoked: true },
+        },
+      });
+      userIdToDisconnect = record.userId;
+    });
+
+    if (userIdToDisconnect) {
+      this.sockets.disconnectUser(userIdToDisconnect);
+    }
+
+    return {
+      message: 'Your password has been reset successfully. You can now sign in using your new password.',
+    };
+  }
+
+  private hashResetToken(raw: string) {
+    return crypto.createHash('sha256').update(raw).digest('hex');
+  }
+
+  private async findActiveResetRecord(rawToken: string) {
+    const tokenHash = this.hashResetToken(rawToken);
+    return this.prisma.passwordResetToken.findFirst({
+      where: { tokenHash, usedAt: null, expiresAt: { gt: new Date() } },
+      include: { user: { include: { organization: { select: { status: true } } } } },
+    });
+  }
+
+  private isEligibleForPasswordReset(user: {
+    status: AccountStatus;
+    role: UserRole;
+    organization?: { status: AccountStatus } | null;
+  }) {
+    if (user.status !== AccountStatus.ACTIVE) return false;
+    if (user.role !== UserRole.SUPER_ADMIN && user.organization?.status !== AccountStatus.ACTIVE) return false;
+    return true;
+  }
+
+  private async beginPasswordSetup(
+    user: {
+      id: string;
+      email: string;
+      username: string | null;
+      fullName: string;
+      role: UserRole;
+      status: AccountStatus;
+      organizationId: string | null;
+      organization?: { name: string } | null;
+      candidateProfile: { id: string; assignedContestId: string | null; electoralSymbol: string | null } | null;
+    },
+    temp: { id: string; expiresAt: Date; consumedAt: Date | null; passwordHash: string },
+    password: string,
+  ) {
+    const matchesTemp = await argon2.verify(temp.passwordHash, password);
+    if (!matchesTemp) {
+      throw new UnauthorizedException('Invalid credentials.');
+    }
+    if (temp.expiresAt.getTime() <= Date.now()) {
+      throw new UnauthorizedException('This temporary password has expired. Ask your Party Admin to resend credentials.');
+    }
+    if (temp.consumedAt) {
+      throw new UnauthorizedException(
+        'This temporary password has already been used. Ask your Party Admin to resend credentials.',
+      );
+    }
+    this.sockets.disconnectUser(user.id);
+    const challengeSid = crypto.randomUUID();
+    await this.prisma.$transaction(async (tx) => {
+      const consumed = await tx.temporaryCredential.updateMany({
+        where: { id: temp.id, consumedAt: null, replacedAt: null, invalidatedAt: null },
+        data: { consumedAt: new Date(), challengeSid },
+      });
+      if (consumed.count !== 1) {
+        throw new UnauthorizedException(
+          'This temporary password has already been used. Ask your Party Admin to resend credentials.',
+        );
+      }
+      await tx.user.update({
+        where: { id: user.id },
+        data: { lastLoginAt: new Date(), refreshTokenHash: null },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: user.id,
+          organizationId: user.organizationId,
+          action: 'TEMPORARY_PASSWORD_CHALLENGE_STARTED',
+          entityType: 'User',
+          entityId: user.id,
+          metadata: {},
+        },
+      });
+    });
+    const setupToken = await this.jwtService.signAsync(
+      {
+        sub: user.id,
+        email: user.email,
+        role: user.role,
+        organizationId: user.organizationId,
+        sid: challengeSid,
+        purpose: 'PASSWORD_SETUP',
+      } satisfies JwtPayload,
+      {
+        secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
+        expiresIn: '30m',
+      },
+    );
+    return {
+      mustChangePassword: true,
+      setupToken,
+      user: {
+        ...this.publicUser(user),
+        mustChangePassword: true,
+      },
+    };
+  }
+
+  private async issueOperationalSession(user: {
+    id: string;
+    email: string;
+    username?: string | null;
+    fullName: string;
+    role: UserRole;
+    status: AccountStatus;
+    organizationId: string | null;
+    organization?: { name: string } | null;
+    candidateProfile: { id: string; assignedContestId: string | null; electoralSymbol: string | null } | null;
+  }) {
+    this.sockets.disconnectUser(user.id);
+    const sessionId = crypto.randomUUID();
+    const tokens = await this.generateTokens(user.id, user.email, user.role, user.organizationId, sessionId);
+    await this.prisma.user.update({
+      where: { id: user.id },
+      data: { lastLoginAt: new Date(), refreshTokenHash: sessionId + ':' + await argon2.hash(tokens.refreshToken) },
+    });
+    return {
+      mustChangePassword: false,
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      user: this.publicUser(user),
+    };
+  }
+
+  private publicUser(user: {
+    id: string;
+    email: string;
+    username?: string | null;
+    fullName: string;
+    role: UserRole;
+    status: AccountStatus;
+    organizationId: string | null;
+    organization?: { name: string } | null;
+    candidateProfile: { id: string; assignedContestId: string | null; electoralSymbol: string | null } | null;
+  }) {
+    return {
+      id: user.id,
+      email: user.email,
+      username: user.username || null,
+      fullName: user.fullName,
+      role: user.role,
+      status: user.status,
+      mustChangePassword: false,
+      organizationId: user.organizationId,
+      organizationName: user.organization?.name || null,
+      candidateProfile: user.candidateProfile
+        ? {
+            id: user.candidateProfile.id,
+            assignedContestId: user.candidateProfile.assignedContestId,
+            electoralSymbol: user.candidateProfile.electoralSymbol,
+          }
+        : null,
+    };
+  }
+
+  private async generateTokens(
+    userId: string,
+    email: string,
+    role: string,
+    organizationId: string | null,
+    sid: string,
+  ) {
     const payload: JwtPayload = { sub: userId, email, role, organizationId, sid };
 
     const accessSecret =

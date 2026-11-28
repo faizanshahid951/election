@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { NumericalStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ResultsAggregationService } from '../results/results-aggregation.service';
+import { FULL_FORM45_LATEST } from '../results/report-kind';
 
 export const DISCLAIMER =
   'Internal provisional result. Not an official declaration. Coverage is stations reported, not votes counted.';
@@ -117,7 +118,7 @@ export class ReportsService {
       ? await this.prisma.resultSubmission.count({
           where: {
             organizationId,
-            isLatestAccepted: true,
+            ...FULL_FORM45_LATEST,
             numericalStatus: NumericalStatus.PROVISIONAL_ACCEPTED,
             contest: contestFilter,
           },
@@ -127,7 +128,7 @@ export class ReportsService {
       ? await this.prisma.resultSubmission.findFirst({
           where: {
             organizationId,
-            isLatestAccepted: true,
+            ...FULL_FORM45_LATEST,
             contest: contestFilter,
           },
           orderBy: { submissionTime: 'desc' },
@@ -181,7 +182,7 @@ export class ReportsService {
     const submissions = await this.prisma.resultSubmission.findMany({
       where: {
         organizationId,
-        isLatestAccepted: true,
+        ...FULL_FORM45_LATEST,
         numericalStatus: NumericalStatus.PROVISIONAL_ACCEPTED,
         pollingStationId: { in: links.map((link) => link.pollingStationId) },
         ...(query.contestId ? { contestId: query.contestId } : {}),
@@ -264,7 +265,7 @@ export class ReportsService {
     const rows = await this.prisma.resultSubmission.findMany({
       where: {
         organizationId,
-        isLatestAccepted: true,
+        ...FULL_FORM45_LATEST,
         ...(query.contestId ? { contestId: query.contestId } : {}),
       },
       include: {

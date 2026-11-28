@@ -1,13 +1,38 @@
-import { Injectable, ConflictException, NotFoundException, BadRequestException, ForbiddenException } from '@nestjs/common';
+import { Injectable, Logger, ConflictException, NotFoundException, BadRequestException, ForbiddenException, BadGatewayException } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
-import { ApproveCandidateDto, RejectCandidateDto, InviteCandidateDto } from './dto/party.dto';
-import { AccountStatus, Prisma, RegistrationStatus, UserRole } from '@prisma/client';
+import { MailService } from '../mail/mail.service';
+import { TEMP_PASSWORD_HOURS } from '../auth/temp-password';
+import { hashSecret, newSetupSecret } from '../auth/token-hash';
+import { allocateUsername } from '../auth/username';
+import {
+  ApproveCandidateDto,
+  AssignExistingCandidateDto,
+  CreateCandidateDto,
+  InviteCandidateDto,
+  RejectCandidateDto,
+} from './dto/party.dto';
+import { AccountStatus, ContestantAffiliation, ContestantRosterStatus, Prisma, RegistrationStatus, UserRole } from '@prisma/client';
+import { createUnverifiedContestantIdentity } from './contestant-identity';
+
+const ASSIGNABLE_CANDIDATE_STATUSES: AccountStatus[] = [AccountStatus.ACTIVE, AccountStatus.INVITED];
+const AUTHORIZED_ELECTION_STATUSES = ['SCHEDULED', 'POLLING_ACTIVE'] as const;
+
+type ContestWithSeat = Prisma.ElectionContestGetPayload<{
+  include: { constituency: { include: { election: true } } };
+}>;
 
 @Injectable()
 export class PartyService {
-  constructor(private prisma: PrismaService) {}
+  private readonly logger = new Logger(PartyService.name);
+
+  constructor(
+    private prisma: PrismaService,
+    private config: ConfigService,
+    private mail: MailService,
+  ) {}
 
   async getPendingCandidates(organizationId?: string) {
     const requests = await this.prisma.candidateRegistrationRequest.findMany({
@@ -53,10 +78,10 @@ export class PartyService {
       where: { organizationId },
       include: {
         user: {
-          select: { id: true, email: true, phone: true, fullName: true, status: true },
+          select: { id: true, email: true, username: true, phone: true, fullName: true, status: true, role: true },
         },
         assignedContest: {
-          include: { constituency: true },
+          include: { constituency: { include: { election: { select: { id: true, title: true, status: true } } } } },
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -174,16 +199,30 @@ export class PartyService {
 
       // 3. Register as participating ContestCandidate for results tallying
       const nextBallotNumber =
-        ((await tx.contestCandidate.aggregate({ where: { contestId: contest.id }, _max: {ballotNumber:true} }))._max.ballotNumber ?? 0) + 1;
+        ((await tx.contestCandidate.aggregate({ where: { contestId: contest.id, managedByOrganizationId: tenantId }, _max: { ballotNumber: true } }))._max.ballotNumber ?? 0) + 1;
+      const identity = await createUnverifiedContestantIdentity(tx, {
+        contestId: contest.id,
+        organizationId: tenantId,
+        displayName: user.fullName,
+        affiliation: ContestantAffiliation.OWN_PARTY,
+        partyName: party?.name || 'Authorized Party',
+        symbol: candidateProfile.electoralSymbol || party?.officialSymbol || null,
+        isIndependent: false,
+      });
 
       await tx.contestCandidate.create({
         data: {
           contestId: contest.id,
+          identityId: identity.id,
           candidateProfileId: candidateProfile.id,
           candidateName: user.fullName,
           partyName: party?.name || 'Authorized Party',
           partySymbol: candidateProfile.electoralSymbol || party?.officialSymbol || 'Party Symbol',
           ballotNumber: nextBallotNumber,
+          managedByOrganizationId: tenantId,
+          affiliation: ContestantAffiliation.OWN_PARTY,
+          isIndependent: false,
+          rosterStatus: ContestantRosterStatus.ACTIVE,
         },
       });
 
@@ -413,6 +452,655 @@ export class PartyService {
         agentsCount: org?._count.agentAssignments || 0,
         pendingCandidateRequests: pendingRequestsCount,
         submissionsCount: org?._count.resultSubmissions || 0,
+      },
+    };
+  }
+
+  async createCandidate(
+    dto: CreateCandidateDto,
+    partyAdminId: string,
+    organizationId: string,
+    idempotencyKey?: string,
+  ) {
+    if (!this.isPartyAdminCreateCandidateEnabled()) {
+      throw new ForbiddenException(
+        'Party Admin candidate account creation is disabled until credential delivery and first-login are complete.',
+      );
+    }
+    if (!organizationId) throw new ForbiddenException('Organization scope is required.');
+    const email = dto.email.trim().toLowerCase();
+    const phone = this.normalizePhone(dto.phone);
+    const fingerprint = this.fingerprint({
+      fullName: dto.fullName.trim(),
+      email,
+      phone,
+      electionId: dto.electionId,
+      contestId: dto.contestId || null,
+      constituencyId: dto.constituencyId || null,
+    });
+
+    if (idempotencyKey) {
+      const replay = await this.replayIdempotent(organizationId, idempotencyKey, fingerprint);
+      if (replay) return replay;
+    }
+
+    const result = await this.prisma
+      .$transaction(
+        async (tx) => {
+          const org = await tx.organization.findUnique({ where: { id: organizationId } });
+          if (!org || org.status !== AccountStatus.ACTIVE) {
+            throw new BadRequestException('The political party is not active.');
+          }
+          const { contest } = await this.resolveAuthorizedContest(tx, dto);
+          await this.assertNoActiveContestConflict(tx, organizationId, contest.id);
+
+          const existing = await this.findUserByEmailOrPhone(tx, email, phone);
+          if (existing) {
+            this.assertEligibleExistingCandidate(existing, organizationId);
+            const assigned = await this.assignProfileToContest(tx, {
+              user: existing,
+              organizationId,
+              contest,
+              partyName: org.name,
+              partySymbol: org.officialSymbol,
+              actorId: partyAdminId,
+              createdAccount: false,
+            });
+            return assigned;
+          }
+
+          const username = await allocateUsername(tx, dto.fullName, 'candidate');
+          const setupSecret = newSetupSecret();
+          const passwordHash = await argon2.hash(crypto.randomBytes(32).toString('base64url'));
+          const user = await tx.user.create({
+            data: {
+              email,
+              username,
+              phone,
+              fullName: dto.fullName.trim(),
+              passwordHash,
+              role: UserRole.CANDIDATE,
+              status: AccountStatus.INVITED,
+              organizationId,
+            },
+          });
+          await tx.accountSetupToken.create({
+            data: {
+              userId: user.id,
+              tokenHash: hashSecret(setupSecret),
+              expiresAt: new Date(Date.now() + TEMP_PASSWORD_HOURS * 60 * 60 * 1000),
+            },
+          });
+          const profile = await tx.candidateProfile.create({
+            data: {
+              userId: user.id,
+              organizationId,
+              assignedContestId: contest.id,
+            },
+          });
+          await this.ensureContestCandidate(tx, {
+            contestId: contest.id,
+            organizationId,
+            profileId: profile.id,
+            candidateName: user.fullName,
+            partyName: org.name,
+            partySymbol: org.officialSymbol,
+          });
+          await tx.auditLog.create({
+            data: {
+              userId: partyAdminId,
+              organizationId,
+              action: 'CANDIDATE_ACCOUNT_CREATED',
+              entityType: 'User',
+              entityId: user.id,
+              metadata: {
+                username: user.username,
+                contestId: contest.id,
+                electionId: contest.constituency.electionId,
+                status: user.status,
+              },
+            },
+          });
+          await tx.auditLog.create({
+            data: {
+              userId: partyAdminId,
+              organizationId,
+              action: 'CANDIDATE_ASSIGNED_TO_CONTEST',
+              entityType: 'CandidateProfile',
+              entityId: profile.id,
+              metadata: {
+                candidateUserId: user.id,
+                contestId: contest.id,
+                constituencyId: contest.constituencyId,
+              },
+            },
+          });
+          return {
+            payload: this.toCandidatePayload(user, profile.id, contest, true),
+            welcome: {
+              userId: user.id,
+              email: user.email,
+              fullName: user.fullName,
+              username: user.username!,
+              setupSecret,
+            },
+          };
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      .catch((error) => {
+        if (['P2002', 'P2034'].includes(error.code)) {
+          throw new ConflictException('Candidate or contest changed. Refresh and try again.');
+        }
+        throw error;
+      });
+
+    if (result && 'welcome' in result && result.welcome) {
+      try {
+        await this.deliverWelcome(result.welcome, partyAdminId, organizationId);
+      } catch (err) {
+        await this.rollbackFailedOnboarding(result.welcome.userId);
+        throw err;
+      }
+      const payload = { ...result.payload, credentialsDelivered: true };
+      if (idempotencyKey) await this.storeIdempotent(organizationId, idempotencyKey, fingerprint, payload);
+      return payload;
+    }
+
+    if (idempotencyKey) await this.storeIdempotent(organizationId, idempotencyKey, fingerprint, result);
+    return result;
+  }
+
+  async resendCandidateCredentials(candidateUserId: string, organizationId: string, adminId: string) {
+    if (!organizationId) throw new ForbiddenException('Organization scope is required.');
+    const user = await this.prisma.user.findFirst({
+      where: { id: candidateUserId, organizationId, role: UserRole.CANDIDATE },
+    });
+    if (!user) throw new NotFoundException('Candidate not found in this party.');
+    if (user.status === AccountStatus.ACTIVE) {
+      throw new BadRequestException('This candidate already completed password setup. Use password reset instead.');
+    }
+
+    const setupSecret = newSetupSecret();
+    const username = user.username || (await allocateUsername(this.prisma, user.fullName, 'candidate'));
+    await this.prisma.$transaction(async (tx) => {
+      await tx.temporaryCredential.updateMany({
+        where: { userId: user.id, replacedAt: null, invalidatedAt: null },
+        data: { invalidatedAt: new Date(), challengeSid: null },
+      });
+      await tx.accountSetupToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      await tx.accountSetupToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: hashSecret(setupSecret),
+          expiresAt: new Date(Date.now() + TEMP_PASSWORD_HOURS * 60 * 60 * 1000),
+        },
+      });
+      await tx.user.update({
+        where: { id: user.id },
+        data: {
+          username,
+          status: AccountStatus.INVITED,
+          refreshTokenHash: null,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: adminId,
+          organizationId,
+          action: 'CANDIDATE_CREDENTIALS_ROTATED',
+          entityType: 'User',
+          entityId: user.id,
+          metadata: {},
+        },
+      });
+    });
+    try {
+      await this.deliverWelcome(
+        {
+          userId: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          username,
+          setupSecret,
+        },
+        adminId,
+        organizationId,
+      );
+    } catch (err) {
+      await this.prisma.temporaryCredential.updateMany({
+        where: { userId: user.id, replacedAt: null, invalidatedAt: null },
+        data: { invalidatedAt: new Date(), challengeSid: null },
+      });
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: await argon2.hash(crypto.randomBytes(32).toString('hex')), refreshTokenHash: null },
+      });
+      throw err;
+    }
+    return {
+      message: 'Replacement credentials were emailed to the candidate.',
+      userId: user.id,
+      email: user.email,
+    };
+  }
+
+  async assignExistingCandidate(
+    dto: AssignExistingCandidateDto,
+    partyAdminId: string,
+    organizationId: string,
+    idempotencyKey?: string,
+  ) {
+    if (!organizationId) throw new ForbiddenException('Organization scope is required.');
+    const email = dto.email?.trim().toLowerCase();
+    if (!dto.userId && !email) {
+      throw new BadRequestException('Provide userId or email of an existing candidate.');
+    }
+    const fingerprint = this.fingerprint({
+      userId: dto.userId || null,
+      email: email || null,
+      electionId: dto.electionId,
+      contestId: dto.contestId || null,
+      constituencyId: dto.constituencyId || null,
+    });
+    if (idempotencyKey) {
+      const replay = await this.replayIdempotent(organizationId, idempotencyKey, fingerprint);
+      if (replay) return replay;
+    }
+
+    const result = await this.prisma
+      .$transaction(
+        async (tx) => {
+          const org = await tx.organization.findUnique({ where: { id: organizationId } });
+          if (!org || org.status !== AccountStatus.ACTIVE) {
+            throw new BadRequestException('The political party is not active.');
+          }
+          const { contest } = await this.resolveAuthorizedContest(tx, dto);
+          const existing = dto.userId
+            ? await tx.user.findUnique({
+                where: { id: dto.userId },
+                include: { candidateProfile: true },
+              })
+            : await this.findUserByEmailOrPhone(tx, email!, null);
+          if (!existing) throw new NotFoundException('Eligible candidate was not found in this party.');
+          this.assertEligibleExistingCandidate(existing, organizationId);
+          return this.assignProfileToContest(tx, {
+            user: existing,
+            organizationId,
+            contest,
+            partyName: org.name,
+            partySymbol: org.officialSymbol,
+            actorId: partyAdminId,
+            createdAccount: false,
+          });
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      .catch((error) => {
+        if (['P2002', 'P2034'].includes(error.code)) {
+          throw new ConflictException('Candidate or contest changed. Refresh and try again.');
+        }
+        throw error;
+      });
+
+    if (idempotencyKey) {
+      await this.storeIdempotent(organizationId, idempotencyKey, fingerprint, result);
+    }
+    return result;
+  }
+
+  private async deliverWelcome(
+    welcome: { userId: string; email: string; fullName: string; username: string; setupSecret: string },
+    actorId: string,
+    organizationId: string,
+  ) {
+    const mailResult = await this.mail.sendCandidateWelcome({
+      to: welcome.email,
+      fullName: welcome.fullName,
+      username: welcome.username,
+      setupUrl: `${this.mail.appPublicUrl()}/account-setup?token=${encodeURIComponent(welcome.setupSecret)}`,
+      expiresHours: TEMP_PASSWORD_HOURS,
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        userId: actorId,
+        organizationId,
+        action: 'CANDIDATE_WELCOME_EMAIL',
+        entityType: 'User',
+        entityId: welcome.userId,
+        metadata: {
+          provider: mailResult.provider,
+          delivered: mailResult.delivered,
+        },
+      },
+    });
+    if (!mailResult.delivered) {
+      this.logger.warn(`Candidate welcome email not delivered for user ${welcome.userId}`);
+      throw new BadGatewayException(
+        'Could not deliver candidate credentials. The account was not onboarded. Try again or use Resend credentials after the mailbox is reachable.',
+      );
+    }
+  }
+
+  private async rollbackFailedOnboarding(userId: string) {
+    await this.prisma.temporaryCredential.updateMany({
+      where: { userId, replacedAt: null, invalidatedAt: null },
+      data: { invalidatedAt: new Date(), challengeSid: null },
+    });
+    await this.prisma.user.delete({ where: { id: userId } }).catch(() => undefined);
+  }
+
+  private isPartyAdminCreateCandidateEnabled() {
+    return this.config.get<string>('PARTY_ADMIN_CREATE_CANDIDATE') === 'true';
+  }
+
+  private normalizePhone(phone?: string) {
+    const value = phone?.trim();
+    return value ? value : null;
+  }
+
+  private fingerprint(payload: Record<string, unknown>) {
+    return crypto.createHash('sha256').update(JSON.stringify(payload)).digest('hex');
+  }
+
+  private async replayIdempotent(organizationId: string, key: string, fingerprint: string) {
+    const row = await this.prisma.partyAdminCandidateIdempotency.findUnique({
+      where: { organizationId_idempotencyKey: { organizationId, idempotencyKey: key } },
+    });
+    if (!row) return null;
+    if (row.requestFingerprint !== fingerprint) {
+      throw new ConflictException('Idempotency-Key was reused with a different candidate request.');
+    }
+    return row.responseJson as Record<string, unknown>;
+  }
+
+  private async storeIdempotent(
+    organizationId: string,
+    key: string,
+    fingerprint: string,
+    responseJson: Record<string, unknown>,
+  ) {
+    try {
+      await this.prisma.partyAdminCandidateIdempotency.create({
+        data: {
+          organizationId,
+          idempotencyKey: key,
+          requestFingerprint: fingerprint,
+          responseJson: responseJson as Prisma.InputJsonValue,
+        },
+      });
+    } catch (error: any) {
+      if (error?.code === 'P2002') {
+        const replay = await this.replayIdempotent(organizationId, key, fingerprint);
+        if (replay) return;
+      }
+      throw error;
+    }
+  }
+
+  private async resolveAuthorizedContest(
+    tx: Prisma.TransactionClient,
+    dto: { electionId: string; contestId?: string; constituencyId?: string },
+  ) {
+    const election = await tx.election.findUnique({ where: { id: dto.electionId } });
+    if (!election || !AUTHORIZED_ELECTION_STATUSES.includes(election.status as (typeof AUTHORIZED_ELECTION_STATUSES)[number])) {
+      throw new BadRequestException('Election is not authorized for candidate assignment.');
+    }
+    if (!dto.contestId && !dto.constituencyId) {
+      throw new BadRequestException('Provide contestId or constituencyId.');
+    }
+    let contest: ContestWithSeat | null = null;
+    if (dto.contestId) {
+      contest = await tx.electionContest.findUnique({
+        where: { id: dto.contestId },
+        include: { constituency: { include: { election: true } } },
+      });
+      if (!contest) throw new BadRequestException('Contest not found.');
+      if (contest.constituency.electionId !== dto.electionId) {
+        throw new BadRequestException('Contest does not belong to the specified election.');
+      }
+      if (
+        dto.constituencyId &&
+        contest.constituencyId !== dto.constituencyId &&
+        contest.constituency.code !== dto.constituencyId
+      ) {
+        throw new BadRequestException('Contest does not match the specified constituency.');
+      }
+    } else if (dto.constituencyId) {
+      const matches = await tx.electionContest.findMany({
+        where: {
+          constituency: {
+            electionId: dto.electionId,
+            OR: [{ id: dto.constituencyId }, { code: dto.constituencyId }],
+          },
+        },
+        include: { constituency: { include: { election: true } } },
+        take: 2,
+      });
+      if (matches.length !== 1) {
+        throw new BadRequestException('Constituency must match a single eligible contest in that election.');
+      }
+      contest = matches[0];
+    }
+    if (!contest) throw new BadRequestException('Unable to resolve an authorized contest.');
+    if (
+      !AUTHORIZED_ELECTION_STATUSES.includes(
+        contest.constituency.election.status as (typeof AUTHORIZED_ELECTION_STATUSES)[number],
+      )
+    ) {
+      throw new BadRequestException('Contest is not available for candidate assignment.');
+    }
+    return { election, contest };
+  }
+
+  private async findUserByEmailOrPhone(tx: Prisma.TransactionClient, email: string, phone: string | null) {
+    const rows = await tx.user.findMany({
+      where: { OR: [{ email }, ...(phone ? [{ phone }] : [])] },
+      include: { candidateProfile: true },
+    });
+    if (rows.length > 1) {
+      throw new ConflictException('Email and phone refer to different existing accounts.');
+    }
+    return rows[0] || null;
+  }
+
+  private assertEligibleExistingCandidate(
+    user: {
+      id: string;
+      role: UserRole;
+      status: AccountStatus;
+      organizationId: string | null;
+      candidateProfile: { id: string } | null;
+    },
+    organizationId: string,
+  ) {
+    if (user.role !== UserRole.CANDIDATE) {
+      throw new ConflictException('This person already has a different role. One role per person is required.');
+    }
+    if (user.organizationId !== organizationId) {
+      throw new ForbiddenException('Cannot assign a candidate that belongs to another political party.');
+    }
+    if (!ASSIGNABLE_CANDIDATE_STATUSES.includes(user.status)) {
+      throw new BadRequestException(`Candidate account status '${user.status}' is not eligible for assignment.`);
+    }
+    if (!user.candidateProfile) {
+      throw new ConflictException('Candidate account is missing a profile and cannot be assigned.');
+    }
+  }
+
+  private async assertNoActiveContestConflict(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    contestId: string,
+    exceptProfileId?: string,
+  ) {
+    const conflicting = await tx.candidateProfile.findFirst({
+      where: {
+        organizationId,
+        assignedContestId: contestId,
+        ...(exceptProfileId ? { id: { not: exceptProfileId } } : {}),
+        user: { status: AccountStatus.ACTIVE },
+      },
+    });
+    if (conflicting) {
+      throw new ConflictException('This party already has an active candidate assigned to that contest.');
+    }
+  }
+
+  private async ensureContestCandidate(
+    tx: Prisma.TransactionClient,
+    input: {
+      contestId: string;
+      organizationId: string;
+      profileId: string;
+      candidateName: string;
+      partyName: string;
+      partySymbol: string | null;
+    },
+  ) {
+    const existing = await tx.contestCandidate.findFirst({
+      where: { contestId: input.contestId, candidateProfileId: input.profileId },
+    });
+    if (existing) {
+      if (!existing.managedByOrganizationId) {
+        return tx.contestCandidate.update({
+          where: { id: existing.id },
+          data: {
+            managedByOrganizationId: input.organizationId,
+            affiliation: ContestantAffiliation.OWN_PARTY,
+            isIndependent: false,
+            rosterStatus: ContestantRosterStatus.ACTIVE,
+          },
+        });
+      }
+      return existing;
+    }
+    const nextBallotNumber =
+      ((await tx.contestCandidate.aggregate({
+        where: { contestId: input.contestId, managedByOrganizationId: input.organizationId },
+        _max: { ballotNumber: true },
+      }))._max.ballotNumber ?? 0) + 1;
+    const identity = await createUnverifiedContestantIdentity(tx, {
+      contestId: input.contestId,
+      organizationId: input.organizationId,
+      displayName: input.candidateName,
+      affiliation: ContestantAffiliation.OWN_PARTY,
+      partyName: input.partyName,
+      symbol: input.partySymbol,
+      isIndependent: false,
+    });
+    return tx.contestCandidate.create({
+      data: {
+        contestId: input.contestId,
+        identityId: identity.id,
+        candidateProfileId: input.profileId,
+        candidateName: input.candidateName,
+        partyName: input.partyName,
+        partySymbol: input.partySymbol,
+        ballotNumber: nextBallotNumber,
+        managedByOrganizationId: input.organizationId,
+        affiliation: ContestantAffiliation.OWN_PARTY,
+        isIndependent: false,
+        rosterStatus: ContestantRosterStatus.ACTIVE,
+      },
+    });
+  }
+
+  private async assignProfileToContest(
+    tx: Prisma.TransactionClient,
+    input: {
+      user: {
+        id: string;
+        fullName: string;
+        email: string;
+        username: string | null;
+        phone: string | null;
+        status: AccountStatus;
+        candidateProfile: { id: string; assignedContestId: string | null } | null;
+      };
+      organizationId: string;
+      contest: ContestWithSeat;
+      partyName: string;
+      partySymbol: string | null;
+      actorId: string;
+      createdAccount: boolean;
+    },
+  ) {
+    const profile = input.user.candidateProfile;
+    if (!profile) throw new ConflictException('Candidate account is missing a profile and cannot be assigned.');
+    const alreadyAssigned = profile.assignedContestId === input.contest.id;
+    if (!alreadyAssigned) {
+      await this.assertNoActiveContestConflict(tx, input.organizationId, input.contest.id, profile.id);
+      await tx.candidateProfile.update({
+        where: { id: profile.id },
+        data: { assignedContestId: input.contest.id },
+      });
+    }
+    await this.ensureContestCandidate(tx, {
+      contestId: input.contest.id,
+      organizationId: input.organizationId,
+      profileId: profile.id,
+      candidateName: input.user.fullName,
+      partyName: input.partyName,
+      partySymbol: input.partySymbol,
+    });
+    if (!alreadyAssigned) {
+      await tx.auditLog.create({
+        data: {
+          userId: input.actorId,
+          organizationId: input.organizationId,
+          action: 'CANDIDATE_ASSIGNED_TO_CONTEST',
+          entityType: 'CandidateProfile',
+          entityId: profile.id,
+          metadata: {
+            candidateUserId: input.user.id,
+            contestId: input.contest.id,
+            constituencyId: input.contest.constituencyId,
+            existingAccount: true,
+          },
+        },
+      });
+    }
+    return this.toCandidatePayload(input.user, profile.id, input.contest, input.createdAccount, alreadyAssigned);
+  }
+
+  private toCandidatePayload(
+    user: {
+      id: string;
+      email: string;
+      username: string | null;
+      fullName: string;
+      phone: string | null;
+      status: AccountStatus;
+    },
+    profileId: string,
+    contest: ContestWithSeat,
+    createdAccount: boolean,
+    alreadyAssigned = false,
+  ) {
+    return {
+      message: createdAccount
+        ? 'Candidate account created. Sign-in instructions were emailed to the candidate.'
+        : alreadyAssigned
+          ? 'Candidate is already assigned to this contest.'
+          : 'Existing candidate assigned to the contest.',
+      created: createdAccount,
+      alreadyAssigned,
+      candidate: {
+        userId: user.id,
+        profileId,
+        username: user.username,
+        email: user.email,
+        fullName: user.fullName,
+        phone: user.phone,
+        status: user.status,
+        assignedContestId: contest.id,
+        contestTitle: contest.contestTitle,
+        constituencyCode: contest.constituency.code,
+        electionId: contest.constituency.electionId,
       },
     };
   }

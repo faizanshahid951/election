@@ -1,6 +1,6 @@
 import { Controller, Post, Get, Body, Param, UseGuards } from '@nestjs/common';
 import { AgentService } from './agent.service';
-import { InviteAgentDto } from './dto/agent.dto';
+import { CreateAgentDto, InviteAgentDto } from './dto/agent.dto';
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 class RejectBody {
@@ -34,10 +34,22 @@ import { UserRole } from '@prisma/client';
 export class AgentController {
   constructor(private agentService: AgentService) {}
 
+  @Post()
+  @Roles(UserRole.CANDIDATE)
+  async createAgent(@Body() dto: CreateAgentDto, @CurrentUser() user: any) {
+    return this.agentService.createAgent(dto, user);
+  }
+
   @Post('invite')
   @Roles(UserRole.CANDIDATE)
   async inviteAgent(@Body() dto: InviteAgentDto, @CurrentUser() user: any) {
     return this.agentService.inviteAgent(dto, user);
+  }
+
+  @Post(':id/resend-credentials')
+  @Roles(UserRole.CANDIDATE)
+  async resendAgentCredentials(@Param('id') id: string, @CurrentUser() user: any) {
+    return this.agentService.resendAgentCredentials(id, user);
   }
 
   @Get('assignments')

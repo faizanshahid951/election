@@ -1,6 +1,8 @@
 import axios from 'axios';
 import { PrismaClient } from '@prisma/client';
+import * as argon2 from 'argon2';
 import * as fs from 'fs';
+import { forceActivateUser } from './helpers/force-activate';
 
 async function testAuthPipeline() {
   const baseURL = 'http://localhost:3000';
@@ -28,14 +30,14 @@ async function testAuthPipeline() {
       name: 'Test Justice Party ' + randomSuffix,
       adminFullName: 'Tariq Mehmood',
       adminEmail: 'tariq_' + randomSuffix + '@testparty.pk',
-      adminPassword: 'Password123!Secure',
     },
     { headers: { Authorization: 'Bearer ' + saToken } },
   );
   console.log(' -> Party & Party Admin created:', partyRes.data.organization.code, partyRes.data.partyAdmin.email);
   const partyId = partyRes.data.organization.id;
+  await forceActivateUser(prisma, partyRes.data.partyAdmin.id, 'Password123!Secure');
 
-  console.log('[Test] 3. Candidate self-registration...');
+  console.log('[Test] 3. Public candidate self-registration is closed...');
   const elections = await axios.get(baseURL + '/auth/registration-elections');
   const contest = await prisma.electionContest.findFirst({
     where: { constituency: { electionId: elections.data[0].id, code: 'NA-118' } },
@@ -47,17 +49,23 @@ async function testAuthPipeline() {
   if (!contest) {
     throw new Error('No contest found for the registration election.');
   }
-  const candRes = await axios.post(baseURL + '/auth/register-candidate', {
-    fullName: 'Dr. Yasmin Rashid',
-    email: 'yasmin_' + randomSuffix + '@test.pk',
-    phone: '0300' + randomSuffix.toString().padStart(7, '0'),
-    password: 'CandidatePass123!Secure',
-    organizationId: partyId,
-    requestedElectionId: contest.constituency.electionId,
-    requestedConstituencyCode: contest.constituency.code,
-  });
-  if (candRes.data.status !== 'PENDING') throw new Error('Expected PENDING candidate request');
-  console.log(' -> Candidate registration PENDING', candRes.data.requestId);
+  const publicReg = await axios.post(
+    baseURL + '/auth/register-candidate',
+    {
+      fullName: 'Dr. Yasmin Rashid',
+      email: 'yasmin_' + randomSuffix + '@test.pk',
+      phone: '0300' + randomSuffix.toString().padStart(7, '0'),
+      password: 'CandidatePass123!Secure',
+      organizationId: partyId,
+      requestedElectionId: contest.constituency.electionId,
+      requestedConstituencyCode: contest.constituency.code,
+    },
+    { validateStatus: () => true },
+  );
+  if (publicReg.status !== 410) {
+    throw new Error('Expected 410 Gone for public candidate registration, got ' + publicReg.status);
+  }
+  console.log(' -> Public candidate registration rejected:', publicReg.status);
 
   console.log('[Test] 4. Party Admin logs in...');
   const paRes = await axios.post(baseURL + '/auth/login', {
@@ -67,22 +75,37 @@ async function testAuthPipeline() {
   console.log(' -> Party Admin logged in:', paRes.data.user.role, paRes.data.user.organizationId);
   const paToken = paRes.data.accessToken;
 
-  console.log('[Test] 5-7. Party Admin approves candidate and applicant activates...');
-  const pendingRes = await axios.get(baseURL + '/party/candidates/pending', {
-    headers: { Authorization: 'Bearer ' + paToken },
-  });
-  console.log(' -> Found pending requests:', pendingRes.data.length);
-  await axios.post(
-    baseURL + '/party/candidates/' + candRes.data.requestId + '/approve',
-    { contestId: contest.id, electoralSymbol: 'Bat' },
-    { headers: { Authorization: 'Bearer ' + paToken } },
+  console.log('[Test] 5-7. Party Admin creates candidate (official onboarding)...');
+  const candEmail = 'yasmin_' + randomSuffix + '@test.pk';
+  const created = await axios.post(
+    baseURL + '/party/candidates',
+    {
+      fullName: 'Dr. Yasmin Rashid',
+      email: candEmail,
+      electionId: contest.constituency.electionId,
+      contestId: contest.id,
+    },
+    { headers: { Authorization: 'Bearer ' + paToken }, validateStatus: () => true },
   );
-  console.log(' -> Candidate approved for immediate login');
+  if (created.status >= 400) {
+    throw new Error('Party Admin candidate create failed: ' + JSON.stringify(created.data));
+  }
+  const candidateUserId = created.data.candidate.userId as string;
+  const knownPassword = 'CandidatePass123!Secure';
+  await prisma.temporaryCredential.updateMany({
+    where: { userId: candidateUserId, replacedAt: null, invalidatedAt: null },
+    data: { replacedAt: new Date(), challengeSid: null },
+  });
+  await prisma.user.update({
+    where: { id: candidateUserId },
+    data: { passwordHash: await argon2.hash(knownPassword), status: 'ACTIVE', refreshTokenHash: null },
+  });
+  console.log(' -> Candidate created by Party Admin');
 
-  console.log('[Test] 8. Approved Candidate logs in...');
+  console.log('[Test] 8. Candidate logs in...');
   const candLogin = await axios.post(baseURL + '/auth/login', {
-    emailOrPhone: 'yasmin_' + randomSuffix + '@test.pk',
-    password: 'CandidatePass123!Secure',
+    emailOrPhone: candEmail,
+    password: knownPassword,
   });
   console.log(' -> Candidate logged in successfully:', candLogin.data.user.role, candLogin.data.user.fullName);
   const candToken = candLogin.data.accessToken;

@@ -11,7 +11,12 @@ import { PrismaService } from "../prisma/prisma.service";
 import { Assignment, EditStation, StationFields } from "./station.dto";
 import { PreviewRow, readStations } from "./station-file";
 
-type Actor = { id: string; role: UserRole; organizationId: string | null };
+type Actor = {
+  id: string;
+  role: UserRole;
+  organizationId: string | null;
+  candidateProfile?: { assignedContestId?: string | null } | null;
+};
 type Tx = Prisma.TransactionClient;
 type Batch = {
   contestId: string;
@@ -34,8 +39,14 @@ export class StationsService {
             { agentAssignments: { some: { organizationId: u.organizationId, status: "ACTIVE" } } },
           ],
         };
-      case "CANDIDATE":
-        return { candidateProfiles: { some: { userId: u.id, organizationId: u.organizationId } } };
+      case "CANDIDATE": {
+        const assignedContestId = u.candidateProfile?.assignedContestId;
+        if (!assignedContestId) return { id: "__unauthorized_contest__" };
+        return {
+          id: assignedContestId,
+          candidateProfiles: { some: { userId: u.id, organizationId: u.organizationId } },
+        };
+      }
       case "POLLING_AGENT":
         return {
           agentAssignments: {
@@ -152,6 +163,8 @@ export class StationsService {
           stationNumber,
           constituencyId,
           isSynthetic: contest.constituency.isSynthetic,
+          provenance: "CANDIDATE_ENTERED",
+          verificationStatus: "UNVERIFIED",
         },
       }));
     await tx.stationContestLink.upsert({
@@ -197,7 +210,7 @@ export class StationsService {
       where: {
         id: userId,
         role: "POLLING_AGENT",
-        status: "ACTIVE",
+        status: u.role === "CANDIDATE" ? { in: ["ACTIVE", "INVITED"] } : "ACTIVE",
         organizationId: u.organizationId,
       },
     });
@@ -277,7 +290,9 @@ export class StationsService {
       const { agentEmail, ...data } = row.data,
         existing = byNumber.get(data.stationNumber);
       if (existing && Object.entries(data).some(([k, v]) => existing[k] !== v))
-        row.errors.push("Station number conflicts with existing reference details.");
+        row.errors.push("Station number conflicts with existing reference details. The existing station was not changed.");
+      else if (existing)
+        row.notices.push(`Station ${existing.stationNumber} already exists in this constituency. It will be referenced and was not merged or edited.`);
       const agent = byEmail.get(agentEmail);
       if (
         agentEmail &&

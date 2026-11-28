@@ -24,6 +24,16 @@ export class AdminController {
     return this.adminService.getAllParties();
   }
 
+  @Get('party-admins')
+  async listPartyAdmins() {
+    return this.adminService.listPartyAdmins();
+  }
+
+  @Post('parties/:id/resend-admin-credentials')
+  async resendPartyAdminCredentials(@Param('id') partyId: string, @CurrentUser('id') adminId: string) {
+    return this.adminService.resendPartyAdminCredentials(partyId, adminId);
+  }
+
   @Patch('parties/:id/status')
   async updatePartyStatus(
     @Param('id') partyId: string,
@@ -36,6 +46,11 @@ export class AdminController {
   @Get('audit-logs')
   async getAuditLogs() {
     return this.adminService.getAuditLogs();
+  }
+
+  @Get('party-admin-requests/history')
+  async partyAdminRequestHistory() {
+    return this.adminService.listPartyAdminRequestHistory();
   }
 
   @Get('party-admin-requests')
@@ -55,10 +70,5 @@ export class AdminController {
     @CurrentUser('id') adminId: string,
   ) {
     return this.adminService.rejectPartyAdminRequest(requestId, dto.rejectionReason, adminId);
-  }
-
-  @Get('party-admin-requests/history')
-  async partyAdminRequestHistory() {
-    return this.adminService.listPartyAdminRequestHistory();
   }
 }

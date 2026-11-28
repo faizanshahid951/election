@@ -65,6 +65,52 @@ enum VerificationStatus {
   DISPUTED
 }
 
+enum ResultReportKind {
+  FULL_FORM45
+  PARTY_REPORTED_CANDIDATE_VOTES
+  STATION_COMPLETE_RESULT
+}
+
+enum VoteEventKind {
+  INITIAL
+  INCREMENT
+  CORRECTION
+}
+
+enum CountingStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum ContestantAffiliation {
+  OWN_PARTY
+  OPPOSING_PARTY
+  INDEPENDENT
+}
+
+enum ContestantRosterStatus {
+  ACTIVE
+  REMOVED
+}
+
+enum ContestantImportStatus {
+  PREVIEWED
+  CONFIRMED
+}
+
+enum RosterPublicationStatus {
+  DRAFT
+  PUBLISHED
+  LOCKED
+}
+
+enum RosterSourceKind {
+  NONE
+  FORM_33
+  OTHER
+}
+
 // -------------------------------------------------------------
 // ORGANIZATIONS & USERS
 // -------------------------------------------------------------
@@ -90,6 +136,11 @@ model Organization {
   partyAdminInvitations    PartyAdminInvitation[]
   candidateInvitations     CandidateInvitation[]
   agentRegistrationRequests AgentRegistrationRequest[]
+  countingStates           StationCountingState[]
+  managedContestants       ContestCandidate[]     @relation("ManagedContestants")
+  contestantImports        ContestantImportBatch[]
+  contestantRosters        ContestantRoster[]
+  stationResultDrafts      StationResultDraft[]
 
   @@index([status])
 }
@@ -97,6 +148,7 @@ model Organization {
 model User {
   id                  String                         @id @default(uuid())
   email               String                         @unique
+  username            String?                        @unique
   phone               String?                        @unique
   fullName            String
   passwordHash        String
@@ -125,8 +177,69 @@ model User {
   reviewedAgentRequests    AgentRegistrationRequest[]      @relation("ReviewedAgents")
   activationInvitations    UserActivationInvitation[]
   auditLogs                AuditLog[]
+  passwordResetTokens      PasswordResetToken[]
+  temporaryCredentials     TemporaryCredential[]
+  accountSetupTokens       AccountSetupToken[]
+  completedCountingStates  StationCountingState[]        @relation("CompletedCounting")
+  contestantImports        ContestantImportBatch[]
+  reviewedRosters          ContestantRoster[]           @relation("RosterReviewedBy")
+  publishedRosters         ContestantRoster[]           @relation("RosterPublishedBy")
+  rosterVersions           ContestantRosterVersion[]
+  contestantCorrections    ContestantCorrectionRequest[]
+  stationResultDrafts      StationResultDraft[]
 
   @@index([organizationId, role, status])
+}
+
+model TemporaryCredential {
+  id            String    @id @default(uuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  passwordHash  String
+  expiresAt     DateTime
+  consumedAt    DateTime?
+  replacedAt    DateTime?
+  invalidatedAt DateTime?
+  challengeSid  String?   @unique
+  createdAt     DateTime  @default(now())
+
+  @@index([userId, replacedAt, invalidatedAt])
+}
+
+model PartyAdminCandidateIdempotency {
+  id                  String   @id @default(uuid())
+  organizationId      String
+  idempotencyKey      String
+  requestFingerprint  String
+  responseJson        Json
+  createdAt           DateTime @default(now())
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId])
+}
+
+model AccountSetupToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, usedAt, expiresAt])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, usedAt, expiresAt])
 }
 
 model CandidateProfile {
@@ -318,26 +431,146 @@ model ElectionContest {
   invitations       PollingAgentInvitation[]
   candidateInvitations CandidateInvitation[]
   agentRegistrationRequests AgentRegistrationRequest[]
+  countingStates    StationCountingState[]
+  contestantImports ContestantImportBatch[]
+  contestantRosters ContestantRoster[]
 
   @@index([constituencyId])
 }
 
 model ContestCandidate {
-  id                 String            @id @default(uuid())
-  contestId          String
-  contest            ElectionContest   @relation(fields: [contestId], references: [id], onDelete: Cascade)
-  candidateProfileId String?
-  candidateProfile   CandidateProfile? @relation(fields: [candidateProfileId], references: [id], onDelete: SetNull)
-  candidateName      String
-  partyName          String
-  partySymbol        String?
-  ballotNumber       Int
-  createdAt          DateTime          @default(now())
+  id                       String                   @id @default(uuid())
+  contestId                String
+  contest                  ElectionContest          @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  candidateProfileId       String?
+  candidateProfile         CandidateProfile?        @relation(fields: [candidateProfileId], references: [id], onDelete: SetNull)
+  candidateName            String
+  partyName                String
+  partySymbol              String?
+  ballotNumber             Int
+  // Party workspace that owns this roster copy. Null only for legacy rows that predate roster scope.
+  // Two parties may store the same contest with the same ballot order; isolation is this column, not party name.
+  managedByOrganizationId  String?
+  managedByOrganization    Organization?            @relation("ManagedContestants", fields: [managedByOrganizationId], references: [id], onDelete: Restrict)
+  affiliation              ContestantAffiliation    @default(OWN_PARTY)
+  isIndependent            Boolean                  @default(false)
+  rosterStatus             ContestantRosterStatus   @default(ACTIVE)
+  identityId               String?
+  identity                 ContestantIdentity?      @relation(fields: [identityId], references: [id], onDelete: SetNull)
+  createdAt                DateTime                 @default(now())
+  updatedAt                DateTime                 @updatedAt
 
-  votes              CandidateVoteEntry[]
+  votes                    CandidateVoteEntry[]
 
-  @@unique([contestId, ballotNumber])
+  // Ballot order and roster identity are partial unique indexes in SQL
+  // (scoped by managedByOrganizationId). Do not restore a contest-wide ballot unique:
+  // each party keeps its own roster copy.
   @@index([contestId])
+  @@index([identityId])
+  @@index([managedByOrganizationId, contestId, rosterStatus])
+}
+
+model ContestantIdentity {
+  id                       String   @id @default(uuid())
+  contestId                String
+  displayName              String
+  affiliation              String
+  partyName                String?
+  symbol                   String?
+  isIndependent            Boolean  @default(false)
+  provenance               String   @default("PARTY_ENTERED")
+  verificationStatus       String   @default("UNVERIFIED")
+  sourceNote               String?
+  createdByOrganizationId  String?
+  sourceContestantId       String?  @unique
+  createdAt                DateTime @default(now())
+  contestCandidates        ContestCandidate[]
+
+  @@index([contestId, verificationStatus])
+}
+
+model ContestantImportBatch {
+  id               String                  @id @default(uuid())
+  organizationId   String
+  organization     Organization            @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  contestId        String
+  contest          ElectionContest         @relation(fields: [contestId], references: [id], onDelete: Restrict)
+  createdByUserId  String
+  createdByUser    User                    @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+  fileName         String
+  idempotencyKey   String?
+  status           ContestantImportStatus  @default(PREVIEWED)
+  valid            Boolean                 @default(false)
+  rowCount         Int
+  errorCount       Int
+  previewJson      Json
+  resultJson       Json?
+  createdAt        DateTime                @default(now())
+  confirmedAt      DateTime?
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, contestId, createdAt])
+}
+
+model ContestantRoster {
+  id                        String                    @id @default(uuid())
+  organizationId            String
+  organization              Organization              @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  contestId                 String
+  contest                   ElectionContest           @relation(fields: [contestId], references: [id], onDelete: Restrict)
+  status                    RosterPublicationStatus   @default(DRAFT)
+  version                   Int                       @default(0)
+  reviewedAt                DateTime?
+  reviewedByUserId          String?
+  reviewedByUser            User?                     @relation("RosterReviewedBy", fields: [reviewedByUserId], references: [id], onDelete: SetNull)
+  publishedAt               DateTime?
+  publishedByUserId         String?
+  publishedByUser           User?                     @relation("RosterPublishedBy", fields: [publishedByUserId], references: [id], onDelete: SetNull)
+  lockedAt                  DateTime?
+  sourceKind                RosterSourceKind          @default(NONE)
+  sourceReference           String?
+  sourceNotedAt             DateTime?
+  completenessAcknowledged  Boolean                   @default(false)
+  officiallyVerified        Boolean                   @default(false)
+  createdAt                 DateTime                  @default(now())
+  updatedAt                 DateTime                  @updatedAt
+
+  versions                  ContestantRosterVersion[]
+  corrections               ContestantCorrectionRequest[]
+
+  @@unique([organizationId, contestId])
+  @@index([organizationId, status])
+}
+
+model ContestantRosterVersion {
+  id                String            @id @default(uuid())
+  rosterId          String
+  roster            ContestantRoster  @relation(fields: [rosterId], references: [id], onDelete: Restrict)
+  version           Int
+  publishedByUserId String
+  publishedByUser   User              @relation(fields: [publishedByUserId], references: [id], onDelete: Restrict)
+  publishedAt       DateTime          @default(now())
+  contestantCount   Int
+  snapshot          Json
+
+  submissions       ResultSubmission[]
+
+  @@unique([rosterId, version])
+}
+
+model ContestantCorrectionRequest {
+  id                  String           @id @default(uuid())
+  rosterId            String
+  roster              ContestantRoster @relation(fields: [rosterId], references: [id], onDelete: Restrict)
+  contestCandidateId  String
+  requestedByUserId   String
+  requestedByUser     User             @relation(fields: [requestedByUserId], references: [id], onDelete: Restrict)
+  reason              String
+  requestedChanges    Json
+  applied             Boolean          @default(false)
+  createdAt           DateTime         @default(now())
+
+  @@index([rosterId, createdAt])
 }
 
 // -------------------------------------------------------------
@@ -366,6 +599,8 @@ model PollingStation {
   femaleVoters     Int                  @default(0)
   totalBooths      Int                  @default(1)
   isSynthetic      Boolean              @default(false)
+  provenance       String               @default("LEGACY")
+  verificationStatus String             @default("UNVERIFIED")
   
   createdAt        DateTime             @default(now())
   updatedAt        DateTime             @updatedAt
@@ -374,6 +609,7 @@ model PollingStation {
   assignments      PollingAgentAssignment[]
   submissions      ResultSubmission[]
   invitations      PollingAgentInvitation[]
+  countingStates   StationCountingState[]
 
   // Uniqueness guaranteed per constituency (and therefore per election)
   @@unique([constituencyId, stationNumber])
@@ -456,6 +692,10 @@ model ResultSubmission {
   
   version            Int                 @default(1)
   isLatestAccepted   Boolean             @default(true)
+  reportKind         ResultReportKind    @default(FULL_FORM45)
+  voteEventKind      VoteEventKind       @default(INITIAL)
+  incrementAmount    Int?
+  previousTotal      Int?
   
   // Independent Status Tracking
   numericalStatus    NumericalStatus     @default(PROVISIONAL_ACCEPTED)
@@ -469,16 +709,45 @@ model ResultSubmission {
   idempotencyKey     String              @unique
   submissionTime     DateTime            @default(now())
   evidenceAttachedAt DateTime?
+  // Optional Form-45 declared totals. Existing rows stay null and vote entries are not rewritten.
+  form45ValidVotes       Int?
+  form45ExcludedVotes    Int?
+  form45VotesPolled      Int?
+  stationDiscrepancy     Boolean?
+  stationDiscrepancyDetail String?
+  // Set only on new candidate-wise submissions. Existing rows stay null.
+  contestantRosterVersionId String?
+  contestantRosterVersion   ContestantRosterVersion? @relation(fields: [contestantRosterVersionId], references: [id], onDelete: Restrict)
 
   voteEntries        CandidateVoteEntry[]
   evidenceFiles      ResultEvidence[]
   correctionHistory  ResultCorrectionLog[]
   reviewEvents       ResultReviewEvent[]
+  countingCompletions StationCountingState[] @relation("CompletedCountingSubmission")
 
   @@index([organizationId, contestId, pollingStationId])
   @@index([contestId, isLatestAccepted])
+  @@index([reportKind, isLatestAccepted])
   // Partial unique index uq_single_latest_accepted_result is defined in SQL migration only
-  // (isLatestAccepted = true). Do not add a full @@unique — historical versions must coexist.
+  // (isLatestAccepted = true, includes reportKind). Do not add a full @@unique — historical versions must coexist.
+}
+
+model StationResultDraft {
+  id               String       @id @default(uuid())
+  organizationId   String
+  organization     Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  userId           String
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  assignmentId     String
+  contestId        String
+  pollingStationId String
+  rosterVersionId  String?
+  entries          Json
+  createdAt        DateTime     @default(now())
+  updatedAt        DateTime     @updatedAt
+
+  @@unique([userId, assignmentId])
+  @@index([organizationId, contestId, pollingStationId])
 }
 
 model CandidateVoteEntry {
@@ -505,6 +774,52 @@ model ResultEvidence {
   createdAt      DateTime         @default(now())
 
   @@index([submissionId])
+}
+
+model StationCountingState {
+  id                     String         @id @default(uuid())
+  organizationId         String
+  organization           Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  contestId              String
+  contest                ElectionContest @relation(fields: [contestId], references: [id], onDelete: Restrict)
+  pollingStationId       String
+  pollingStation         PollingStation @relation(fields: [pollingStationId], references: [id], onDelete: Restrict)
+  status                 CountingStatus @default(NOT_STARTED)
+  completedAt            DateTime?
+  completedByUserId      String?
+  completedByUser        User?          @relation("CompletedCounting", fields: [completedByUserId], references: [id], onDelete: SetNull)
+  completedSubmissionId  String?
+  completedSubmission    ResultSubmission? @relation("CompletedCountingSubmission", fields: [completedSubmissionId], references: [id], onDelete: SetNull)
+  completedVersion       Int?
+  createdAt              DateTime       @default(now())
+  updatedAt              DateTime       @updatedAt
+
+  @@unique([organizationId, contestId, pollingStationId])
+  @@index([organizationId, status])
+}
+
+model FinalCorrectionRequest {
+  id                    String    @id @default(uuid())
+  organizationId        String
+  contestId             String
+  pollingStationId      String
+  contestantId         String
+  baseSubmissionId      String
+  baseVersion           Int
+  previousVotes         Int
+  correctedVotes        Int
+  reason                String
+  status                String    @default("PENDING")
+  requestedByUserId     String
+  approvedByUserId      String?
+  requestIdempotencyKey String    @unique
+  applyIdempotencyKey   String?   @unique
+  resultingSubmissionId String?
+  createdAt             DateTime  @default(now())
+  appliedAt             DateTime?
+
+  @@index([organizationId, status])
+  @@index([contestId, pollingStationId])
 }
 
 model ResultCorrectionLog {

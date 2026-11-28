@@ -1,5 +1,10 @@
 export function validateEnv(env: Record<string, unknown>) {
   const node = String(env.NODE_ENV || 'development');
+  if (node === 'production' && !env.RESEND_API_KEY && !env.SMTP_HOST) {
+    console.warn(
+      '[env] Production has no RESEND_API_KEY or SMTP_HOST. Password reset emails will not be delivered.',
+    );
+  }
   if (node === 'production') {
     const access = String(env.JWT_ACCESS_SECRET || '');
     const refresh = String(env.JWT_REFRESH_SECRET || '');

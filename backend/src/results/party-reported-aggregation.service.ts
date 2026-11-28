@@ -1,0 +1,414 @@
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  AccountStatus,
+  CountingStatus,
+  EvidenceStatus,
+  NumericalStatus,
+  ResultReportKind,
+  UserRole,
+  VerificationStatus,
+  VoteEventKind,
+} from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { PARTY_REPORTED_LABEL, PARTY_REPORTED_LATEST } from './report-kind';
+
+@Injectable()
+export class PartyReportedAggregationService {
+  constructor(private prisma: PrismaService) {}
+
+  async candidateDashboard(user: any) {
+    if (user.role !== UserRole.CANDIDATE) throw new ForbiddenException('Only a candidate can open this dashboard.');
+    const contestId = user.candidateProfile?.assignedContestId as string | undefined;
+    const profileId = user.candidateProfile?.id as string | undefined;
+    const organizationId = user.organizationId as string | undefined;
+    if (!contestId || !profileId || !organizationId) {
+      throw new NotFoundException('No contest is assigned to this candidate.');
+    }
+    const [contest, organization] = await Promise.all([
+      this.contest(contestId),
+      this.prisma.organization.findUnique({ where: { id: organizationId }, select: { name: true } }),
+    ]);
+    const own = contest.candidates.find((row) => row.candidateProfileId === profileId);
+    if (!own) throw new NotFoundException('No ballot entry is assigned to this candidate.');
+    const detail = await this.contestDetail(organizationId, contest, own.id, own.candidateName);
+    return {
+      label: PARTY_REPORTED_LABEL,
+      candidateName: own.candidateName,
+      politicalParty: organization?.name || user.organization?.name || '',
+      candidateProfileId: profileId,
+      contestCandidateId: own.id,
+      election: contest.constituency.election.title,
+      electionId: contest.constituency.electionId,
+      constituency: {
+        code: contest.constituency.code,
+        name: contest.constituency.name,
+      },
+      contestId: contest.id,
+      contestTitle: contest.contestTitle,
+      totalPartyReportedVotes: detail.reportedVotes,
+      totalPollingStations: detail.expectedStations,
+      stationsReported: detail.reportedStations,
+      stationsPending: detail.pendingStations,
+      reportingProgressPercent: detail.reportingPercent,
+      lastReportedAt: detail.lastUpdated,
+      stations: detail.stations,
+      recentSubmissions: detail.recentSubmissions,
+      submissionHistory: detail.submissionHistory,
+      fullForm45Records: detail.fullForm45Records,
+    };
+  }
+
+  async partyDashboard(user: any) {
+    if (user.role !== UserRole.PARTY_ADMIN && user.role !== UserRole.SUPER_ADMIN) {
+      throw new ForbiddenException('Only a party admin can open this dashboard.');
+    }
+    const organizationId = user.organizationId as string | undefined;
+    if (!organizationId) throw new ForbiddenException('Organization scope is required.');
+    const contests = await this.visibleContests(organizationId);
+    const rows = [];
+    for (const contest of contests) {
+      const own = contest.candidates.find((row) => row.candidateProfile?.organizationId === organizationId);
+      if (!own) continue;
+      const detail = await this.contestDetail(organizationId, contest, own.id, own.candidateName);
+      rows.push({
+        contestId: contest.id,
+        contestTitle: contest.contestTitle,
+        halqa: `${contest.constituency.code} · ${contest.constituency.name}`,
+        constituencyCode: contest.constituency.code,
+        constituencyName: contest.constituency.name,
+        candidateName: own.candidateName,
+        candidateProfileId: own.candidateProfileId,
+        contestCandidateId: own.id,
+        election: contest.constituency.election.title,
+        electionId: contest.constituency.electionId,
+        reportedVotes: detail.reportedVotes,
+        stationsReported: detail.reportedStations,
+        totalStations: detail.expectedStations,
+        reportingPercent: detail.reportingPercent,
+        lastUpdated: detail.lastUpdated,
+      });
+    }
+    return {
+      label: PARTY_REPORTED_LABEL,
+      organizationId,
+      rows,
+    };
+  }
+
+  async contestStations(user: any, contestId: string) {
+    const organizationId = user.organizationId as string | undefined;
+    if (!organizationId) throw new ForbiddenException('Organization scope is required.');
+    await this.assertAccess(user, contestId);
+    const contest = await this.contest(contestId);
+    const own =
+      user.role === UserRole.CANDIDATE
+        ? contest.candidates.find((row) => row.candidateProfileId === user.candidateProfile?.id)
+        : contest.candidates.find((row) => row.candidateProfile?.organizationId === organizationId);
+    if (!own) throw new NotFoundException('No candidate for your party is assigned to this contest.');
+    const detail = await this.contestDetail(organizationId, contest, own.id, own.candidateName);
+    return {
+      label: PARTY_REPORTED_LABEL,
+      contestId: contest.id,
+      contestTitle: contest.contestTitle,
+      candidateName: own.candidateName,
+      halqa: `${contest.constituency.code} · ${contest.constituency.name}`,
+      election: contest.constituency.election.title,
+      totalPartyReportedVotes: detail.reportedVotes,
+      stationsReported: detail.reportedStations,
+      totalStations: detail.expectedStations,
+      stationsPending: detail.pendingStations,
+      reportingProgressPercent: detail.reportingPercent,
+      lastReportedAt: detail.lastUpdated,
+      stations: detail.stations,
+      submissionHistory: detail.submissionHistory,
+      fullForm45Records: detail.fullForm45Records,
+    };
+  }
+
+  async canAccess(user: any, contestId: string) {
+    try {
+      await this.assertAccess(user, contestId);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private async assertAccess(user: any, contestId: string) {
+    if (user.role === UserRole.CANDIDATE) {
+      if (user.candidateProfile?.assignedContestId !== contestId) throw new NotFoundException('Contest not found.');
+      return;
+    }
+    if (user.role === UserRole.SUPER_ADMIN) return;
+    if (user.role !== UserRole.PARTY_ADMIN) throw new ForbiddenException('You cannot view these results.');
+    const allowed = await this.prisma.electionContest.findFirst({
+      where: {
+        id: contestId,
+        OR: [
+          { candidates: { some: { candidateProfile: { organizationId: user.organizationId } } } },
+          { agentAssignments: { some: { organizationId: user.organizationId } } },
+          {
+            submissions: {
+              some: { organizationId: user.organizationId, ...PARTY_REPORTED_LATEST },
+            },
+          },
+        ],
+      },
+    });
+    if (!allowed) throw new NotFoundException('Contest not found.');
+  }
+
+  private async visibleContests(organizationId: string) {
+    return this.prisma.electionContest.findMany({
+      where: {
+        candidates: { some: { candidateProfile: { organizationId } } },
+      },
+      include: {
+        candidates: { include: { candidateProfile: { select: { organizationId: true } } }, orderBy: { ballotNumber: 'asc' } },
+        constituency: { include: { election: true } },
+      },
+      orderBy: { contestTitle: 'asc' },
+    });
+  }
+
+  private async contest(contestId: string) {
+    const contest = await this.prisma.electionContest.findUnique({
+      where: { id: contestId },
+      include: {
+        candidates: { include: { candidateProfile: { select: { organizationId: true } } }, orderBy: { ballotNumber: 'asc' } },
+        constituency: { include: { election: true } },
+      },
+    });
+    if (!contest) throw new NotFoundException('Contest not found.');
+    return contest;
+  }
+
+  private async contestDetail(
+    organizationId: string,
+    contest: { id: string; constituency: { code: string; name: string } },
+    contestCandidateId: string,
+    candidateName: string,
+  ) {
+    const [links, submissions, assignments, countingStates] = await Promise.all([
+      this.prisma.stationContestLink.findMany({
+        where: { contestId: contest.id },
+        include: { pollingStation: true },
+        orderBy: { pollingStation: { stationNumber: 'asc' } },
+      }),
+      this.prisma.resultSubmission.findMany({
+        where: {
+          organizationId,
+          contestId: contest.id,
+          reportKind: ResultReportKind.PARTY_REPORTED_CANDIDATE_VOTES,
+        },
+        include: {
+          voteEntries: true,
+          submittingUser: { select: { id: true, fullName: true } },
+          pollingStation: { select: { id: true, stationNumber: true, name: true } },
+          evidenceFiles: { select: { id: true } },
+        },
+      }),
+      this.prisma.pollingAgentAssignment.findMany({
+        where: { contestId: contest.id, organizationId, status: AccountStatus.ACTIVE },
+        include: { user: { select: { fullName: true } } },
+      }),
+      this.prisma.stationCountingState.findMany({
+        where: { organizationId, contestId: contest.id },
+      }),
+    ]);
+    const countingByStation = new Map(countingStates.map((row) => [row.pollingStationId, row]));
+    const agentsByStation = new Map<string, string[]>();
+    for (const assignment of assignments) {
+      const names = agentsByStation.get(assignment.pollingStationId) || [];
+      if (!names.includes(assignment.user.fullName)) names.push(assignment.user.fullName);
+      agentsByStation.set(assignment.pollingStationId, names);
+    }
+    const byStation = new Map<string, (typeof submissions)[number]>();
+    const evidenceByStation = new Map<string, boolean>();
+    const additionsByStation = new Map<string, number>();
+    const evidenceFilesByStation = new Map<string, { id: string; submissionId: string }[]>();
+    for (const row of submissions) {
+      if (row.numericalStatus !== NumericalStatus.REJECTED_VALIDATION_FAILED) {
+        additionsByStation.set(row.pollingStationId, (additionsByStation.get(row.pollingStationId) || 0) + 1);
+      }
+      if (row.evidenceStatus === EvidenceStatus.EVIDENCE_ATTACHED || row.evidenceFiles.length) {
+        evidenceByStation.set(row.pollingStationId, true);
+      }
+      if (row.evidenceFiles.length) {
+        const files = evidenceFilesByStation.get(row.pollingStationId) || [];
+        for (const file of row.evidenceFiles) files.push({ id: file.id, submissionId: row.id });
+        evidenceFilesByStation.set(row.pollingStationId, files);
+      }
+      if (!row.isLatestAccepted) continue;
+      const existing = byStation.get(row.pollingStationId);
+      if (!existing || row.submissionTime > existing.submissionTime) {
+        byStation.set(row.pollingStationId, row);
+      }
+    }
+    const halqa = `${contest.constituency.code} · ${contest.constituency.name}`;
+    const stations = links.map((link) => {
+      const assignedAgents = agentsByStation.get(link.pollingStationId) || [];
+      const submission = byStation.get(link.pollingStationId);
+      const counting = countingByStation.get(link.pollingStationId);
+      const countingStatus = counting?.status || (submission ? CountingStatus.IN_PROGRESS : CountingStatus.NOT_STARTED);
+      if (!submission) {
+        return {
+          pollingStationId: link.pollingStationId,
+          stationNumber: link.pollingStation.stationNumber,
+          name: link.pollingStation.name,
+          area: link.pollingStation.area,
+          reportingStatus: 'pending' as const,
+          votes: null as number | null,
+          acceptedAdditions: 0,
+          photoStatus: 'Photo Pending',
+          form45EvidenceStatus: 'Form-45 Pending',
+          countingStatus,
+          countingStatusLabel: countingLabel(countingStatus),
+          verificationStatus: null as string | null,
+          verificationStatusLabel: null as string | null,
+          submittedAt: null as string | null,
+          submissionId: null as string | null,
+          evidenceFiles: [] as { id: string; submissionId: string }[],
+          agentName: assignedAgents.join(', ') || '—',
+          candidateName,
+          halqa,
+          submissionStatus: 'Pending',
+        };
+      }
+      const ownEntries = submission.voteEntries.filter((entry) => entry.contestCandidateId === contestCandidateId);
+      const votes = ownEntries.length ? ownEntries.reduce((total, entry) => total + entry.votesReceived, 0) : null;
+      const evidenceAttached = evidenceByStation.get(link.pollingStationId);
+      return {
+        pollingStationId: link.pollingStationId,
+        stationNumber: link.pollingStation.stationNumber,
+        name: link.pollingStation.name,
+        area: link.pollingStation.area,
+        reportingStatus: votes === null ? ('pending' as const) : ('reported' as const),
+        votes,
+        acceptedAdditions: additionsByStation.get(link.pollingStationId) || 1,
+        photoStatus: evidenceAttached ? 'Photo Attached' : 'Photo Pending',
+        form45EvidenceStatus: evidenceAttached ? 'Form-45 Attached' : 'Form-45 Pending',
+        countingStatus,
+        countingStatusLabel: countingLabel(countingStatus),
+        verificationStatus: submission.verificationStatus,
+        verificationStatusLabel: verificationLabel(submission.verificationStatus),
+        submittedAt: submission.submissionTime.toISOString(),
+        submissionId: submission.id,
+        evidenceFiles: evidenceFilesByStation.get(link.pollingStationId) || [],
+        agentName: submission.submittingUser?.fullName || assignedAgents.join(', ') || '—',
+        candidateName,
+        halqa,
+        submissionStatus: 'Accepted',
+      };
+    });
+    const reported = stations.filter((row) => row.reportingStatus === 'reported');
+    const expectedStations = links.length;
+    const reportedStations = reported.length;
+    const reportedVotes = reported.reduce((total, row) => total + (row.votes || 0), 0);
+    const lastUpdated = reported.reduce<string | null>((latest, row) => {
+      if (!row.submittedAt) return latest;
+      if (!latest || row.submittedAt > latest) return row.submittedAt;
+      return latest;
+    }, null);
+    const historySource = submissions.filter((row) => row.numericalStatus !== NumericalStatus.REJECTED_VALIDATION_FAILED);
+    const history = historySource
+      .sort((a, b) => b.submissionTime.getTime() - a.submissionTime.getTime())
+      .map((row) => {
+        const ownEntries = row.voteEntries.filter((entry) => entry.contestCandidateId === contestCandidateId);
+        const stationTotal = ownEntries.length ? ownEntries.reduce((total, entry) => total + entry.votesReceived, 0) : null;
+        const coversEveryContestant = row.voteEntries.length > 1;
+        const previousOwn = coversEveryContestant
+          ? historySource
+              .filter((other) => other.pollingStationId === row.pollingStationId && other.version < row.version)
+              .sort((a, b) => b.version - a.version)[0]
+          : undefined;
+        const previousOwnTotal = previousOwn
+          ? previousOwn.voteEntries
+              .filter((entry) => entry.contestCandidateId === contestCandidateId)
+              .reduce((total, entry) => total + entry.votesReceived, 0)
+          : 0;
+        const votesAdded =
+          stationTotal === null
+            ? null
+            : coversEveryContestant
+              ? stationTotal - previousOwnTotal
+              : row.voteEventKind === VoteEventKind.INCREMENT
+                ? row.incrementAmount ?? 0
+                : stationTotal;
+        const previousStationTotal =
+          stationTotal === null
+            ? null
+            : coversEveryContestant
+              ? previousOwnTotal
+              : row.previousTotal ??
+                (row.voteEventKind === VoteEventKind.INCREMENT ? Math.max(0, stationTotal - (votesAdded ?? 0)) : 0);
+        return {
+          submissionId: row.id,
+          agentName: row.submittingUser?.fullName || '—',
+          pollingStationId: row.pollingStationId,
+          pollingStation: `${row.pollingStation.stationNumber} · ${row.pollingStation.name}`,
+          constituency: contest.constituency,
+          halqa,
+          votesAdded,
+          previousStationTotal,
+          updatedStationTotal: stationTotal,
+          stationTotal,
+          submittedAt: row.submissionTime.toISOString(),
+          voteEventKind: row.voteEventKind,
+          status: row.isLatestAccepted ? 'Provisional' : 'Superseded',
+          form45EvidenceStatus:
+            row.evidenceStatus === EvidenceStatus.EVIDENCE_ATTACHED || row.evidenceFiles.length
+              ? 'Photo Attached'
+              : 'Photo Pending',
+          evidenceFiles: row.evidenceFiles.map((file) => ({ id: file.id, submissionId: row.id })),
+        };
+      });
+    const fullForm45Records = await this.prisma.resultSubmission.findMany({
+      where: {
+        organizationId,
+        contestId: contest.id,
+        reportKind: ResultReportKind.FULL_FORM45,
+      },
+      select: {
+        id: true,
+        pollingStationId: true,
+        submissionTime: true,
+        isLatestAccepted: true,
+        numericalStatus: true,
+        pollingStation: { select: { stationNumber: true, name: true } },
+      },
+      orderBy: { submissionTime: 'desc' },
+      take: 50,
+    });
+    return {
+      expectedStations,
+      reportedStations,
+      pendingStations: Math.max(0, expectedStations - reportedStations),
+      reportingPercent: expectedStations ? Math.round((reportedStations / expectedStations) * 100) : 0,
+      reportedVotes,
+      lastUpdated,
+      stations,
+      recentSubmissions: history.slice(0, 8),
+      submissionHistory: history,
+      fullForm45Records: fullForm45Records.map((row) => ({
+        submissionId: row.id,
+        pollingStation: `${row.pollingStation.stationNumber} · ${row.pollingStation.name}`,
+        submittedAt: row.submissionTime.toISOString(),
+        status: row.isLatestAccepted ? 'Accepted Form-45' : row.numericalStatus,
+        label: 'Historical full Form-45 (separate from party-reported totals)',
+      })),
+    };
+  }
+}
+
+function countingLabel(status: CountingStatus) {
+  if (status === CountingStatus.COMPLETED) return 'Counting Completed';
+  if (status === CountingStatus.IN_PROGRESS) return 'Counting In Progress';
+  return 'Not Started';
+}
+
+function verificationLabel(status: VerificationStatus) {
+  if (status === VerificationStatus.VERIFIED) return 'Verified';
+  if (status === VerificationStatus.DISPUTED) return 'Disputed';
+  return 'Pending Review';
+}

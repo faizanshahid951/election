@@ -1,31 +1,38 @@
 import { useEffect, useState } from "react";
 import { api } from "./api";
-import { EmptyState, PageHeader } from "./ui";
+import { EmptyState } from "./ui";
 
 interface PartyAdminRequest {
   id: string;
   fullName: string;
   email: string;
-  phone: string;
+  phone: string | null;
   partyCode: string;
   partyName: string;
   officialSymbol?: string | null;
   notes?: string | null;
   status: string;
+  createdAt?: string;
+  rejectionReason?: string | null;
+  createdOrganization?: { status?: string } | null;
 }
 
 export function PartyAdminRequests({ notify }: { notify: (msg: string) => void }) {
   const [requests, setRequests] = useState<PartyAdminRequest[]>([]);
+  const [history, setHistory] = useState<PartyAdminRequest[]>([]);
   const [loading, setLoading] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState<Record<string, string>>({});
-  const [lastToken, setLastToken] = useState<string>("");
-  const [history, setHistory] = useState<any[]>([]);
 
   const load = async () => {
     try {
       setLoading(true);
-      setRequests(await api.get("/admin/party-admin-requests"));
-      setHistory(await api.get("/admin/party-admin-requests/history").catch(() => []));
+      const [pending, past] = await Promise.all([
+        api.get("/admin/party-admin-requests"),
+        api.get("/admin/party-admin-requests/history").catch(() => []),
+      ]);
+      setRequests(pending);
+      setHistory(past);
     } catch (err: any) {
       notify(err.message || "Failed to load Party Admin requests");
     } finally {
@@ -39,12 +46,14 @@ export function PartyAdminRequests({ notify }: { notify: (msg: string) => void }
 
   const approve = async (id: string) => {
     try {
+      setBusyId(id);
       const res = await api.post(`/admin/party-admin-requests/${id}/approve`, {});
-      setLastToken(res.activationUrl || res.invitationToken || "");
       notify(res.message);
-      load();
+      await load();
     } catch (err: any) {
       notify(err.message || "Approval failed");
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -55,32 +64,33 @@ export function PartyAdminRequests({ notify }: { notify: (msg: string) => void }
       return;
     }
     try {
+      setBusyId(id);
       const res = await api.post(`/admin/party-admin-requests/${id}/reject`, { rejectionReason });
       notify(res.message);
-      load();
+      await load();
     } catch (err: any) {
       notify(err.message || "Rejection failed");
+    } finally {
+      setBusyId(null);
     }
   };
 
   return (
-    <section className="ops-panel" style={{ marginTop: "1.5rem" }}>
-      <PageHeader
-        title="Party Admin Requests"
-        description="Review applicant-driven Party Admin onboarding. Approval creates the party and lets the applicant sign in with the password they registered."
-        actions={
-          <button className="button secondary" onClick={load} disabled={loading}>
+    <section className="sa-portal ops-panel">
+      <div className="sa-portal-head">
+        <div>
+          <h2>Party Admin applications</h2>
+          <p>Approve to create the party and an ACTIVE admin who can sign in with the password they registered.</p>
+        </div>
+        <div className="sa-head-actions">
+          <button type="button" className="button secondary" onClick={load} disabled={loading}>
             {loading ? "Refreshing…" : "Refresh"}
           </button>
-        }
-      />
-      {lastToken ? (
-        <p className="empty-state" style={{ marginBottom: "1rem" }}>
-          Activation token (share once): <code>{lastToken}</code>
-        </p>
-      ) : null}
-      <div className="ops-table-wrap">
-        <table className="ops-table">
+        </div>
+      </div>
+
+      <div className="ops-table-wrap sa-table-wrap">
+        <table className="ops-table sa-table">
           <thead>
             <tr>
               <th>Applicant</th>
@@ -102,25 +112,27 @@ export function PartyAdminRequests({ notify }: { notify: (msg: string) => void }
               <tr key={request.id}>
                 <td>
                   <strong>{request.fullName}</strong>
-                  <div style={{ fontSize: "0.8rem" }}>{request.email}</div>
-                  <div style={{ fontSize: "0.8rem" }}>{request.phone}</div>
+                  <div className="sa-cell-meta">{request.email}</div>
+                  {request.phone ? <div className="sa-cell-meta">{request.phone}</div> : null}
                 </td>
                 <td>
-                  {request.partyName} ({request.partyCode})
+                  <strong>{request.partyCode}</strong>
+                  <div className="sa-cell-meta">{request.partyName}</div>
                 </td>
-                <td>{new Date((request as any).createdAt).toLocaleString()}</td>
+                <td>{request.createdAt ? new Date(request.createdAt).toLocaleString() : "—"}</td>
                 <td>{request.notes || "—"}</td>
                 <td>
-                  <div style={{ display: "flex", flexDirection: "column", gap: "0.4rem" }}>
-                    <button className="button primary" type="button" onClick={() => approve(request.id)}>
-                      Approve
+                  <div className="sa-decision">
+                    <button type="button" className="button primary small" disabled={busyId === request.id} onClick={() => approve(request.id)}>
+                      {busyId === request.id ? "Working…" : "Approve"}
                     </button>
                     <input
+                      className="sa-reject-input"
                       placeholder="Rejection reason"
                       value={rejectReason[request.id] || ""}
                       onChange={(e) => setRejectReason((prev) => ({ ...prev, [request.id]: e.target.value }))}
                     />
-                    <button className="button secondary" type="button" onClick={() => reject(request.id)}>
+                    <button type="button" className="button secondary small" disabled={busyId === request.id} onClick={() => reject(request.id)}>
                       Reject
                     </button>
                   </div>
@@ -130,23 +142,38 @@ export function PartyAdminRequests({ notify }: { notify: (msg: string) => void }
           </tbody>
         </table>
       </div>
-      <h3 style={{ marginTop: "1.5rem" }}>Approval history</h3>
-      <div className="ops-table-wrap">
-        <table className="ops-table">
+
+      <div className="sa-section-title">
+        <h3>History</h3>
+      </div>
+      <div className="ops-table-wrap sa-table-wrap">
+        <table className="ops-table sa-table">
           <thead>
             <tr>
               <th>Applicant</th>
               <th>Party</th>
               <th>Status</th>
-              <th>Activation</th>
+              <th>Outcome</th>
             </tr>
           </thead>
           <tbody>
+            {history.length === 0 && (
+              <tr>
+                <td colSpan={4}>
+                  <EmptyState title="No history yet" body="Approved and rejected applications are listed here." />
+                </td>
+              </tr>
+            )}
             {history.map((row) => (
               <tr key={row.id}>
-                <td>{row.fullName}<div style={{ fontSize: "0.8rem" }}>{row.email}</div></td>
+                <td>
+                  {row.fullName}
+                  <div className="sa-cell-meta">{row.email}</div>
+                </td>
                 <td>{row.partyName} ({row.partyCode})</td>
-                <td>{row.status}</td>
+                <td>
+                  <span className={`badge ${row.status === "APPROVED" ? "badge-green" : "badge-red"}`}>{row.status}</span>
+                </td>
                 <td>{row.createdOrganization?.status || row.rejectionReason || "—"}</td>
               </tr>
             ))}

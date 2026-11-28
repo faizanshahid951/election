@@ -1,9 +1,11 @@
 export interface AuthUser {
   id: string;
   email: string;
+  username?: string | null;
   fullName: string;
   role: 'SUPER_ADMIN' | 'PARTY_ADMIN' | 'CANDIDATE' | 'POLLING_AGENT';
   status: string;
+  mustChangePassword?: boolean;
   organizationId?: string | null;
   organizationName?: string | null;
   candidateProfile?: {
@@ -93,7 +95,8 @@ async function send(url: string, init: RequestInit = {}, retry = true): Promise<
 
 async function parseError(res: Response) {
   const err = await res.json().catch(() => ({ message: res.statusText }));
-  throw new Error(err.message || 'Request failed');
+  const message = Array.isArray(err.message) ? err.message.join(' ') : err.message;
+  throw new Error(message || 'Request failed');
 }
 
 export const api = {
@@ -107,13 +110,70 @@ export const api = {
     if (!res.ok) await parseError(res);
     return res.json();
   },
-  async post(url: string, data?: any) {
+  async post(url: string, data?: any, headers?: Record<string, string>) {
     const res = await send(url, {
       method: 'POST',
+      headers,
       body: data instanceof FormData ? data : data ? JSON.stringify(data) : JSON.stringify({}),
     });
     if (!res.ok) await parseError(res);
     return res.json();
+  },
+  async put(url: string, data?: any) {
+    const res = await send(url, {
+      method: 'PUT',
+      body: data ? JSON.stringify(data) : JSON.stringify({}),
+    });
+    if (!res.ok) await parseError(res);
+    return res.json();
+  },
+  async delete(url: string) {
+    const res = await send(url, { method: 'DELETE' });
+    if (!res.ok) await parseError(res);
+    return res.json();
+  },
+  async upload(url: string, form: FormData, onProgress?: (percent: number) => void, retry = true): Promise<any> {
+    const token = authStorage.getToken();
+    return new Promise((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_BASE}${url}`);
+      if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && onProgress) {
+          onProgress(Math.round((event.loaded / event.total) * 100));
+        }
+      };
+      xhr.onload = async () => {
+        const raw = xhr.responseText || '';
+        let data: any = {};
+        try {
+          data = raw ? JSON.parse(raw) : {};
+        } catch {
+          data = { message: raw || xhr.statusText };
+        }
+        if (xhr.status === 401 && retry && inMemoryRefreshToken) {
+          const ok = await tryRefresh();
+          if (ok) {
+            try {
+              resolve(await api.upload(url, form, onProgress, false));
+            } catch (err) {
+              reject(err);
+            }
+            return;
+          }
+          authStorage.clear();
+          window.dispatchEvent(new Event('ec-session-ended'));
+        }
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(data);
+          return;
+        }
+        const message = Array.isArray(data.message) ? data.message.join(' ') : data.message;
+        reject(new Error(message || xhr.statusText || 'Upload failed'));
+      };
+      xhr.onerror = () => reject(new Error('Upload failed.'));
+      xhr.send(form);
+    });
   },
   async patch(url: string, data?: any) {
     const res = await send(url, { method: 'PATCH', body: data ? JSON.stringify(data) : undefined });

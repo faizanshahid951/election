@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
-import { ElectionStatus, Prisma, UserRole } from "@prisma/client";
+import { ElectionStatus, ElectionType, Prisma, UserRole } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
   AssignmentInput,
@@ -18,6 +18,12 @@ import {
 } from "./registry.dto";
 
 type Actor = { id: string; role: UserRole; organizationId: string | null };
+
+const assemblyForElection: Record<ElectionType, string> = {
+  NATIONAL_ASSEMBLY: "National Assembly",
+  PROVINCIAL_ASSEMBLY: "Provincial Assembly",
+  LOCAL_GOVERNMENT: "Local Government",
+};
 type Tx = Prisma.TransactionClient;
 const candidateView = {
   id: true,
@@ -82,6 +88,24 @@ export class RegistryService {
         orderBy: [{ date: "desc" }, { id: "asc" }],
         skip: (q.page - 1) * q.limit,
         take: q.limit,
+        ...(id
+          ? {
+              include: {
+                constituencies: {
+                  orderBy: { code: "asc" },
+                  select: {
+                    id: true,
+                    code: true,
+                    name: true,
+                    assembly: true,
+                    province: true,
+                    district: true,
+                    registeredVoters: true,
+                  },
+                },
+              },
+            }
+          : {}),
       }),
       this.db.election.count({ where }),
     );
@@ -106,19 +130,45 @@ export class RegistryService {
       this.db.constituency.count({ where }),
     );
   }
-  contests(actor: Actor, q: RegistryQuery, id?: string) {
+  async contests(actor: Actor, q: RegistryQuery, id?: string) {
     const where: Prisma.ElectionContestWhereInput = {
       id,
       AND: [this.contestScope(actor), { constituency: this.seatWhere(actor, q) }],
       contestTitle: { contains: q.search, mode: "insensitive" },
     };
-    return this.page(
+    const ownRoster = actor.role !== "SUPER_ADMIN";
+    const organizationId = actor.organizationId || "unavailable";
+    const result = await this.page(
       q,
       this.db.electionContest.findMany({
         where,
         include: {
           constituency: { include: { election: true } },
-          candidates: { select: { candidateName: true, partyName: true, ballotNumber: true } },
+          candidates: {
+            where: ownRoster ? { managedByOrganizationId: organizationId } : {},
+            select: {
+              id: true,
+              candidateName: true,
+              partyName: true,
+              ballotNumber: true,
+              affiliation: true,
+              rosterStatus: true,
+              managedByOrganizationId: true,
+              managedByOrganization: { select: { id: true, name: true, code: true } },
+              identity: { select: { provenance: true, verificationStatus: true } },
+            },
+            orderBy: [{ ballotNumber: "asc" }, { id: "asc" }],
+          },
+          contestantRosters: {
+            where: ownRoster ? { organizationId } : {},
+            select: {
+              organizationId: true,
+              status: true,
+              version: true,
+              officiallyVerified: true,
+              organization: { select: { id: true, name: true, code: true } },
+            },
+          },
         },
         orderBy: [{ contestTitle: "asc" }, { id: "asc" }],
         skip: (q.page - 1) * q.limit,
@@ -126,6 +176,10 @@ export class RegistryService {
       }),
       this.db.electionContest.count({ where }),
     );
+    return {
+      ...result,
+      items: result.items.map((item) => this.withParticipantRosters(item)),
+    };
   }
   candidates(actor: Actor, q: RegistryQuery, id?: string) {
     const where: Prisma.CandidateProfileWhereInput = {
@@ -152,6 +206,92 @@ export class RegistryService {
       this.db.candidateProfile.count({ where }),
     );
   }
+  private withParticipantRosters<T extends {
+    candidates: {
+      id: string;
+      candidateName: string;
+      partyName: string;
+      ballotNumber: number;
+      affiliation: string;
+      rosterStatus: string;
+      managedByOrganizationId: string | null;
+      managedByOrganization: { id: string; name: string; code: string } | null;
+      identity: { provenance: string; verificationStatus: string } | null;
+    }[];
+    contestantRosters: {
+      organizationId: string;
+      status: string;
+      version: number;
+      officiallyVerified: boolean;
+      organization: { id: string; name: string; code: string };
+    }[];
+  }>(item: T) {
+    const groups = new Map<string, {
+      organizationId: string | null;
+      organizationName: string;
+      organizationCode: string | null;
+      publicationStatus: string;
+      version: number | null;
+      officiallyVerified: boolean;
+      contestants: {
+        id: string;
+        candidateName: string;
+        partyName: string;
+        ballotNumber: number;
+        affiliation: string;
+        rosterStatus: string;
+        verificationStatus: string;
+        provenance: string | null;
+      }[];
+    }>();
+    for (const roster of item.contestantRosters) {
+      groups.set(roster.organizationId, {
+        organizationId: roster.organizationId,
+        organizationName: roster.organization.name,
+        organizationCode: roster.organization.code,
+        publicationStatus: roster.status,
+        version: roster.version,
+        officiallyVerified: roster.officiallyVerified,
+        contestants: [],
+      });
+    }
+    for (const row of item.candidates) {
+      const key = row.managedByOrganizationId || "unscoped";
+      const group = groups.get(key) || {
+        organizationId: row.managedByOrganizationId,
+        organizationName: row.managedByOrganization?.name || "Unscoped roster",
+        organizationCode: row.managedByOrganization?.code || null,
+        publicationStatus: "NOT_PUBLISHED",
+        version: null,
+        officiallyVerified: false,
+        contestants: [],
+      };
+      group.contestants.push({
+        id: row.id,
+        candidateName: row.candidateName,
+        partyName: row.partyName,
+        ballotNumber: row.ballotNumber,
+        affiliation: row.affiliation,
+        rosterStatus: row.rosterStatus,
+        verificationStatus: row.identity?.verificationStatus || "UNVERIFIED",
+        provenance: row.identity?.provenance || null,
+      });
+      groups.set(key, group);
+    }
+    const participantRosters = [...groups.values()]
+      .map((group) => {
+        const numbers = group.contestants.map((row) => row.ballotNumber);
+        return {
+          ...group,
+          contestantCount: group.contestants.length,
+          ballotConflict: new Set(numbers).size !== numbers.length,
+        };
+      })
+      .sort((left, right) => left.organizationName.localeCompare(right.organizationName));
+    const { contestantRosters: _rosters, ...rest } = item;
+    return { ...rest, participantRosters };
+  }
+
   async detail<T>(result: Promise<{ items: T[] }>) {
     const row = (await result).items[0];
     if (!row) throw new NotFoundException();
@@ -238,6 +378,8 @@ export class RegistryService {
           : (input as SeatInput).electionId;
         const election = await tx.election.findUniqueOrThrow({ where: { id: electionId } });
         this.editable(election.status);
+        if (!id && (input as SeatInput).assembly !== assemblyForElection[election.type])
+          throw new BadRequestException("Assembly must match the selected election type.");
         const data = { ...input, ...(input.code && { code: input.code.trim().toUpperCase() }) };
         return id
           ? tx.constituency.update({ where: { id }, data })
@@ -306,7 +448,7 @@ export class RegistryService {
         }))
       ) {
         const last = await tx.contestCandidate.aggregate({
-          where: { contestId: contest.id },
+          where: { contestId: contest.id, managedByOrganizationId: profile.organization.id },
           _max: { ballotNumber: true },
         });
         await tx.contestCandidate.create({
@@ -317,6 +459,10 @@ export class RegistryService {
             partyName: profile.organization.name,
             partySymbol: profile.electoralSymbol,
             ballotNumber: (last._max.ballotNumber || 0) + 1,
+            managedByOrganizationId: profile.organization.id,
+            affiliation: "OWN_PARTY",
+            isIndependent: false,
+            rosterStatus: "ACTIVE",
           },
         });
       }

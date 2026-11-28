@@ -2,22 +2,33 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import { EmptyState, PageHeader } from "./ui";
 
-export function ReadOnlyResults({ notify, role }: { notify: (msg: string) => void; role: string }) {
+export function ReadOnlyResults({
+  notify,
+  electionId,
+  stationId,
+}: {
+  notify: (msg: string) => void;
+  electionId?: string;
+  stationId?: string;
+}) {
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    const path = role === "CANDIDATE" ? "/results/candidate/dashboard" : role === "SUPER_ADMIN" ? "/results/party/dashboard" : "/results/party/dashboard";
     api
-      .get(path)
+      .get("/results/party/dashboard")
       .then(setData)
       .catch((err) => {
         setError(err.message || "Results could not be loaded.");
         notify(err.message || "Results could not be loaded.");
       });
-  }, [role]);
+  }, []);
 
-  const contests = data?.contests || [];
+  const contests = (data?.contests || []).filter((row: { electionId?: string; stations?: { pollingStationId: string }[] }) => {
+    if (electionId && row.electionId && row.electionId !== electionId) return false;
+    if (stationId && Array.isArray(row.stations) && !row.stations.some((s) => s.pollingStationId === stationId)) return false;
+    return true;
+  });
   return (
     <section className="ops-panel">
       <PageHeader

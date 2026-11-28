@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { PrismaClient, AccountStatus } from '@prisma/client';
 import * as fs from 'fs';
+import { forceActivateUser } from './helpers/force-activate';
 
 async function runSecurityAudit() {
   const baseURL = 'http://localhost:3000';
@@ -32,7 +33,6 @@ async function runSecurityAudit() {
       name: `Party Alpha ${suffix}`,
       adminFullName: 'Admin Alpha',
       adminEmail: `admin_a_${suffix}@alpha.pk`,
-      adminPassword: 'Password123!Secure',
     },
     { headers: { Authorization: `Bearer ${saToken}` } },
   );
@@ -45,11 +45,12 @@ async function runSecurityAudit() {
       name: `Party Beta ${suffix}`,
       adminFullName: 'Admin Beta',
       adminEmail: `admin_b_${suffix}@beta.pk`,
-      adminPassword: 'Password123!Secure',
     },
     { headers: { Authorization: `Bearer ${saToken}` } },
   );
   const partyBId = partyBRes.data.organization.id;
+  await forceActivateUser(prisma, partyARes.data.partyAdmin.id, 'Password123!Secure');
+  await forceActivateUser(prisma, partyBRes.data.partyAdmin.id, 'Password123!Secure');
   console.log(' -> Party A and Party B created.');
 
   // Log in Party A Admin and Party B Admin

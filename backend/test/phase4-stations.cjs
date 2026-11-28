@@ -186,9 +186,9 @@ async function browserTest({ email, password, fields, xlsx }) {
     page.on("pageerror",(e)=>errors.push(e.name));
     page.setDefaultTimeout(10000);
     await page.goto("http://localhost:8443");
-    await page.getByPlaceholder("user@example.pk").fill(email);
-    await page.getByPlaceholder("Enter password").fill(password);
-    await page.getByRole("button", { name: "Sign in securely" }).click();
+    await page.getByPlaceholder("Enter your email, username, or phone").fill(email);
+    await page.getByPlaceholder("Enter your password").fill(password);
+    await page.getByRole("button", { name: "Sign in" }).click();
     await page.getByRole("button", { name: "Polling Stations", exact: true }).click();
     await page.getByRole("button", { name: "Add station", exact: true }).click();
     for (const [k, v] of Object.entries({

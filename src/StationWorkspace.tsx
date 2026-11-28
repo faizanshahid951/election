@@ -1,5 +1,7 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api, authStorage } from "./api";
+import { filterStations, stationReportingProgress } from "./stationFilters";
 type Context = {
   id: string;
   contestTitle: string;
@@ -54,7 +56,17 @@ const fields = {
 const numeric = ["latitude", "longitude", "registeredVoters"];
 const optional = ["tehsil", ...numeric];
 
-export function StationWorkspace({ teams }: { teams: boolean }) {
+export function StationWorkspace({
+  teams,
+  stationMode,
+  selectedStationId,
+}: {
+  teams: boolean;
+  stationMode?: string;
+  selectedStationId?: string;
+}) {
+  const user = authStorage.getUser();
+  const isCandidate = user?.role === "CANDIDATE";
   const [contexts, setContexts] = useState<Context[]>([]),
     [id, select] = useState(""),
     [error, setError] = useState("");
@@ -65,7 +77,8 @@ export function StationWorkspace({ teams }: { teams: boolean }) {
       .then((rows: Context[]) => {
         if (live) {
           setContexts(rows);
-          select(rows[0]?.id || "");
+          const assigned = user?.candidateProfile?.assignedContestId;
+          select((assigned && rows.some((row) => row.id === assigned) ? assigned : rows[0]?.id) || "");
           if (!rows.length) setError("No authorized contests are available.");
         }
       })
@@ -75,15 +88,23 @@ export function StationWorkspace({ teams }: { teams: boolean }) {
     return () => {
       live = false;
     };
-  }, []);
+  }, [user?.candidateProfile?.assignedContestId]);
+  const active = contexts.find((c) => c.id === id);
   return (
-    <div className="station-workspace">
+    <div className={`station-workspace ${isCandidate ? "candidate-stations" : ""}`}>
       <div className="ops-page-title">
         <div>
-          <div className="ops-breadcrumbs">Election Command / Operations</div>
-          <h1>{teams ? "Teams & appointments" : "Polling-station operations"}</h1>
+          <div className="ops-breadcrumbs">Election Command / {isCandidate ? "Candidate" : "Operations"}</div>
+          <h1>{teams ? "Teams & appointments" : isCandidate ? "Polling Stations" : "Polling-station operations"}</h1>
+          {isCandidate && active ? (
+            <p>
+              {active.constituency.election.title} · {active.constituency.code} · {active.constituency.name}. Stations
+              are limited to your authorized contest.
+            </p>
+          ) : null}
         </div>
       </div>
+      {!isCandidate ? (
       <div className="ops-context-bar">
         <label>
           Election, constituency and contest{" "}
@@ -96,15 +117,33 @@ export function StationWorkspace({ teams }: { teams: boolean }) {
           </select>
         </label>
       </div>
+      ) : null}
       {error && <p role="status">{error}</p>}
       {id && (
-        <StationPanel key={id + teams} context={contexts.find((c) => c.id === id)!} teams={teams} />
+        <StationPanel
+          key={id + teams}
+          context={contexts.find((c) => c.id === id)!}
+          teams={teams}
+          stationMode={stationMode}
+          selectedStationId={selectedStationId}
+        />
       )}
     </div>
   );
 }
-function StationPanel({ context, teams }: { context: Context; teams: boolean }) {
+function StationPanel({
+  context,
+  teams,
+  stationMode,
+  selectedStationId,
+}: {
+  context: Context;
+  teams: boolean;
+  stationMode?: string;
+  selectedStationId?: string;
+}) {
   const role = authStorage.getUser()?.role,
+    isCandidate = role === "CANDIDATE",
     base = "/polling/contests/" + context.id;
   const writable = role !== "POLLING_AGENT" && context.constituency.election.status !== "ARCHIVED",
     canAssign = writable && role !== "SUPER_ADMIN";
@@ -120,6 +159,18 @@ function StationPanel({ context, teams }: { context: Context; teams: boolean }) 
     [link, setLink] = useState<Link | null>(null);
   const [query, setQuery] = useState(""),
     [coverage, setCoverage] = useState("all"),
+    [reporting, setReporting] = useState<"all" | "reported" | "pending">("all"),
+    [reports, setReports] = useState<
+      Record<
+        string,
+        {
+          votes: number | null;
+          reportingStatus: "reported" | "pending";
+          photoStatus: string;
+          submissionStatus: string;
+        }
+      >
+    >({}),
     [preview, setPreview] = useState<Preview | null>(null);
   const [history, setHistory] = useState<History[]>([]),
     [tokens, setTokens] = useState<{ email: string; token: string }[]>([]);
@@ -144,6 +195,38 @@ function StationPanel({ context, teams }: { context: Context; teams: boolean }) 
       live = false;
     };
   }, [base, version]);
+  useEffect(() => {
+    if (!isCandidate) return;
+    let live = true;
+    api
+      .get("/results/party-reported/candidate")
+      .then((data) => {
+        if (!live) return;
+        const next: typeof reports = {};
+        for (const row of data.stations || []) {
+          next[row.pollingStationId] = {
+            votes: row.votes,
+            reportingStatus: row.reportingStatus === "reported" ? "reported" : "pending",
+            photoStatus: row.photoStatus || "Photo Pending",
+            submissionStatus: row.submissionStatus || (row.reportingStatus === "reported" ? "Accepted" : "Pending"),
+          };
+        }
+        setReports(next);
+      })
+      .catch(() => {
+        if (live) setReports({});
+      });
+    return () => {
+      live = false;
+    };
+  }, [isCandidate, version, context.id]);
+  useEffect(() => {
+    if (!stations.length && !stationMode && !selectedStationId) return;
+    const row = selectedStationId ? stations.find((s) => s.id === selectedStationId) || null : null;
+    if (stationMode === "import") open("import");
+    else if (stationMode === "station") open("station", row);
+    else if (row) open(role === "SUPER_ADMIN" ? "station" : "details", row);
+  }, [stations, stationMode, selectedStationId, role]);
   function open(next: string, row: Station | null = null, assignment: Link | null = null) {
     setMode(next);
     setStation(row);
@@ -198,23 +281,46 @@ function StationPanel({ context, teams }: { context: Context; teams: boolean }) 
     });
   }
   const assigned = stations.filter((s) => s.assignments.length).length;
-  const filtered = stations.filter(
-    (s) =>
-      (coverage === "all" || (coverage === "assigned") === Boolean(s.assignments.length)) &&
-      [s.stationNumber, s.name, s.district, s.area]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.toLowerCase()),
+  const listed = useMemo(
+    () =>
+      stations.map((s) => {
+        const report = reports[s.id];
+        return {
+          ...s,
+          reportingStatus: report?.reportingStatus || ("pending" as const),
+          votes: report ? report.votes : null,
+          photoStatus: report?.photoStatus || "Photo Pending",
+          submissionStatus: report?.submissionStatus || "Pending",
+        };
+      }),
+    [stations, reports],
   );
+  const filtered = isCandidate
+    ? filterStations(listed, query, reporting, coverage as "all" | "assigned" | "unassigned")
+    : listed.filter(
+        (s) =>
+          (coverage === "all" || (coverage === "assigned") === Boolean(s.assignments.length)) &&
+          [s.stationNumber, s.name, s.district, s.area].join(" ").toLowerCase().includes(query.toLowerCase()),
+      );
+  const progress = stationReportingProgress(listed);
+  const halqa = `${context.constituency.code} · ${context.constituency.name}`;
   return (
     <>
       <div className="ops-stat-grid four">
-        {[
-          [stations.length, "Stations"],
-          [assigned, "Assigned stations"],
-          [stations.length - assigned, "Unassigned stations"],
-          [stations.reduce((n, s) => n + s.assignments.length, 0), "Active assignments"],
-        ].map(([n, label]) => (
+        {(isCandidate
+          ? [
+              [progress.total, "Total polling stations"],
+              [progress.reported, "Stations reported"],
+              [progress.pending, "Stations pending"],
+              [`${progress.percent}%`, "Reporting progress"],
+            ]
+          : [
+              [stations.length, "Stations"],
+              [assigned, "Assigned stations"],
+              [stations.length - assigned, "Unassigned stations"],
+              [stations.reduce((n, s) => n + s.assignments.length, 0), "Active assignments"],
+            ]
+        ).map(([n, label]) => (
           <div key={label} className="ops-stat">
             <strong>{n}</strong>
             <span>{label}</span>
@@ -227,9 +333,15 @@ function StationPanel({ context, teams }: { context: Context; teams: boolean }) 
           <div className="ops-title-actions">
             {writable && (
               <>
-                <button className="button secondary" onClick={() => open("import")}>
-                  Import stations
-                </button>
+                {isCandidate ? (
+                  <Link className="button secondary" to="/candidate/stations/import">
+                    Import stations
+                  </Link>
+                ) : (
+                  <button className="button secondary" onClick={() => open("import")}>
+                    Import stations
+                  </button>
+                )}
                 <button
                   className="button secondary"
                   onClick={() =>
@@ -241,9 +353,15 @@ function StationPanel({ context, teams }: { context: Context; teams: boolean }) 
                 >
                   Import history
                 </button>
-                <button className={teams && canAssign ? "button secondary" : "button primary"} onClick={() => open("station")}>
-                  Add station
-                </button>
+                {isCandidate ? (
+                  <Link className={teams && canAssign ? "button secondary" : "button primary"} to="/candidate/stations/create">
+                    Add station
+                  </Link>
+                ) : (
+                  <button className={teams && canAssign ? "button secondary" : "button primary"} onClick={() => open("station")}>
+                    Add station
+                  </button>
+                )}
               </>
             )}
             {canAssign && (
@@ -303,6 +421,34 @@ function StationPanel({ context, teams }: { context: Context; teams: boolean }) 
                       <dd>{String(station[key as keyof typeof fields] ?? "—")}</dd>
                     </div>
                   ))}
+                  {isCandidate ? (
+                    <>
+                      <div>
+                        <dt>Constituency / Halqa</dt>
+                        <dd>{halqa}</dd>
+                      </div>
+                      <div>
+                        <dt>Assigned Polling Agent</dt>
+                        <dd>
+                          {station.assignments.length
+                            ? station.assignments.map((a) => a.user.fullName).join(", ")
+                            : "Unassigned"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Reported Candidate Votes</dt>
+                        <dd>
+                          {reports[station.id]?.reportingStatus === "reported" && reports[station.id].votes !== null
+                            ? reports[station.id].votes
+                            : "Pending — no accepted submission"}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt>Form-45 Evidence Status</dt>
+                        <dd>{reports[station.id]?.photoStatus || "Photo Pending"}</dd>
+                      </div>
+                    </>
+                  ) : null}
                 </dl>
                 {role === "SUPER_ADMIN" && writable && (
                   <button className="button secondary" onClick={() => open("station", station)}>
@@ -438,17 +584,24 @@ function StationPanel({ context, teams }: { context: Context; teams: boolean }) 
           <div className="ops-search">
             <input
               aria-label="Search stations"
-              placeholder="Search stations"
+              placeholder="Search by station name or number"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
+          {isCandidate ? (
+            <select aria-label="Reporting status" value={reporting} onChange={(e) => setReporting(e.target.value as typeof reporting)}>
+              <option value="all">All reporting</option>
+              <option value="reported">Reported</option>
+              <option value="pending">Pending</option>
+            </select>
+          ) : null}
           <select
             aria-label="Agent coverage"
             value={coverage}
             onChange={(e) => setCoverage(e.target.value)}
           >
-            <option value="all">All stations</option>
+            <option value="all">All assignment</option>
             <option value="assigned">Assigned</option>
             <option value="unassigned">Unassigned</option>
           </select>
@@ -458,19 +611,64 @@ function StationPanel({ context, teams }: { context: Context; teams: boolean }) 
         ) : !filtered.length ? (
           <p>No matching stations.</p>
         ) : (
-          <div className="ops-table-wrap">
-            <table className="ops-table">
+          <div className="ops-table-wrap sa-table-wrap">
+            <table className={isCandidate ? "sa-table" : "ops-table"}>
               <thead>
                 <tr>
-                  <th>Station</th>
-                  <th>District</th>
-                  <th>Active agents</th>
-                  <th>Actions</th>
+                  {isCandidate ? (
+                    <>
+                      <th>Polling Station Number</th>
+                      <th>Station Name</th>
+                      <th>Constituency / Halqa</th>
+                      <th>Assigned Polling Agent</th>
+                      <th>Reported Candidate Votes</th>
+                      <th>Reporting Status</th>
+                      <th>Form-45 Evidence Status</th>
+                      <th>Actions</th>
+                    </>
+                  ) : (
+                    <>
+                      <th>Station</th>
+                      <th>District</th>
+                      <th>Active agents</th>
+                      <th>Actions</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {filtered.map((s) => (
                   <tr key={s.id}>
+                    {isCandidate ? (
+                      <>
+                        <td>{s.stationNumber}</td>
+                        <td>{s.name}</td>
+                        <td>{halqa}</td>
+                        <td>
+                          {s.assignments.length
+                            ? s.assignments.map((a) => a.user.fullName).join(", ")
+                            : "Unassigned"}
+                        </td>
+                        <td>
+                          {s.reportingStatus === "reported" && s.votes !== null
+                            ? s.votes
+                            : "Pending"}
+                        </td>
+                        <td>{s.reportingStatus === "reported" ? "Reported" : "Pending"}</td>
+                        <td>{s.photoStatus}</td>
+                        <td>
+                          <Link className="button secondary" to={`/candidate/stations/${s.id}`}>
+                            Details
+                          </Link>
+                          {canAssign ? (
+                            <button className="button secondary" onClick={() => open("assign", s)}>
+                              Assign
+                            </button>
+                          ) : null}
+                        </td>
+                      </>
+                    ) : (
+                      <>
                     <td>
                       <strong>
                         {s.stationNumber} · {s.name}
@@ -520,6 +718,8 @@ function StationPanel({ context, teams }: { context: Context; teams: boolean }) 
                         </button>
                       )}
                     </td>
+                      </>
+                    )}
                   </tr>
                 ))}
               </tbody>

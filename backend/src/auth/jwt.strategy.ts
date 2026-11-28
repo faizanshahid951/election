@@ -11,6 +11,7 @@ export interface JwtPayload {
   email: string;
   role: string;
   organizationId?: string | null;
+  purpose?: 'PASSWORD_SETUP';
 }
 
 @Injectable()
@@ -41,15 +42,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Authentication failed: User record no longer exists.');
     }
 
-    if (!payload.sid || !user.refreshTokenHash?.startsWith(payload.sid + ':')) {
-      throw new UnauthorizedException('Session has ended.');
-    }
     if (user.role !== 'SUPER_ADMIN' && !user.organization) throw new UnauthorizedException();
-    if (user.status !== AccountStatus.ACTIVE) {
-      throw new UnauthorizedException(`Account is not active (Status: ${user.status}). Operational access blocked.`);
-    }
 
-    // Revalidate Organization status for non-Super-Admin accounts
     if (user.organizationId && user.organization) {
       if (user.organization.status !== AccountStatus.ACTIVE) {
         throw new UnauthorizedException(
@@ -58,6 +52,35 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       }
     }
 
-    return user;
+    if (payload.purpose === 'PASSWORD_SETUP') {
+      const challenge = await this.prisma.temporaryCredential.findFirst({
+        where: {
+          userId: user.id,
+          challengeSid: payload.sid,
+          replacedAt: null,
+          invalidatedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+      });
+      if (!challenge) {
+        throw new UnauthorizedException('Password setup session has ended.');
+      }
+      return { ...user, mustChangePassword: true, setupOnly: true };
+    }
+
+    if (!payload.sid || !user.refreshTokenHash?.startsWith(payload.sid + ':')) {
+      throw new UnauthorizedException('Session has ended.');
+    }
+    if (user.status !== AccountStatus.ACTIVE) {
+      throw new UnauthorizedException(`Account is not active (Status: ${user.status}). Operational access blocked.`);
+    }
+    const pendingTemp = await this.prisma.temporaryCredential.findFirst({
+      where: { userId: user.id, replacedAt: null, invalidatedAt: null },
+    });
+    if (pendingTemp) {
+      throw new UnauthorizedException('Temporary password must be replaced before operational access.');
+    }
+
+    return { ...user, mustChangePassword: false, setupOnly: false };
   }
 }

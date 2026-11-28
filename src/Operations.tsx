@@ -1,103 +1,47 @@
 import { StationWorkspace } from "./StationWorkspace";
-import { RegistryWorkspace } from "./RegistryWorkspace";
+import { ConstituencyCreatePage, RegistryWorkspace } from "./RegistryWorkspace";
 import { PartyAdminRequests } from "./PartyAdminRequests";
+import { PartyCandidateDirectory } from "./PartyCandidateDirectory";
 import { ReadOnlyResults } from "./ReadOnlyResults";
+import { RoleResults } from "./RoleResults";
+import { CandidateActivityLog } from "./CandidateActivityLog";
+import { VerificationWorkspace } from "./VerificationWorkspace";
 import { authStorage } from "./api";
 import { lazy, Suspense, type ReactNode } from "react";
 
-const WorkflowView = lazy(() =>
-  import("./Part3").then((module) => ({ default: module.WorkflowView })),
-);
 const GovernanceView = lazy(() =>
   import("./Part4").then((module) => ({ default: module.GovernanceView })),
 );
 
 type OperationsProps = {
   activeView: string;
-  onNavigate: (view: string) => void;
   notify: (message: string) => void;
+  selectedId?: string;
+  stationMode?: string;
+  mode?: "create";
+  electionId?: string;
+  contestId?: string;
+  stationId?: string;
 };
 
 function Glyph({
   name,
   size = 18,
 }: {
-  name:
-    | "plus"
-    | "search"
-    | "filter"
-    | "arrow"
-    | "check"
-    | "warning"
-    | "station"
-    | "user"
-    | "calendar"
-    | "more"
-    | "close"
-    | "mail"
-    | "shield"
-    | "file";
+  name: "warning" | "calendar";
   size?: number;
 }) {
   const paths: Record<string, ReactNode> = {
-    plus: <path d="M12 5v14M5 12h14" />,
-    search: (
-      <>
-        <circle cx="11" cy="11" r="7" />
-        <path d="m20 20-4-4" />
-      </>
-    ),
-    filter: <path d="M4 6h16M7 12h10M10 18h4" />,
-    arrow: <path d="m9 18 6-6-6-6" />,
-    check: <path d="m5 12 4 4L19 6" />,
     warning: (
       <>
         <path d="m12 3 9 17H3L12 3Z" />
         <path d="M12 9v4M12 17h.01" />
       </>
     ),
-    station: (
-      <>
-        <path d="M4 21V8l8-5 8 5v13M8 21v-5h8v5" />
-        <path d="M8 10h.01M12 10h.01M16 10h.01" />
-      </>
-    ),
-    user: (
-      <>
-        <circle cx="12" cy="8" r="4" />
-        <path d="M4 21a8 8 0 0 1 16 0" />
-      </>
-    ),
     calendar: (
       <>
         <rect x="3" y="5" width="18" height="16" rx="2" />
         <path d="M8 3v4M16 3v4M3 10h18" />
-      </>
-    ),
-    more: (
-      <>
-        <circle cx="5" cy="12" r="1" fill="currentColor" stroke="none" />
-        <circle cx="12" cy="12" r="1" fill="currentColor" stroke="none" />
-        <circle cx="19" cy="12" r="1" fill="currentColor" stroke="none" />
-      </>
-    ),
-    close: <path d="m6 6 12 12M18 6 6 18" />,
-    mail: (
-      <>
-        <rect x="3" y="5" width="18" height="14" rx="2" />
-        <path d="m3 7 9 6 9-6" />
-      </>
-    ),
-    shield: (
-      <>
-        <path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6l-8-3Z" />
-        <path d="m9 12 2 2 4-5" />
-      </>
-    ),
-    file: (
-      <>
-        <path d="M5 3h10l4 4v14H5V3Z" />
-        <path d="M15 3v5h5M9 13h6M9 17h5" />
       </>
     ),
   };
@@ -167,32 +111,45 @@ function PlannedView({
   );
 }
 
-export function OperationsView({ activeView, onNavigate, notify }: OperationsProps) {
+export function OperationsView({
+  activeView,
+  notify,
+  selectedId,
+  stationMode,
+  mode,
+  electionId,
+  contestId,
+  stationId,
+}: OperationsProps) {
   let content: ReactNode;
   if (activeView === "Party Admin Requests") {
     content = <PartyAdminRequests notify={notify} />;
   }
+  else if (activeView === "Candidates" && authStorage.getUser()?.role === "PARTY_ADMIN") {
+    content = <PartyCandidateDirectory notify={notify} selectedId={selectedId} />;
+  }
+  else if (activeView === "Constituencies" && mode === "create") {
+    content = <ConstituencyCreatePage />;
+  }
   else if (activeView === "Elections" || activeView === "Constituencies" || activeView === "Candidates") {
     const area = activeView === "Elections" ? "elections" : activeView === "Candidates" ? "candidates" : "constituencies";
-    content = <RegistryWorkspace key={area} initial={area}/>;
+    content = <RegistryWorkspace key={area} initial={area} selectedId={selectedId} />;
   }
   else if (["Polling Stations","Teams & Appointments"].includes(activeView))
-    content=<StationWorkspace key={activeView} teams={activeView==="Teams & Appointments"}/>;
-  else if (activeView === "Results" && authStorage.getUser()?.role !== "POLLING_AGENT")
-    content = <ReadOnlyResults notify={notify} role={authStorage.getUser()?.role || ""} />;
-  else if (["Results", "Verification", "Incidents"].includes(activeView))
-    content = (
-      <Suspense
-        fallback={
-          <div className="route-loading">
-            <span />
-            <strong>Loading workflow workspace…</strong>
-          </div>
-        }
-      >
-        <WorkflowView activeView={activeView} notify={notify} />
-      </Suspense>
-    );
+    content=<StationWorkspace key={activeView} teams={activeView==="Teams & Appointments"} stationMode={stationMode} selectedStationId={selectedId} />;
+  else if (activeView === "Results")
+    content =
+      authStorage.getUser()?.role === "CANDIDATE" ? (
+        <RoleResults mode="candidate" stationId={stationId} />
+      ) : authStorage.getUser()?.role === "PARTY_ADMIN" ? (
+        <RoleResults mode="party" contestId={contestId} stationId={stationId} />
+      ) : (
+        <ReadOnlyResults notify={notify} electionId={electionId} stationId={stationId} />
+      );
+  else if (activeView === "Verification")
+    content = <VerificationWorkspace notify={notify} />;
+  else if (activeView === "Activity Log" && authStorage.getUser()?.role === "CANDIDATE")
+    content = <CandidateActivityLog notify={notify} />;
   else if (["Reports", "Activity Log", "Settings"].includes(activeView))
     content = (
       <Suspense
@@ -210,7 +167,8 @@ export function OperationsView({ activeView, onNavigate, notify }: OperationsPro
 
   return (
     <div className="operations-view">
-      {!["Elections", "Constituencies", "Candidates", "Party Admin Requests", "Polling Stations", "Teams & Appointments", "Results"].includes(activeView) && <div className="ops-demo-banner">
+      {!["Elections", "Constituencies", "Candidates", "Party Admin Requests", "Polling Stations", "Teams & Appointments", "Results"].includes(activeView) &&
+        !(activeView === "Activity Log" && authStorage.getUser()?.role === "CANDIDATE") && <div className="ops-demo-banner">
         <Glyph name="warning" size={16} />
         <strong>Fictional demonstration environment</strong>
         <span>Operational records and results are not real election data.</span>

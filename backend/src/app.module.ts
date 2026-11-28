@@ -17,12 +17,14 @@ import { ReportsModule } from './reports/reports.module';
 import { validateEnv } from './config/env';
 import { LoggingInterceptor } from './common/logging.interceptor';
 import { CommonModule } from './common/common.module';
+import { MailModule } from './mail/mail.module';
 
 @Module({
   controllers: [RegistryController, StationsController],
   providers: [RegistryService, StationsService, { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor }],
   imports: [
     CommonModule,
+    MailModule,
     ConfigModule.forRoot({
       isGlobal: true,
       envFilePath: '.env',

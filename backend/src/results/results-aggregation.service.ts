@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AccountStatus, ElectionStatus, NumericalStatus, Prisma, UserRole, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { FULL_FORM45_LATEST } from './report-kind';
 
 const label = 'Internal provisional result. Not an official declaration. Coverage is stations reported, not votes counted.';
 
@@ -21,7 +22,7 @@ export class ResultsAggregationService {
     const activity = await this.recentAudit(user);
     if (user.role === UserRole.SUPER_ADMIN) {
       const contests = await this.prisma.electionContest.findMany({
-        where: { submissions: { some: { isLatestAccepted: true } } },
+        where: { submissions: { some: FULL_FORM45_LATEST } },
         include: {
           candidates: { orderBy: { ballotNumber: 'asc' } },
           constituency: { include: { election: true } },
@@ -36,10 +37,10 @@ export class ResultsAggregationService {
           this.prisma.constituency.count(),
           this.prisma.organization.count(),
           this.prisma.pollingStation.count(),
-          this.prisma.resultSubmission.count({ where: { isLatestAccepted: true } }),
+          this.prisma.resultSubmission.count({ where: FULL_FORM45_LATEST }),
           this.prisma.user.groupBy({ by: ['role'], _count: true }),
           this.prisma.resultSubmission.count({
-            where: { isLatestAccepted: true, verificationStatus: VerificationStatus.PENDING_REVIEW },
+            where: { ...FULL_FORM45_LATEST, verificationStatus: VerificationStatus.PENDING_REVIEW },
           }),
         ]);
       const election = await this.prisma.election.findFirst({ orderBy: { date: 'desc' } });
@@ -132,10 +133,10 @@ export class ResultsAggregationService {
         where: { organizationId, usedAt: null, expiresAt: { gt: new Date() } },
       }),
       this.prisma.resultSubmission.count({
-        where: { organizationId, isLatestAccepted: true, verificationStatus: VerificationStatus.PENDING_REVIEW },
+        where: { organizationId, ...FULL_FORM45_LATEST, verificationStatus: VerificationStatus.PENDING_REVIEW },
       }),
       this.prisma.resultSubmission.count({
-        where: { organizationId, isLatestAccepted: true, verificationStatus: VerificationStatus.DISPUTED },
+        where: { organizationId, ...FULL_FORM45_LATEST, verificationStatus: VerificationStatus.DISPUTED },
       }),
     ]);
     const covered = new Set(assignments.map((row) => `${row.pollingStationId}:${row.contestId}`));
@@ -154,7 +155,7 @@ export class ResultsAggregationService {
     }
     if (user.role === UserRole.SUPER_ADMIN && !filters.organizationId) {
       const contests = await this.prisma.electionContest.findMany({
-        where: { submissions: { some: { isLatestAccepted: true } } },
+        where: { submissions: { some: FULL_FORM45_LATEST } },
         include: {
           candidates: { orderBy: { ballotNumber: 'asc' } },
           constituency: { include: { election: true } },
@@ -229,7 +230,7 @@ export class ResultsAggregationService {
       where: {
         ...(user.role === UserRole.SUPER_ADMIN ? {} : { organizationId: user.organizationId }),
         contestId,
-        isLatestAccepted: true,
+        ...FULL_FORM45_LATEST,
         numericalStatus: NumericalStatus.PROVISIONAL_ACCEPTED,
       },
       include: { voteEntries: true },
@@ -281,7 +282,7 @@ export class ResultsAggregationService {
         ...(user.role === UserRole.SUPER_ADMIN ? {} : { organizationId: user.organizationId }),
         contestId,
         pollingStationId: stationId,
-        isLatestAccepted: true,
+        ...FULL_FORM45_LATEST,
         numericalStatus: NumericalStatus.PROVISIONAL_ACCEPTED,
       },
       include: { voteEntries: { include: { contestCandidate: true } } },
@@ -316,7 +317,7 @@ export class ResultsAggregationService {
         ...(Object.keys(constituency).length ? { constituency } : {}),
         OR: [
           { agentAssignments: { some: { organizationId } } },
-          { submissions: { some: { organizationId, isLatestAccepted: true } } },
+          { submissions: { some: { organizationId, ...FULL_FORM45_LATEST } } },
         ],
       },
       include: {
@@ -351,6 +352,7 @@ export class ResultsAggregationService {
         OR: [
           { agentAssignments: { some: { organizationId: user.organizationId } } },
           { submissions: { some: { organizationId: user.organizationId } } },
+          { candidates: { some: { candidateProfile: { organizationId: user.organizationId } } } },
         ],
       },
     });
@@ -364,7 +366,7 @@ export class ResultsAggregationService {
         where: {
           ...(organizationId ? { organizationId } : {}),
           contestId: contest.id,
-          isLatestAccepted: true,
+          ...FULL_FORM45_LATEST,
           numericalStatus: NumericalStatus.PROVISIONAL_ACCEPTED,
         },
         include: { voteEntries: true },
