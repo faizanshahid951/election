@@ -1,5 +1,7 @@
 import { Type } from "class-transformer";
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
   IsBoolean,
   IsDateString,
   IsEnum,
@@ -10,6 +12,7 @@ import {
   Max,
   Min,
   Matches,
+  ValidateNested,
 } from "class-validator";
 import { ApiProperty, ApiPropertyOptional, PartialType, OmitType } from "@nestjs/swagger";
 import { ElectionStatus, ElectionType } from "@prisma/client";
@@ -34,6 +37,14 @@ export class SeatInput {
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) registeredVoters?: number;
 }
 export class SeatEdit extends PartialType(OmitType(SeatInput, ["electionId"])) {}
+export class SeatBatchInput {
+  @ApiProperty({ type: [SeatInput] })
+  @ValidateNested({ each: true })
+  @Type(() => SeatInput)
+  @ArrayMinSize(1)
+  @ArrayMaxSize(50)
+  constituencies: SeatInput[];
+}
 export class ContestInput {
   @ApiProperty() @IsString() @IsNotEmpty() constituencyId: string;
   @ApiProperty() @IsString() @Matches(/\S/) contestTitle: string;

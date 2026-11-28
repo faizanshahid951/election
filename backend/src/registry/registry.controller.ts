@@ -24,6 +24,7 @@ import {
   ElectionInput,
   LifecycleInput,
   RegistryQuery,
+  SeatBatchInput,
   SeatEdit,
   SeatInput,
 } from "./registry.dto";
@@ -72,6 +73,12 @@ export class RegistryController {
   @Roles("SUPER_ADMIN")
   createSeat(@CurrentUser() user, @Body() input: SeatInput) {
     return this.registry.saveSeat(user, input);
+  }
+
+  @Post("constituencies/batch")
+  @Roles("SUPER_ADMIN")
+  createSeats(@CurrentUser() user, @Body() input: SeatBatchInput) {
+    return this.registry.saveSeats(user, input.constituencies);
   }
 
   @Patch("constituencies/:id")

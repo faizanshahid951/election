@@ -4,7 +4,8 @@ import { api, authStorage } from "./api";
 import { useShell } from "./AppShell";
 import { rolePrefix } from "./routing";
 
-type Area = "elections" | "constituencies" | "contests" | "candidates";
+type Area = "elections" | "constituencies" | "candidates";
+type Catalog = Area | "contests";
 type Election = {
   id: string;
   title: string;
@@ -20,6 +21,7 @@ type Election = {
     province: string;
     district: string;
     registeredVoters: number;
+    contests?: { id: string; contestTitle: string }[];
   }[];
 };
 type Seat = {
@@ -31,31 +33,30 @@ type Seat = {
   district: string;
   assembly: string;
   registeredVoters: number;
+  contests?: { id: string; contestTitle: string }[];
 };
-type Contest = {
+type ContestOption = {
   id: string;
   contestTitle: string;
   constituency: Seat;
-  candidates: { candidateName: string; partyName: string; ballotNumber: number }[];
 };
 type Candidate = {
   id: string;
   user: { fullName: string; status: string };
   organization: { name: string };
-  assignedContest: Contest | null;
+  assignedContest: ContestOption | null;
   electoralSymbol: string | null;
 };
-type Row = Election | Seat | Contest | Candidate;
-const labels = {
+type Row = Election | Seat | Candidate;
+type Choice = ContestOption | Election;
+const labels: Record<Area, string> = {
   elections: "Election registry",
   constituencies: "Constituency workspace",
-  contests: "Election contests",
   candidates: "Candidate directory",
 };
-const singular = {
+const singular: Record<Area, string> = {
   elections: "election",
   constituencies: "constituency",
-  contests: "contest",
   candidates: "assignment",
 };
 const types = ["NATIONAL_ASSEMBLY", "PROVINCIAL_ASSEMBLY", "LOCAL_GOVERNMENT"] as const;
@@ -80,10 +81,10 @@ const provinces = [
   "AJK",
 ];
 const pretty = (s: string) => s.replace(/_/g, " ").toLowerCase();
-function name(row: Row) {
+function name(row: Row | ContestOption) {
   if ("title" in row) return row.title;
-  if ("code" in row) return row.code + " · " + row.name;
   if ("contestTitle" in row) return row.contestTitle;
+  if ("code" in row) return row.code + " · " + row.name;
   return row.user.fullName;
 }
 function details(row: Row): Record<string, string | number> {
@@ -101,11 +102,7 @@ function details(row: Row): Record<string, string | number> {
       Province: row.province,
       District: row.district,
       "Registered voters": row.registeredVoters,
-    };
-  if ("contestTitle" in row)
-    return {
-      Election: row.constituency.election.title,
-      Constituency: row.constituency.code + " · " + row.constituency.name,
+      "Election contest": row.contests?.map((contest) => contest.contestTitle).join("; ") || "Not created",
     };
   return {
     Party: row.organization.name,
@@ -115,10 +112,10 @@ function details(row: Row): Record<string, string | number> {
     Status: pretty(row.user.status),
   };
 }
-async function options<T>(area: Area, query = ""): Promise<T[]> {
+async function options<T>(catalog: Catalog, query = ""): Promise<T[]> {
   const result: T[] = [];
   for (let page = 1; ; page++) {
-    const response = await api.get("/" + area + "?limit=100&page=" + page + "&" + query);
+    const response = await api.get("/" + catalog + "?limit=100&page=" + page + "&" + query);
     result.push(...response.items);
     if (result.length >= response.total || !response.items.length) return result;
   }
@@ -134,7 +131,7 @@ function Editor({
   onSave: () => void;
   onClose: () => void;
 }) {
-  const [choices, setChoices] = useState<Row[]>([]);
+  const [choices, setChoices] = useState<Choice[]>([]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -144,11 +141,9 @@ function Editor({
         ? "contests"
         : !row && area === "constituencies"
           ? "elections"
-          : !row && area === "contests"
-            ? "constituencies"
-            : null;
+          : null;
     if (source)
-      options<Row>(source)
+      options<Choice>(source)
         .then((items) => {
           if (live) setChoices(items);
         })
@@ -235,12 +230,6 @@ function Editor({
             {field("province", "Province or territory")}
             {field("district", "District")}
             {field("registeredVoters", "Registered voters", "number")}
-          </>
-        )}
-        {area === "contests" && (
-          <>
-            {!row && select("constituencyId", "Constituency")}
-            {field("contestTitle", "Contest title")}
           </>
         )}
         {area === "candidates" && select("contestId", "Scheduled contest")}
@@ -494,8 +483,8 @@ export function ConstituencyCreatePage() {
         <header className="election-modal-head">
           <h1>Create New Constituency</h1>
           <p>
-            Add a constituency to an existing election. An election contest is a separate step and can be
-            added afterwards from Election contests.
+            Add a constituency to an existing election. Its election contest is created automatically as
+            the election title and constituency code.
           </p>
         </header>
         <div className="election-modal-body">
@@ -627,8 +616,8 @@ export function ConstituencyCreatePage() {
 export function RegistryWorkspace({ initial, selectedId }: { initial: Area; selectedId?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [area, setArea] = useState(initial),
-    [rows, setRows] = useState<Row[]>([]),
+  const area = initial;
+  const [rows, setRows] = useState<Row[]>([]),
     [total, setTotal] = useState(0);
   const [page, setPage] = useState(1),
     [filters, setFilters] = useState<Record<string, string>>(() => {
@@ -728,13 +717,6 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
     setSelected(null);
     setEditing(false);
   }
-  function changeArea(next: Area) {
-    setArea(next);
-    setPage(1);
-    setFilters({});
-    setSelected(null);
-    setEditing(false);
-  }
   function saved() {
     setEditing(false);
     setSelected(null);
@@ -758,15 +740,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
           <h1>{showingElection ? "Election details" : labels[area]}</h1>
         </div>
         <div className="ops-title-actions">
-          {initial === "constituencies" && (
-            <button
-              className="button secondary"
-              onClick={() => changeArea(area === "contests" ? "constituencies" : "contests")}
-            >
-              {area === "contests" ? "Constituencies" : "Election contests"}
-            </button>
-          )}
-          {admin && area !== "candidates" && !showingElection && (
+          {admin && (area === "elections" || area === "constituencies") && !showingElection && (
             <button
               className="button primary"
               onClick={() => {
@@ -887,7 +861,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                 Close
               </button>
             </div>
-            <dl className={"contestTitle" in selected ? "contest-detail-fields" : undefined}>
+            <dl>
               {Object.entries(details(selected)).map(([key, v]) => (
                 <div key={key}>
                   <dt>{key}</dt>
@@ -898,7 +872,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
             {"electoralSymbol" in selected && (
               <p>Electoral symbol · {selected.electoralSymbol || "Unspecified"}</p>
             )}
-            {((admin && area !== "candidates") ||
+            {((admin && (area === "elections" || area === "constituencies")) ||
               (role === "PARTY_ADMIN" && area === "candidates")) && (
               <button className="button secondary" onClick={() => setEditing(true)}>
                 Update {singular[area]}
@@ -1006,6 +980,7 @@ function ElectionDetail({
                   <tr>
                     <th>Code</th>
                     <th>Name</th>
+                    <th>Election contest</th>
                     <th>Assembly</th>
                     <th>Province</th>
                     <th>District</th>
@@ -1016,6 +991,7 @@ function ElectionDetail({
                     <tr key={seat.id}>
                       <td>{seat.code}</td>
                       <td>{seat.name}</td>
+                      <td>{seat.contests?.map((contest) => contest.contestTitle).join("; ") || "Not created"}</td>
                       <td>{seat.assembly}</td>
                       <td>{seat.province}</td>
                       <td>{seat.district}</td>

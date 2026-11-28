@@ -383,11 +383,15 @@ function ContestSelectors({
         Constituency / Halqa
         <select aria-label="Constituency" value={contestId} onChange={(event) => onContest(event.target.value)} disabled={!electionId}>
           <option value="">Select a halqa</option>
-          {contests.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.constituency.code} · {row.constituency.name} · {row.contestTitle}
-            </option>
-          ))}
+          {contests.map((row) => {
+            const shared = contests.filter((item) => item.constituency.id === row.constituency.id).length > 1;
+            return (
+              <option key={row.id} value={row.id}>
+                {row.constituency.code} · {row.constituency.name}
+                {shared ? ` · ${row.contestTitle}` : ""}
+              </option>
+            );
+          })}
         </select>
       </label>
     </div>

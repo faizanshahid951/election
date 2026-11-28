@@ -101,6 +101,7 @@ export class RegistryService {
                     province: true,
                     district: true,
                     registeredVoters: true,
+                    contests: { select: { id: true, contestTitle: true }, orderBy: { createdAt: "asc" } },
                   },
                 },
               },
@@ -122,7 +123,10 @@ export class RegistryService {
       q,
       this.db.constituency.findMany({
         where,
-        include: { election: true },
+        include: {
+          election: true,
+          contests: { select: { id: true, contestTitle: true }, orderBy: { createdAt: "asc" } },
+        },
         orderBy: [{ code: "asc" }, { id: "asc" }],
         skip: (q.page - 1) * q.limit,
         take: q.limit,
@@ -373,25 +377,93 @@ export class RegistryService {
       id ? "CONSTITUENCY_UPDATED" : "CONSTITUENCY_CREATED",
       "Constituency",
       async (tx) => {
-        const electionId = id
-          ? (await tx.constituency.findUniqueOrThrow({ where: { id } })).electionId
-          : (input as SeatInput).electionId;
-        const election = await tx.election.findUniqueOrThrow({ where: { id: electionId } });
-        this.editable(election.status);
-        if (!id && (input as SeatInput).assembly !== assemblyForElection[election.type])
-          throw new BadRequestException("Assembly must match the selected election type.");
-        const data = { ...input, ...(input.code && { code: input.code.trim().toUpperCase() }) };
-        return id
-          ? tx.constituency.update({ where: { id }, data })
-          : tx.constituency.create({
-              data: {
-                ...data,
-                electionId,
-                isSynthetic: election.isSynthetic,
-              } as Prisma.ConstituencyUncheckedCreateInput,
-            });
+        const seat = id
+          ? await this.updateSeat(tx, id, input as SeatEdit)
+          : await this.insertSeat(tx, input as SeatInput);
+        await this.ensureContest(tx, actor, seat.id);
+        return seat;
       },
     );
+  }
+  saveSeats(actor: Actor, inputs: SeatInput[]) {
+    return this.write(
+      actor,
+      "CONSTITUENCY_BATCH_CREATED",
+      "Constituency",
+      async (tx) => {
+        const ids: string[] = [];
+        for (const input of inputs) {
+          const seat = await this.insertSeat(tx, input);
+          await this.ensureContest(tx, actor, seat.id);
+          ids.push(seat.id);
+          await tx.auditLog.create({
+            data: {
+              userId: actor.id,
+              organizationId: actor.organizationId,
+              action: "CONSTITUENCY_CREATED",
+              entityType: "Constituency",
+              entityId: seat.id,
+            },
+          });
+        }
+        return { id: ids[0], count: ids.length, ids };
+      },
+    );
+  }
+  private async insertSeat(tx: Tx, input: SeatInput) {
+    const election = await tx.election.findUniqueOrThrow({ where: { id: input.electionId } });
+    this.editable(election.status);
+    if (input.assembly !== assemblyForElection[election.type])
+      throw new BadRequestException("Assembly must match the selected election type.");
+    return tx.constituency.create({
+      data: {
+        ...input,
+        code: input.code.trim().toUpperCase(),
+        electionId: election.id,
+        isSynthetic: election.isSynthetic,
+      },
+    });
+  }
+  private async updateSeat(tx: Tx, id: string, input: SeatEdit) {
+    const current = await tx.constituency.findUniqueOrThrow({ where: { id } });
+    const election = await tx.election.findUniqueOrThrow({ where: { id: current.electionId } });
+    this.editable(election.status);
+    return tx.constituency.update({
+      where: { id },
+      data: { ...input, ...(input.code && { code: input.code.trim().toUpperCase() }) },
+    });
+  }
+  private async lockContest(tx: Tx, constituencyId: string) {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`election-contest:${constituencyId}`}))`;
+  }
+  private async ensureContest(tx: Tx, actor: Actor, constituencyId: string) {
+    await this.lockContest(tx, constituencyId);
+    const existing = await tx.electionContest.findFirst({
+      where: { constituencyId },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+    });
+    if (existing) return existing;
+    const seat = await tx.constituency.findUniqueOrThrow({
+      where: { id: constituencyId },
+      include: { election: true },
+    });
+    const contest = await tx.electionContest.create({
+      data: {
+        constituencyId,
+        contestTitle: `${seat.election.title.trim()} - ${seat.code}`,
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        userId: actor.id,
+        organizationId: actor.organizationId,
+        action: "CONTEST_CREATED",
+        entityType: "ElectionContest",
+        entityId: contest.id,
+        metadata: { constituencyId, automatic: true },
+      },
+    });
+    return contest;
   }
   saveContest(actor: Actor, input: ContestInput | ContestEdit, id?: string) {
     return this.write(
@@ -407,6 +479,7 @@ export class RegistryService {
           include: { election: true },
         });
         this.editable(seat.election.status);
+        await this.lockContest(tx, constituencyId);
         const contestTitle = input.contestTitle.trim();
         if (
           await tx.electionContest.count({

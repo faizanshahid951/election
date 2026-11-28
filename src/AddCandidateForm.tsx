@@ -73,10 +73,21 @@ export function AddCandidateForm({ notify }: { notify: (msg: string) => void }) 
   }, [electionId]);
 
   const contestLabel = useMemo(() => {
-    return contests.map((row) => ({
-      id: row.id,
-      label: `${row.constituency.code} · ${row.constituency.name} · ${row.contestTitle}`,
-    }));
+    const grouped = new Map<string, ContestOption[]>();
+    for (const row of contests) {
+      const list = grouped.get(row.constituency.id) || [];
+      list.push(row);
+      grouped.set(row.constituency.id, list);
+    }
+    return [...grouped.values()].flatMap((rows) =>
+      rows.length === 1
+        ? [{ id: rows[0].id, constituencyId: rows[0].constituency.id, label: `${rows[0].constituency.code} · ${rows[0].constituency.name}` }]
+        : rows.map((row) => ({
+            id: row.id,
+            constituencyId: row.constituency.id,
+            label: `${row.constituency.code} · ${row.constituency.name} · ${row.contestTitle}`,
+          })),
+    );
   }, [contests]);
 
   function validate() {
@@ -102,6 +113,7 @@ export function AddCandidateForm({ notify }: { notify: (msg: string) => void }) 
         email: email.trim().toLowerCase(),
         phone: phone.trim() || undefined,
         electionId,
+        constituencyId: contestLabel.find((row) => row.id === contestId)?.constituencyId,
         contestId,
       });
       setSuccess({
@@ -164,7 +176,7 @@ export function AddCandidateForm({ notify }: { notify: (msg: string) => void }) 
           </select>
         </label>
         <label>
-          <span>Constituency / contest</span>
+          <span>Constituency</span>
           <select
             required
             value={contestId}
