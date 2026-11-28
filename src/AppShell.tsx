@@ -6,6 +6,7 @@ import { API_BASE, api } from "./api";
 import { watchContests } from "./liveResults";
 import { CandidateShell } from "./CandidateShell";
 import { breadcrumbLabel, NAV_BY_ROLE, ROLE_HOME, profilePath } from "./routing";
+import { useAppSidebar } from "./useAppSidebar";
 
 export type ShellContext = {
   notify: (msg: string) => void;
@@ -46,8 +47,7 @@ function ShellProvider({ value, children }: { value: ShellContext; children: Rea
 export function AppShell() {
   const { user, signOut } = useAuth();
   const location = useLocation();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const { drawerOpen, collapsed, expanded, menuRef, closeDrawer, toggleSidebar } = useAppSidebar(location.pathname);
   const [language, setLanguage] = useState<"EN" | "UR">("EN");
   const [toast, setToast] = useState("");
   const [live, setLive] = useState<Record<string, unknown> | null>(null);
@@ -181,7 +181,7 @@ export function AppShell() {
   return (
     <ShellProvider value={shellValue}>
     <div className={`app ${collapsed ? "is-collapsed" : ""} ${language === "UR" ? "urdu-mode" : ""}`}>
-      <aside className={`sidebar ${sidebarOpen ? "mobile-open" : ""}`}>
+      <aside id="app-sidebar" className={`sidebar ${drawerOpen ? "mobile-open" : ""}`}>
         <div className="brand">
           <div className="brand-mark">
             <span>EC</span>
@@ -190,7 +190,7 @@ export function AppShell() {
             <strong>Election Command</strong>
             <span>Operations platform</span>
           </div>
-          <button className="icon-button sidebar-close" onClick={() => setSidebarOpen(false)} aria-label="Close navigation">
+          <button className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
             <Icon name="close" />
           </button>
         </div>
@@ -213,7 +213,7 @@ export function AppShell() {
                 end={item.end}
                 title={collapsed ? item.label : undefined}
                 className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
-                onClick={() => setSidebarOpen(false)}
+                onClick={closeDrawer}
               >
                 <Icon name={item.icon} size={19} />
                 <span>{item.label}</span>
@@ -222,19 +222,19 @@ export function AppShell() {
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <button className="collapse-button" onClick={() => setCollapsed(!collapsed)}>
+          <button className="collapse-button" onClick={toggleSidebar} aria-expanded={!collapsed} aria-controls="app-sidebar">
             <Icon name="chevron" size={17} />
-            <span>Collapse sidebar</span>
+            <span>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span>
           </button>
         </div>
       </aside>
-      {sidebarOpen && (
-        <button className="scrim" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />
+      {drawerOpen && (
+        <button className="scrim" aria-label="Close navigation" onClick={closeDrawer} />
       )}
       <div className="workspace">
         <header className="topbar">
           <div className="topbar-left">
-            <button className="icon-button menu-button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation">
+            <button ref={menuRef} type="button" className="icon-button menu-button" onClick={toggleSidebar} aria-expanded={expanded} aria-controls="app-sidebar" aria-label={expanded ? "Collapse navigation" : "Open navigation"}>
               <Icon name="menu" />
             </button>
             <Link className="topbar-brand" to={ROLE_HOME[user.role]} aria-label="Election Command home">

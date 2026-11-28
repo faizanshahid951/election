@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Icon } from "./Icon";
 import { breadcrumbLabel, NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "./routing";
+import { useAppSidebar } from "./useAppSidebar";
 import type { AuthUser } from "./api";
 
 export function CandidateShell({
@@ -16,15 +17,13 @@ export function CandidateShell({
   signOut: () => Promise<void>;
 }) {
   const location = useLocation();
-  const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
+  const { drawerOpen, collapsed, expanded, menuRef: navButtonRef, closeDrawer, toggleSidebar } = useAppSidebar(location.pathname);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   const items = NAV_BY_ROLE.CANDIDATE;
   const role = user.role as Role;
 
   useEffect(() => {
-    setSidebarOpen(false);
     setMenuOpen(false);
   }, [location.pathname]);
 
@@ -38,7 +37,7 @@ export function CandidateShell({
 
   return (
     <div className={`app candidate-app ${collapsed ? "is-collapsed" : ""}`}>
-      <aside className={`sidebar ${sidebarOpen ? "mobile-open" : ""}`}>
+      <aside id="app-sidebar" className={`sidebar ${drawerOpen ? "mobile-open" : ""}`}>
         <div className="brand">
           <Link className="candidate-brand" to={ROLE_HOME[role]} aria-label="Election Command home">
             <div className="brand-mark">
@@ -52,7 +51,7 @@ export function CandidateShell({
           <button
             type="button"
             className="icon-button sidebar-close"
-            onClick={() => setSidebarOpen(false)}
+            onClick={closeDrawer}
             aria-label="Close navigation"
           >
             <Icon name="close" />
@@ -76,7 +75,7 @@ export function CandidateShell({
               end={item.end}
               title={collapsed ? item.label : undefined}
               className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
-              onClick={() => setSidebarOpen(false)}
+              onClick={closeDrawer}
             >
               <Icon name={item.icon} size={19} />
               <span>{item.label}</span>
@@ -84,23 +83,26 @@ export function CandidateShell({
           ))}
         </nav>
         <div className="sidebar-bottom">
-          <button type="button" className="collapse-button" onClick={() => setCollapsed(!collapsed)}>
+          <button type="button" className="collapse-button" onClick={toggleSidebar} aria-expanded={!collapsed} aria-controls="app-sidebar">
             <Icon name="chevron" size={17} />
-            <span>Collapse sidebar</span>
+            <span>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span>
           </button>
         </div>
       </aside>
-      {sidebarOpen ? (
-        <button className="scrim" aria-label="Close navigation" onClick={() => setSidebarOpen(false)} />
+      {drawerOpen ? (
+        <button className="scrim" aria-label="Close navigation" onClick={closeDrawer} />
       ) : null}
       <div className="workspace">
         <header className="topbar candidate-topbar">
           <div className="topbar-left">
             <button
               type="button"
+              ref={navButtonRef}
               className="icon-button menu-button"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="Open navigation"
+              onClick={toggleSidebar}
+              aria-expanded={expanded}
+              aria-controls="app-sidebar"
+              aria-label={expanded ? "Collapse navigation" : "Open navigation"}
             >
               <Icon name="menu" />
             </button>
