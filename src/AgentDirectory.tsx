@@ -194,8 +194,22 @@ export function AgentDirectory({
     return agentMatch && stationMatch;
   });
 
+  const pager = (
+    <div className={canCreate ? "candidate-agent-pager" : "ops-panel-head"}>
+      <button type="button" className="button secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>
+        Previous
+      </button>
+      <span>
+        Page {page} of {totalPages} · {filtered.length} records
+      </span>
+      <button type="button" className="button secondary" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
+        Next
+      </button>
+    </div>
+  );
+
   return (
-    <section className="sa-portal ops-panel candidate-agents">
+    <section className={`sa-portal ops-panel candidate-agents${canCreate ? " candidate-agent-page" : ""}`}>
       <div className="sa-portal-head">
         <div>
           <h2>{canCreate ? "Polling Agents" : "Agent directory"}</h2>
@@ -218,7 +232,7 @@ export function AgentDirectory({
         </div>
       </div>
 
-      <div className="ops-panel-head">
+      <div className={canCreate ? "candidate-agent-toolbar" : "ops-panel-head"}>
         <div className="ops-search">
           <input
             aria-label="Search agents"
@@ -365,6 +379,7 @@ export function AgentDirectory({
           </tbody>
         </table>
       </div>
+      {canCreate ? pager : null}
 
       {canCreate && selected && mode ? (
         <div className="ops-panel">
@@ -498,22 +513,7 @@ export function AgentDirectory({
         </div>
       )}
 
-      <div className="ops-panel-head">
-        <button type="button" className="button secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>
-          Previous
-        </button>
-        <span>
-          Page {page} of {totalPages} · {filtered.length} records
-        </span>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={page >= totalPages}
-          onClick={() => setPage(page + 1)}
-        >
-          Next
-        </button>
-      </div>
+      {canCreate ? null : pager}
     </section>
   );
 }

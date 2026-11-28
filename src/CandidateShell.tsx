@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Icon } from "./Icon";
+import { API_BASE } from "./api";
 import { breadcrumbLabel, NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
 import type { AuthUser } from "./api";
@@ -19,6 +20,7 @@ export function CandidateShell({
   const location = useLocation();
   const { drawerOpen, collapsed, expanded, menuRef: navButtonRef, closeDrawer, toggleSidebar } = useAppSidebar(location.pathname);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [connection, setConnection] = useState<"unknown" | "live" | "offline">("unknown");
   const menuRef = useRef<HTMLDivElement>(null);
   const items = NAV_BY_ROLE.CANDIDATE;
   const role = user.role as Role;
@@ -26,6 +28,25 @@ export function CandidateShell({
   useEffect(() => {
     setMenuOpen(false);
   }, [location.pathname]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const ping = async () => {
+      try {
+        const res = await fetch(`${API_BASE}/health/ready`);
+        const data = res.ok ? await res.json().catch(() => null) : null;
+        if (!cancelled) setConnection(res.ok && data?.status === "ok" ? "live" : "offline");
+      } catch {
+        if (!cancelled) setConnection("offline");
+      }
+    };
+    void ping();
+    const timer = window.setInterval(() => void ping(), 20000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     function onPointer(event: MouseEvent) {
@@ -38,34 +59,10 @@ export function CandidateShell({
   return (
     <div className={`app candidate-app ${collapsed ? "is-collapsed" : ""}`}>
       <aside id="app-sidebar" className={`sidebar ${drawerOpen ? "mobile-open" : ""}`}>
-        <div className="brand">
-          <Link className="candidate-brand" to={ROLE_HOME[role]} aria-label="Election Command home">
-            <div className="brand-mark">
-              <span>EC</span>
-            </div>
-            <div className="brand-copy">
-              <strong>Election Command</strong>
-              <span>Candidate portal</span>
-            </div>
-          </Link>
-          <button
-            type="button"
-            className="icon-button sidebar-close"
-            onClick={closeDrawer}
-            aria-label="Close navigation"
-          >
+        <div className="sidebar-mobile-bar">
+          <button type="button" className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
             <Icon name="close" />
           </button>
-        </div>
-        <div className="election-context">
-          <div className="election-context-icon">
-            <Icon name="candidates" size={18} />
-          </div>
-          <div>
-            <span>Political party</span>
-            <strong>{user.organizationName || "Your party"}</strong>
-            <small>Candidate workspace</small>
-          </div>
         </div>
         <nav className="main-nav" aria-label="Candidate navigation">
           {items.map((item) => (
@@ -116,6 +113,17 @@ export function CandidateShell({
             </Link>
           </div>
           <div className="topbar-actions">
+            {connection === "live" ? (
+              <div className="cand-live is-live" role="status">
+                <span className="pulse" />
+                <span>Live</span>
+              </div>
+            ) : connection === "offline" ? (
+              <div className="cand-live is-offline" role="status">
+                <span className="pulse" />
+                <span>Offline</span>
+              </div>
+            ) : null}
             <div className="candidate-account" ref={menuRef}>
               <button
                 type="button"

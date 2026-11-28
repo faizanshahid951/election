@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } 
 import { AuthLayout } from "./AuthLayout";
 import { AuthModal } from "./AuthModal";
 import { useAuth } from "./AuthContext";
-import { CandidatePortal } from "./CandidatePortal";
+import { CandidatePortal, CandidateProfile } from "./CandidatePortal";
 import { OverviewDashboard } from "./OverviewDashboard";
 import { PartyAdminPortal } from "./PartyAdminPortal";
 import { SuperAdminPortal } from "./SuperAdminPortal";
@@ -109,6 +109,7 @@ export function RegistrationStatusPage() {
 export function ProfilePage() {
   const { user } = useAuth();
   if (!user) return null;
+  if (user.role === "CANDIDATE") return <CandidateProfile user={user} />;
   if (user.role === "POLLING_AGENT") {
     return (
       <section className="agent-vote-page" aria-labelledby="agent-profile-title">
@@ -171,13 +172,6 @@ export function ProfilePage() {
         <dt>Organization</dt>
         <dd>{user.organizationName || "Platform"}</dd>
       </dl>
-      {user.role === "CANDIDATE" ? (
-        <div className="sa-head-actions" style={{ padding: "0 1.25rem 1.25rem" }}>
-          <Link className="button secondary" to="/forgot-password">
-            Change Password
-          </Link>
-        </div>
-      ) : null}
     </section>
   );
 }

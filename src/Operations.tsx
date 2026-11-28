@@ -2,6 +2,7 @@ import { StationWorkspace } from "./StationWorkspace";
 import { ConstituencyCreatePage, RegistryWorkspace } from "./RegistryWorkspace";
 import { PartyCandidateDirectory } from "./PartyCandidateDirectory";
 import { RoleResults } from "./RoleResults";
+import { CandidateResults } from "./CandidateResults";
 import { CandidateActivityLog } from "./CandidateActivityLog";
 import { VerificationWorkspace } from "./VerificationWorkspace";
 import { authStorage } from "./api";
@@ -79,7 +80,7 @@ export function OperationsView({
   else if (activeView === "Results")
     content =
       role === "CANDIDATE" ? (
-        <RoleResults mode="candidate" stationId={stationId} />
+        <CandidateResults stationId={stationId} />
       ) : (
         <RoleResults mode="party" contestId={contestId} stationId={stationId} />
       );

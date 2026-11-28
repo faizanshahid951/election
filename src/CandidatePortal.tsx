@@ -1,10 +1,9 @@
 import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { api, authStorage } from "./api";
-import { watchContests } from "./liveResults";
+import { api, type AuthUser } from "./api";
 import { AgentDirectory } from "./AgentDirectory";
 import { AddAgentForm } from "./AddAgentForm";
-import { EmptyState } from "./ui";
+import { CandidateOverview } from "./CandidateOverview";
 
 interface CandidatePortalProps {
   notify: (msg: string) => void;
@@ -12,72 +11,7 @@ interface CandidatePortalProps {
   selectedAgentId?: string;
 }
 
-type RecentSubmission = {
-  submissionId: string;
-  agentName: string;
-  pollingStation: string;
-  votesAdded: number | null;
-  stationTotal: number | null;
-  submittedAt: string;
-  voteEventKind?: string;
-  status: string;
-};
-
-type CandidateReported = {
-  label: string;
-  candidateName: string;
-  politicalParty?: string;
-  election: string;
-  constituency: { code: string; name: string };
-  contestId: string;
-  totalPartyReportedVotes: number;
-  totalPollingStations: number;
-  stationsReported: number;
-  stationsPending: number;
-  reportingProgressPercent: number;
-  lastReportedAt: string | null;
-  recentSubmissions?: RecentSubmission[];
-};
-
-function formatTime(value?: string | null) {
-  if (!value) return "Not reported";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
-
 export function CandidatePortal({ notify, mode = "dashboard", selectedAgentId }: CandidatePortalProps) {
-  const [dashboard, setDashboard] = useState<CandidateReported | null>(null);
-  const [dashboardError, setDashboardError] = useState("");
-  const [reloadToken, setReloadToken] = useState(0);
-  const user = authStorage.getUser();
-
-  useEffect(() => {
-    if (mode !== "dashboard") return;
-    let cancelled = false;
-    const load = () =>
-      api
-        .get("/results/party-reported/candidate")
-        .then((data) => {
-          if (cancelled) return;
-          setDashboard(data);
-          setDashboardError("");
-        })
-        .catch((err) => {
-          if (cancelled) return;
-          setDashboard(null);
-          setDashboardError(err.message || "Authorized results could not be loaded.");
-        });
-    load();
-    const contest = user?.candidateProfile?.assignedContestId;
-    const stopWatch = contest ? watchContests([contest], load) : undefined;
-    const interval = window.setInterval(load, 20000);
-    return () => {
-      cancelled = true;
-      stopWatch?.();
-      window.clearInterval(interval);
-    };
-  }, [mode, user?.candidateProfile?.assignedContestId, reloadToken]);
-
   if (mode === "create-agent") {
     return <AddAgentForm notify={notify} />;
   }
@@ -85,139 +19,112 @@ export function CandidatePortal({ notify, mode = "dashboard", selectedAgentId }:
     return <AgentDirectory notify={notify} selectedId={selectedAgentId} canCreate />;
   }
 
-  const recent = dashboard?.recentSubmissions || [];
-  const partyName = dashboard?.politicalParty || user?.organizationName || "Your party";
+  return <CandidateOverview />;
+}
+
+
+type AuthorizedContest = {
+  id: string;
+  contestTitle: string;
+  constituency: {
+    code: string;
+    name: string;
+    election: { title: string };
+  };
+};
+
+export function CandidateProfile({ user }: { user: AuthUser }) {
+  const [contests, setContests] = useState<AuthorizedContest[]>([]);
+  const [selectedId, setSelectedId] = useState("");
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let live = true;
+    api
+      .get("/polling/contests")
+      .then((rows: AuthorizedContest[]) => {
+        if (!live) return;
+        setContests(rows);
+        const assigned = user.candidateProfile?.assignedContestId;
+        setSelectedId((assigned && rows.some((row) => row.id === assigned) ? assigned : rows[0]?.id) || "");
+      })
+      .catch((err: unknown) => {
+        if (live) setError(err instanceof Error ? err.message : "Authorized elections could not be loaded.");
+      });
+    return () => {
+      live = false;
+    };
+  }, [user.candidateProfile?.assignedContestId]);
 
   return (
-    <section className="candidate-overview">
-      <header className="candidate-overview-head">
-        <div>
-          <h1>Overview</h1>
-          <p className="party-reported-label">{dashboard?.label || "Party-Reported Votes (Partial)"}</p>
-        </div>
-        <Link className="button primary" to="/candidate/results">
-          Open Election Results
-        </Link>
+    <section className="candidate-profile" aria-labelledby="candidate-profile-title">
+      <header>
+        <h1 id="candidate-profile-title">Profile</h1>
+        <p>Signed-in identity and every election assignment authorized for this account.</p>
       </header>
-
-      {!dashboard && !dashboardError ? (
-        <p className="candidate-overview-status">Loading authorized results…</p>
-      ) : null}
-      {dashboardError ? (
-        <p className="candidate-overview-status" role="alert">
-          {dashboardError}{" "}
-          <button type="button" className="button secondary" onClick={() => setReloadToken((value) => value + 1)}>
-            Retry
-          </button>
-        </p>
-      ) : null}
-
-      {dashboard ? (
-        <>
-          <dl className="candidate-identity-grid">
-            <div>
-              <dt>Candidate Name</dt>
-              <dd>{dashboard.candidateName}</dd>
-            </div>
-            <div>
-              <dt>Political Party</dt>
-              <dd>{partyName}</dd>
-            </div>
-            <div>
-              <dt>Authorized Election</dt>
-              <dd>{dashboard.election}</dd>
-            </div>
-            <div>
-              <dt>Constituency / Halqa</dt>
-              <dd>
-                {dashboard.constituency.code} · {dashboard.constituency.name}
-              </dd>
-            </div>
-          </dl>
-
-          <div className="candidate-summary-cards">
-            <article>
-              <span>Total Party-Reported Candidate Votes</span>
-              <strong>{dashboard.totalPartyReportedVotes}</strong>
-            </article>
-            <article>
-              <span>Total Polling Stations</span>
-              <strong>{dashboard.totalPollingStations}</strong>
-            </article>
-            <article>
-              <span>Stations Reported</span>
-              <strong>{dashboard.stationsReported}</strong>
-            </article>
-            <article>
-              <span>Stations Pending</span>
-              <strong>{dashboard.stationsPending}</strong>
-            </article>
+      <dl className="candidate-profile-facts">
+        <div>
+          <dt>Candidate Name</dt>
+          <dd>{user.fullName}</dd>
+        </div>
+        <div>
+          <dt>Role</dt>
+          <dd>Candidate</dd>
+        </div>
+        <div>
+          <dt>Political Party</dt>
+          <dd>{user.organizationName || "—"}</dd>
+        </div>
+        <div>
+          <dt>Email</dt>
+          <dd>{user.email}</dd>
+        </div>
+        <div>
+          <dt>Account status</dt>
+          <dd>{user.status}</dd>
+        </div>
+        {user.candidateProfile?.electoralSymbol ? (
+          <div>
+            <dt>Election symbol</dt>
+            <dd>{user.candidateProfile.electoralSymbol}</dd>
           </div>
-
-          <section className="candidate-overview-panel">
-            <div className="candidate-progress-head">
-              <div>
-                <h2>Station reporting progress</h2>
-                <p>
-                  {dashboard.stationsReported} of {dashboard.totalPollingStations} unique polling stations reported.
-                </p>
-              </div>
-              <strong>{dashboard.reportingProgressPercent}%</strong>
-            </div>
-            <div
-              className="candidate-progress-track"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={dashboard.reportingProgressPercent}
-              aria-label="Station reporting progress"
-            >
-              <span style={{ width: `${Math.min(100, Math.max(0, dashboard.reportingProgressPercent))}%` }} />
-            </div>
-            <p className="candidate-last-update">
-              Last accepted reporting update: <strong>{formatTime(dashboard.lastReportedAt)}</strong>
-            </p>
-          </section>
-
-          <section className="candidate-overview-panel">
-            <h2>Recent Polling Agent submissions</h2>
-            <p>Provisional counts for this contest. An unreported contestant is not counted as zero.</p>
-            {recent.length === 0 ? (
-              <EmptyState
-                title="No submissions yet"
-                body="Accepted polling agent reports for your assigned contest will appear here."
-              />
-            ) : (
-              <div className="sa-table-wrap party-reported-table">
-                <table className="sa-table">
-                  <thead>
-                    <tr>
-                      <th>Agent Name</th>
-                      <th>Polling Station</th>
-                      <th>New Votes Added</th>
-                      <th>Updated Station Total</th>
-                      <th>Submission Timestamp</th>
-                      <th>Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {recent.map((row) => (
-                      <tr key={row.submissionId}>
-                        <td>{row.agentName}</td>
-                        <td>{row.pollingStation}</td>
-                        <td>{row.votesAdded ?? "Not reported"}</td>
-                        <td>{row.stationTotal ?? "Not reported"}</td>
-                        <td>{formatTime(row.submittedAt)}</td>
-                        <td>{row.status}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </section>
-        </>
-      ) : null}
+        ) : null}
+      </dl>
+      <section aria-labelledby="candidate-assignments-title">
+        <h2 id="candidate-assignments-title">Authorized elections</h2>
+        {contests.length > 1 ? (
+          <label className="candidate-profile-select">
+            Election / Halqa
+            <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
+              {contests.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.constituency.election.title} · {row.constituency.code} · {row.constituency.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {error ? (
+          <p role="alert">{error}</p>
+        ) : contests.length === 0 ? (
+          <p>No authorized election is assigned.</p>
+        ) : (
+          <ul className="candidate-assignment-list">
+            {contests.map((row) => (
+              <li key={row.id} className={row.id === selectedId ? "is-selected" : undefined}>
+                <strong>{row.constituency.election.title}</strong>
+                <span>
+                  {row.constituency.code} · {row.constituency.name}
+                </span>
+                {row.contestTitle ? <small>{row.contestTitle}</small> : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <Link className="button secondary" to="/forgot-password">
+        Change Password
+      </Link>
     </section>
   );
 }

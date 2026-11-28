@@ -131,23 +131,29 @@ export function AppShell() {
     return (
       <ShellProvider value={shellValue}>
         <div className="agent-submit-shell">
-          <header className="agent-submit-topbar">
-            <Link className="agent-submit-brand" to={ROLE_HOME[user.role]} aria-label="Election Command home">
-              <div className="agent-submit-mark" aria-hidden="true">
-                EC
-              </div>
-              <strong>Election Command</strong>
-            </Link>
-            <div className="agent-submit-topbar-actions">
+          <header className="topbar agent-submit-topbar">
+            <div className="topbar-left">
+              <Link className="candidate-header-brand" to={ROLE_HOME[user.role]} aria-label="Election Command home">
+                <span className="brand-mark">
+                  <span>EC</span>
+                </span>
+                <span>
+                  <strong>Election Command</strong>
+                </span>
+              </Link>
+            </div>
+            <div className="topbar-actions">
               {agentConnected ? (
-                <div className="agent-connection" role="status">
+                <div className="agent-connection" role="status" aria-label="Connected" title="Connected">
                   <span className="pulse" />
-                  <span>Connected</span>
                 </div>
               ) : null}
-              <Link className="agent-submit-profile" to={profilePath(user.role)} title="Open profile">
-                <span className="agent-avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
-                <span className="agent-profile-name">{user.fullName}</span>
+              <Link className="profile-button" to={profilePath(user.role)} title="Open profile">
+                <span className="avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
+                <span className="profile-copy">
+                  <strong>{user.fullName}</strong>
+                  <small>Polling Agent</small>
+                </span>
               </Link>
               <button
                 type="button"
