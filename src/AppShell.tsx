@@ -190,26 +190,19 @@ export function AppShell() {
           </div>
         ) : (
           <>
-            <div className="brand">
-              <div className="brand-mark">
-                <span>EC</span>
-              </div>
-              <div className="brand-copy">
-                <strong>Election Command</strong>
-                <span>Operations platform</span>
-              </div>
+            <div className="sidebar-mobile-bar">
               <button className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
                 <Icon name="close" />
               </button>
             </div>
             <div className="election-context">
               <div className="election-context-icon">
-                <Icon name="calendar" size={18} />
+                <Icon name="building" size={18} />
               </div>
               <div>
-                <span>Active election</span>
-                <strong>{String((live as { election?: { title?: string } } | null)?.election?.title || "No election selected")}</strong>
-                <small>{String((live as { election?: { status?: string } } | null)?.election?.status || "None").replace(/_/g, " ")}</small>
+                <span>Political party</span>
+                <strong>{user.organizationName || "Your party"}</strong>
+                <small>Election filters stay on each page</small>
               </div>
             </div>
           </>

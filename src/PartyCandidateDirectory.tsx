@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, authStorage } from "./api";
-import { EmptyState } from "./ui";
+import { DetailGrid, DetailLayout, DetailSection, EmptyState, SetupBadge, SetupPager } from "./ui";
 
 type PartyCandidate = {
   id: string;
@@ -28,13 +28,35 @@ type PartyCandidate = {
 
 const PAGE_SIZE = 20;
 
+type AgentAssignment = {
+  id: string;
+  userId?: string;
+  reportingStatus?: string;
+  user?: { fullName?: string; email?: string; phone?: string | null; status?: string };
+  pollingStation?: { stationNumber?: string; name?: string } | null;
+  contest?: { id?: string; constituency?: { code?: string; name?: string } } | null;
+  halqa?: string | null;
+};
+
 function setupStatus(status: string) {
-  if (status === "INVITED") return { label: "Pending setup", tone: "amber" };
-  if (status === "PENDING_APPROVAL") return { label: "Pending approval", tone: "amber" };
-  if (status === "ACTIVE") return { label: "Active", tone: "green" };
-  if (status === "SUSPENDED") return { label: "Suspended", tone: "red" };
-  if (status === "DEACTIVATED") return { label: "Deactivated", tone: "red" };
-  return { label: status.replace(/_/g, " "), tone: "gray" };
+  if (status === "INVITED") return { label: "Pending setup", tone: "amber" as const };
+  if (status === "PENDING_APPROVAL") return { label: "Pending approval", tone: "amber" as const };
+  if (status === "ACTIVE") return { label: "Active", tone: "green" as const };
+  if (status === "SUSPENDED") return { label: "Suspended", tone: "red" as const };
+  if (status === "DEACTIVATED") return { label: "Deactivated", tone: "red" as const };
+  return { label: status.replace(/_/g, " "), tone: "gray" as const };
+}
+
+function reportingLabel(status?: string) {
+  if (status === "reported") return { label: "Reported", tone: "green" as const };
+  if (status === "pending") return { label: "Not reported", tone: "amber" as const };
+  return { label: "Not reported", tone: "gray" as const };
+}
+
+function halqaLabel(row: PartyCandidate) {
+  const seat = row.assignedContest?.constituency;
+  if (!seat) return "—";
+  return `${seat.code} · ${seat.name}`;
 }
 
 export function PartyCandidateDirectory({
@@ -55,6 +77,9 @@ export function PartyCandidateDirectory({
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<PartyCandidate | null>(null);
   const [resendId, setResendId] = useState<string | null>(null);
+  const [agents, setAgents] = useState<AgentAssignment[]>([]);
+  const [agentsError, setAgentsError] = useState("");
+  const [agentsLoading, setAgentsLoading] = useState(false);
 
   const load = async () => {
     try {
@@ -74,10 +99,44 @@ export function PartyCandidateDirectory({
   }, []);
 
   useEffect(() => {
-    if (!selectedId || !rows.length) return;
+    if (!selectedId) {
+      setSelected(null);
+      return;
+    }
+    if (!rows.length) return;
     const match = rows.find((row) => row.id === selectedId || row.user.id === selectedId);
-    if (match) setSelected(match);
+    setSelected(match || null);
   }, [selectedId, rows]);
+
+  useEffect(() => {
+    if (!selected) {
+      setAgents([]);
+      setAgentsError("");
+      return;
+    }
+    const contestId = selected.assignedContest?.id;
+    let live = true;
+    setAgentsLoading(true);
+    setAgentsError("");
+    api
+      .get("/agents/assignments")
+      .then((data) => {
+        if (!live) return;
+        const list = (Array.isArray(data) ? data : []) as AgentAssignment[];
+        setAgents(contestId ? list.filter((row) => row.contest?.id === contestId) : []);
+      })
+      .catch((err: unknown) => {
+        if (!live) return;
+        setAgents([]);
+        setAgentsError(err instanceof Error ? err.message : "Assigned agents could not be loaded.");
+      })
+      .finally(() => {
+        if (live) setAgentsLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [selected]);
 
   const elections = useMemo(() => {
     const map = new Map<string, string>();
@@ -136,35 +195,115 @@ export function PartyCandidateDirectory({
     navigate(`/party-admin/candidates/${row.id}`);
   }
 
+  if (selectedId) {
+    const status = selected ? setupStatus(selected.user.status) : null;
+    return (
+      <DetailLayout
+        title={selected?.user.fullName || "Candidate"}
+        subtitle={selected ? halqaLabel(selected) : undefined}
+        onBack={() => navigate("/party-admin/candidates")}
+        badge={status ? <SetupBadge tone={status.tone}>{status.label}</SetupBadge> : undefined}
+        actions={
+          selected?.user.status === "INVITED" ? (
+            <button type="button" className="button secondary" disabled={resendId === selected.user.id} onClick={() => resendCredentials(selected)}>
+              {resendId === selected.user.id ? "Sending…" : "Resend credentials"}
+            </button>
+          ) : null
+        }
+      >
+        {loading ? <p role="status">Loading candidate…</p> : null}
+        {error ? <p role="alert">{error}</p> : null}
+        {!loading && !selected ? <p>This candidate could not be found.</p> : null}
+        {selected ? (
+          <>
+            <DetailSection title="Candidate">
+              <DetailGrid
+                items={[
+                  { label: "Candidate name", value: selected.user.fullName },
+                  { label: "Username", value: selected.user.username || "—" },
+                  { label: "Email", value: selected.user.email },
+                  { label: "Phone", value: selected.user.phone || "—" },
+                  { label: "Account status", value: status?.label || "—" },
+                  { label: "Election", value: selected.assignedContest?.constituency.election.title || "Unassigned" },
+                  { label: "Constituency / Halqa", value: halqaLabel(selected) },
+                ]}
+              />
+            </DetailSection>
+            <DetailSection title="Assigned Polling Agents">
+              {agentsLoading ? <p role="status">Loading assigned agents…</p> : null}
+              {agentsError ? <p role="alert">{agentsError}</p> : null}
+              {!agentsLoading && !agentsError && agents.length === 0 ? (
+                <EmptyState title="No assigned polling agents" body="This candidate has no assigned polling agents. Assignment stays with the candidate." />
+              ) : null}
+              {agents.length ? (
+                <div className="setup-table-wrap">
+                  <table className="setup-table">
+                    <thead>
+                      <tr>
+                        <th>Agent Name</th>
+                        <th>Contact / Email</th>
+                        <th>Assigned Polling Station</th>
+                        <th>Constituency / Halqa</th>
+                        <th>Account Status</th>
+                        <th>Reporting Status</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {agents.map((agent) => {
+                        const account = setupStatus(agent.user?.status || "ACTIVE");
+                        const reporting = reportingLabel(agent.reportingStatus);
+                        const station = agent.pollingStation
+                          ? `${agent.pollingStation.stationNumber || "—"} · ${agent.pollingStation.name || "—"}`
+                          : "Unassigned";
+                        const seat = agent.halqa
+                          || (agent.contest?.constituency
+                            ? `${agent.contest.constituency.code} · ${agent.contest.constituency.name}`
+                            : halqaLabel(selected));
+                        return (
+                          <tr key={agent.id}>
+                            <td>{agent.user?.fullName || "—"}</td>
+                            <td>{[agent.user?.email, agent.user?.phone].filter(Boolean).join(" · ") || "—"}</td>
+                            <td><span className="setup-clip" title={station}>{station}</span></td>
+                            <td><span className="setup-clip" title={seat}>{seat}</span></td>
+                            <td><SetupBadge tone={account.tone}>{account.label}</SetupBadge></td>
+                            <td><SetupBadge tone={reporting.tone}>{reporting.label}</SetupBadge></td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              ) : null}
+            </DetailSection>
+          </>
+        ) : null}
+      </DetailLayout>
+    );
+  }
+
   return (
-    <section className="sa-portal ops-panel">
-      <div className="sa-portal-head">
+    <section className="setup-page">
+      <div className="setup-heading">
         <div>
-          <h2>Candidate directory</h2>
-          <p>Candidates for {partyName}. Status reflects account setup, not ballot result.</p>
+          <h1>Candidates</h1>
+          <p>Candidates for {partyName}.</p>
         </div>
-        <div className="sa-head-actions">
+        <div className="setup-actions">
           <button type="button" className="button secondary" onClick={load} disabled={loading}>
             {loading ? "Refreshing…" : "Refresh"}
           </button>
           <Link className="button primary" to="/party-admin/candidates/create">
-            + Add Candidate
+            Add Candidate
           </Link>
         </div>
       </div>
-
-      <div className="ops-panel-head">
-        <h2>Candidates</h2>
-        <div className="ops-search">
-          <input
-            aria-label="Search candidates"
-            placeholder="Search name, username, or constituency"
-            value={search}
-            onChange={(e) => applySearch(e.target.value)}
-          />
-        </div>
-      </div>
-      <div className="ops-context-bar">
+      <div className="setup-toolbar">
+        <input
+          aria-label="Search candidates"
+          placeholder="Search name, username, or constituency"
+          value={search}
+          onChange={(e) => applySearch(e.target.value)}
+        />
         <select aria-label="Filter by election" value={electionId} onChange={(e) => { setElectionId(e.target.value); setPage(1); }}>
           <option value="">All elections</option>
           {elections.map(([id, title]) => (
@@ -182,19 +321,17 @@ export function PartyCandidateDirectory({
           <option value="DEACTIVATED">Deactivated</option>
         </select>
       </div>
-
       {error && <p role="alert">{error}</p>}
       {loading ? <p role="status">Loading records…</p> : null}
-
-      <div className="ops-table-wrap sa-table-wrap">
-        <table className="ops-table sa-table">
+      <div className="setup-table-wrap">
+        <table className="setup-table">
           <thead>
             <tr>
               <th>Candidate Name</th>
               <th>Username</th>
               <th>Election</th>
-              <th>Constituency</th>
-              <th>Status</th>
+              <th>Constituency / Halqa</th>
+              <th>Account Status</th>
               <th>Actions</th>
             </tr>
           </thead>
@@ -212,37 +349,21 @@ export function PartyCandidateDirectory({
             {pageRows.map((row) => {
               const status = setupStatus(row.user.status);
               return (
-                <tr key={row.id} className={selected?.id === row.id ? "is-selected" : undefined}>
+                <tr key={row.id}>
                   <td>
                     <strong>{row.user.fullName}</strong>
                     <div className="sa-cell-meta">{row.user.email}</div>
                   </td>
                   <td>{row.user.username || "—"}</td>
-                  <td>{row.assignedContest?.constituency.election.title || "Unassigned"}</td>
+                  <td><span className="setup-clip" title={row.assignedContest?.constituency.election.title}>{row.assignedContest?.constituency.election.title || "Unassigned"}</span></td>
+                  <td><span className="setup-clip" title={halqaLabel(row)}>{halqaLabel(row)}</span></td>
                   <td>
-                    {row.assignedContest
-                      ? `${row.assignedContest.constituency.code} · ${row.assignedContest.contestTitle}`
-                      : "—"}
+                    <SetupBadge tone={status.tone}>{status.label}</SetupBadge>
                   </td>
                   <td>
-                    <span className={`ops-badge ${status.tone}`}>{status.label}</span>
-                  </td>
-                  <td>
-                    <div className="sa-decision">
-                      <button type="button" className="button secondary small" onClick={() => openDetails(row)}>
-                        View Details
-                      </button>
-                      {row.user.status === "INVITED" ? (
-                        <button
-                          type="button"
-                          className="button secondary small"
-                          disabled={resendId === row.user.id}
-                          onClick={() => resendCredentials(row)}
-                        >
-                          {resendId === row.user.id ? "Sending…" : "Resend credentials"}
-                        </button>
-                      ) : null}
-                    </div>
+                    <button type="button" className="button secondary small" onClick={() => openDetails(row)}>
+                      View Details
+                    </button>
                   </td>
                 </tr>
               );
@@ -250,86 +371,12 @@ export function PartyCandidateDirectory({
           </tbody>
         </table>
       </div>
-
-      {selected && (
-        <div className="ops-panel">
-          <div className="ops-panel-head">
-            <h2>{selected.user.fullName}</h2>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => {
-                setSelected(null);
-                navigate("/party-admin/candidates");
-              }}
-            >
-              Close
-            </button>
-          </div>
-          <dl>
-            <div>
-              <dt>Username</dt>
-              <dd>{selected.user.username || "—"}</dd>
-            </div>
-            <div>
-              <dt>Email</dt>
-              <dd>{selected.user.email}</dd>
-            </div>
-            <div>
-              <dt>Phone</dt>
-              <dd>{selected.user.phone || "—"}</dd>
-            </div>
-            <div>
-              <dt>Account setup</dt>
-              <dd>{setupStatus(selected.user.status).label}</dd>
-            </div>
-            <div>
-              <dt>Election</dt>
-              <dd>{selected.assignedContest?.constituency.election.title || "Unassigned"}</dd>
-            </div>
-            <div>
-              <dt>Constituency</dt>
-              <dd>
-                {selected.assignedContest
-                  ? `${selected.assignedContest.constituency.code} · ${selected.assignedContest.constituency.name}`
-                  : "—"}
-              </dd>
-            </div>
-            <div>
-              <dt>Contest</dt>
-              <dd>{selected.assignedContest?.contestTitle || "—"}</dd>
-            </div>
-          </dl>
-        </div>
-      )}
-
-      <div className="ops-panel-head">
-        <button
-          type="button"
-          className="button secondary"
-          disabled={page === 1}
-          onClick={() => {
-            setPage(page - 1);
-            setSelected(null);
-          }}
-        >
-          Previous
-        </button>
-        <span>
-          Page {page} of {totalPages} · {filtered.length} records
-        </span>
-        <button
-          type="button"
-          className="button secondary"
-          disabled={page >= totalPages}
-          onClick={() => {
-            setPage(page + 1);
-            setSelected(null);
-          }}
-        >
-          Next
-        </button>
-      </div>
+      <SetupPager
+        page={page}
+        pages={totalPages}
+        total={filtered.length}
+        onPage={(next) => setPage(next)}
+      />
     </section>
   );
 }

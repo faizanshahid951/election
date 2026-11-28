@@ -10147,6 +10147,18 @@ tbody tr:hover {
 .party-reported-table {
   overflow-x: auto;
 }
+.party-reported-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.party-reported .setup-table {
+  min-width: 920px;
+}
+.party-reported .setup-table td:last-child,
+.party-reported .setup-table th:last-child {
+  white-space: nowrap;
+}
 .party-reported-details {
   display: grid;
   gap: 12px;
@@ -10421,17 +10433,106 @@ tbody tr:hover {
   }
 }
 
-.contestant-workspace .ops-context-bar {
+.contestant-selects,
+.contestant-filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px;
-  align-items: end;
+  gap: 8px;
+  align-items: center;
 }
-.contestant-workspace .ops-context-bar label {
+.contestant-selects select,
+.contestant-filters input,
+.contestant-filters select,
+.contestant-filters .button {
+  height: 44px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: #17313b;
+  font: inherit;
+}
+.contestant-selects select,
+.contestant-filters select,
+.contestant-filters input {
+  padding: 0 12px;
+}
+.contestant-selects select {
+  flex: 1 1 240px;
+  max-width: 420px;
+}
+.contestant-filters input {
+  flex: 1 1 220px;
+  min-width: 180px;
+}
+.contestant-filters select {
+  flex: 0 1 200px;
+  min-width: 160px;
+}
+.contestant-filters .button {
+  padding: 0 14px;
+}
+.contestant-empty {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  padding: 36px 16px;
+  text-align: center;
+  color: #5d727a;
+}
+.contestant-empty strong {
+  max-width: 28rem;
+  color: #142f39;
+  font-size: 15px;
+  font-weight: 650;
+}
+.contestant-summary-title {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+.contestant-summary {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.contestant-summary article {
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+.contestant-summary span {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.contestant-summary strong {
+  display: block;
+  margin-top: 2px;
+  color: #142f39;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.contestant-details {
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+}
+.contestant-details summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.contestant-details label {
   display: grid;
   gap: 4px;
-  font-size: 13px;
-  font-weight: 600;
+  margin-top: 10px;
 }
 .contestant-form,
 .contestant-import {
@@ -10457,15 +10558,21 @@ tbody tr:hover {
 }
 .contestant-review {
   display: grid;
-  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px 16px;
+  margin: 8px 0 0;
 }
 .contestant-review div {
   display: grid;
-  grid-template-columns: 180px 1fr;
-  gap: 8px;
+  gap: 2px;
 }
 .contestant-review dt {
+  color: var(--muted);
+  font-size: 12px;
   font-weight: 600;
+}
+.contestant-review dd {
+  margin: 0;
 }
 .contestant-cards {
   display: none;
@@ -10485,17 +10592,21 @@ tbody tr:hover {
   color: #b42318;
   font-weight: 600;
 }
+@media (max-width: 1100px) {
+  .contestant-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @media (max-width: 720px) {
-  .contestant-table-wrap {
-    display: none;
+  .contestant-selects select,
+  .contestant-filters input,
+  .contestant-filters select,
+  .contestant-filters .button {
+    flex: 1 1 100%;
+    max-width: none;
   }
-  .contestant-cards {
-    display: grid;
-    gap: 12px;
-  }
-  .contestant-workspace .ops-context-bar,
-  .contestant-workspace .ops-context-bar label {
-    width: 100%;
+  .contestant-summary {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -10517,6 +10628,11 @@ tbody tr:hover {
   font-size: 24px;
   line-height: 1.2;
   letter-spacing: -0.4px;
+}
+.setup-heading p {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 14px;
 }
 .setup-actions,
 .setup-row-actions {

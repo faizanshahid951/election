@@ -148,6 +148,20 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
 
   const title = mode === "dashboard" ? "Overview" : mode === "agents" ? "Agents" : "Candidate requests";
 
+  function refreshDashboard() {
+    setDashboardError("");
+    api
+      .get("/results/party-reported/party")
+      .then((data) => {
+        setDashboard(data);
+        setDashboardError("");
+      })
+      .catch((err) => {
+        setDashboard(null);
+        setDashboardError(err.message || "Authorized results could not be loaded.");
+      });
+  }
+
   if (mode === "create-candidate") {
     return <AddCandidateForm notify={notify} />;
   }
@@ -156,17 +170,24 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
   }
 
   return (
-    <section className="ops-panel">
-      <div className="ops-panel-head">
+    <section className={mode === "dashboard" ? "setup-page" : "ops-panel"}>
+      <div className={mode === "dashboard" ? "setup-heading" : "ops-panel-head"}>
         <div>
           <h1>{title}</h1>
+          {mode === "dashboard" ? <p>Authorized party reporting for {user?.organizationName || "your party"}.</p> : null}
           {mode === "candidate-requests" ? (
             <p>Approve applicants for {user?.organizationName || "your party"}. After approval they sign in with the password they registered.</p>
           ) : null}
         </div>
-        <button className="button secondary" onClick={fetchPending} disabled={loading}>
-          {loading ? "Refreshing..." : "Refresh applications"}
-        </button>
+        {mode === "dashboard" ? (
+          <button className="button secondary" onClick={refreshDashboard}>
+            Refresh
+          </button>
+        ) : (
+          <button className="button secondary" onClick={fetchPending} disabled={loading}>
+            {loading ? "Refreshing..." : "Refresh applications"}
+          </button>
+        )}
       </div>
 
       {activationLink && mode !== "dashboard" ? <p style={{ padding: "0 1.25rem" }}>Activation link: <code>{activationLink}</code></p> : null}
@@ -226,13 +247,14 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
       )}
       {mode === "dashboard" && (
       <div className="party-reported">
-        <h3>{dashboard?.label || "Party-Reported Votes (Partial)"}</h3>
+        <h2>Party-Reported Votes</h2>
+        {dashboard?.label ? <p className="party-reported-note">{dashboard.label}</p> : null}
         {!dashboard && !dashboardError && <p>Loading authorized results…</p>}
         {dashboardError ? <p role="alert">{dashboardError}</p> : null}
         {dashboard ? (
           <>
-            <div className="sa-table-wrap party-reported-table">
-              <table className="sa-table">
+            <div className="setup-table-wrap party-reported-table">
+              <table className="setup-table">
                 <thead>
                   <tr>
                     <th>Halqa</th>
@@ -260,7 +282,7 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
                       <td>
                         <button
                           type="button"
-                          className="button secondary"
+                          className="button secondary small"
                           onClick={async () => {
                             setDetailsError("");
                             try {

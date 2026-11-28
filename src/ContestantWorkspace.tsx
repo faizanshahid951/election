@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "./api";
 import { useShell } from "./AppShell";
-import { EmptyState } from "./ui";
+import { Icon } from "./Icon";
+import { EmptyState, SetupBadge, SetupPager } from "./ui";
 
 type Mode = "list" | "create" | "edit" | "import";
 type Affiliation = "OWN_PARTY" | "OPPOSING_PARTY" | "INDEPENDENT";
@@ -99,6 +100,8 @@ function ContestantScreens({
   const [independentOnly, setIndependentOnly] = useState("");
   const [page, setPage] = useState(1);
   const [pendingRemove, setPendingRemove] = useState<Contestant | null>(null);
+  const [rosterStatus, setRosterStatus] = useState("");
+  const rosterDraft = rosterStatus === "DRAFT";
 
   useEffect(() => {
     api
@@ -156,7 +159,6 @@ function ContestantScreens({
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-  const selectedContest = contests.find((row) => row.id === contestId);
 
   async function remove(row: Contestant) {
     try {
@@ -170,20 +172,28 @@ function ContestantScreens({
   }
 
   return (
-    <section className="sa-portal ops-panel contestant-workspace">
-      <div className="sa-portal-head">
+    <section className="setup-page contestant-workspace">
+      <div className="setup-heading">
         <div>
-          <h2>Election contestants</h2>
-          <p>Manage your party roster, opposing contestants, and independents for one constituency.</p>
+          <h1>Election Contestants</h1>
+          <p>Manage candidates competing in each constituency.</p>
         </div>
         {mode === "list" ? (
-          <div className="sa-head-actions">
-            <Link className="button secondary" to={`/party-admin/contestants/import${scoped}`}>
-              Import Contestants
-            </Link>
-            <Link className="button primary" to={`/party-admin/contestants/new${scoped}`}>
-              Add Contestant
-            </Link>
+          <div className="setup-actions">
+            {rosterDraft ? (
+              <>
+                <Link className="button secondary" to={`/party-admin/contestants/import${scoped}`}>
+                  Import Contestants
+                </Link>
+                <Link className="button primary" to={`/party-admin/contestants/new${scoped}`}>
+                  Add Contestant
+                </Link>
+              </>
+            ) : rosterStatus === "LOCKED" ? (
+              <span className="contestant-note">Add and import are unavailable. Accepted results reference this roster.</span>
+            ) : rosterStatus === "PUBLISHED" ? (
+              <span className="contestant-note">Return this published roster to draft before adding or importing contestants.</span>
+            ) : null}
           </div>
         ) : (
           <Link className="button secondary" to={`/party-admin/contestants${scoped}`}>
@@ -217,7 +227,9 @@ function ContestantScreens({
       ) : null}
 
       {error ? <p className="form-error">{error}</p> : null}
-      {mode === "list" && contestId ? <RosterPublishPanel contestId={contestId} rows={rows} notify={notify} onChanged={() => loadRoster()} /> : null}
+      {mode === "list" && contestId ? (
+        <RosterPublishPanel contestId={contestId} rows={rows} notify={notify} onChanged={() => loadRoster()} onStatus={setRosterStatus} />
+      ) : null}
 
       {mode === "create" ? (
         <ContestantForm
@@ -234,104 +246,94 @@ function ContestantScreens({
 
       {mode === "list" ? (
         <>
-          <div className="ops-panel-head">
-            <h2>{selectedContest ? `${selectedContest.constituency.code} roster` : "Roster"}</h2>
-            <div className="ops-search">
-              <input
-                aria-label="Search contestants"
-                placeholder="Search name, party, or symbol"
-                value={search}
-                onChange={(event) => {
-                  setSearch(event.target.value);
-                  setPage(1);
-                }}
-              />
-            </div>
-          </div>
-          <div className="ops-context-bar">
-            <select aria-label="Affiliation filter" value={affiliation} onChange={(event) => { setAffiliation(event.target.value); setPage(1); }}>
-              <option value="">All affiliations</option>
-              <option value="OWN_PARTY">Own party</option>
-              <option value="OPPOSING_PARTY">Opposing party</option>
-              <option value="INDEPENDENT">Independent</option>
-            </select>
-            <select aria-label="Independent filter" value={independentOnly} onChange={(event) => { setIndependentOnly(event.target.value); setPage(1); }}>
-              <option value="">Party and independent</option>
-              <option value="only">Independent only</option>
-              <option value="exclude">Hide independents</option>
-            </select>
-            <button type="button" className="button secondary" onClick={() => loadRoster()} disabled={loading || !contestId}>
-              {loading ? "Refreshing…" : "Refresh"}
-            </button>
-          </div>
-
           {!contestId ? (
-            <EmptyState title="Select a constituency" body="Choose an authorized election and halqa to view that roster." />
-          ) : loading ? (
-            <p className="route-loading">Loading contestants…</p>
-          ) : pageRows.length === 0 ? (
-            <EmptyState title="No contestants" body="Add a contestant or import a CSV or XLSX file for this constituency." />
+            <div className="contestant-empty">
+              <Icon name="clipboard" size={28} />
+              <strong>Select an election and constituency to view the contestants.</strong>
+            </div>
           ) : (
             <>
-              <div className="ops-table-wrap contestant-table-wrap">
-                <table className="ops-table sa-table">
-                  <thead>
-                    <tr>
-                      <th>Ballot / Form-45 Order</th>
-                      <th>Contestant Name</th>
-                      <th>Political Affiliation</th>
-                      <th>Election Symbol</th>
-                      <th>Type</th>
-                      <th>Roster Status</th>
-                      <th>Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {pageRows.map((row) => (
-                      <tr key={row.id} className={row.isIndependent ? "is-independent" : undefined}>
-                        <td>{row.ballotNumber}</td>
-                        <td>{row.displayName}</td>
-                        <td>{row.partyName}</td>
-                        <td>{row.symbol || "—"}</td>
-                        <td>
-                          <span className={`ops-badge ${row.isIndependent ? "amber" : row.affiliation === "OWN_PARTY" ? "green" : "gray"}`}>
-                            {typeLabel(row.affiliation)}
-                          </span>
-                        </td>
-                        <td>{row.locked ? "Referenced by results" : row.status === "ACTIVE" ? "Active" : row.status}</td>
-                        <td>
-                          <Link className="button secondary" to={`/party-admin/contestants/${row.id}`}>
-                            Edit
-                          </Link>
-                          <button type="button" className="button secondary" disabled={row.locked} onClick={() => setPendingRemove(row)}>
-                            Remove
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="contestant-filters">
+                <input
+                  aria-label="Search contestants"
+                  placeholder="Search name, party, or symbol"
+                  value={search}
+                  onChange={(event) => {
+                    setSearch(event.target.value);
+                    setPage(1);
+                  }}
+                />
+                <select aria-label="Political affiliation" value={affiliation} onChange={(event) => { setAffiliation(event.target.value); setPage(1); }}>
+                  <option value="">All affiliations</option>
+                  <option value="OWN_PARTY">Own party</option>
+                  <option value="OPPOSING_PARTY">Opposing party</option>
+                  <option value="INDEPENDENT">Independent</option>
+                </select>
+                <select aria-label="Party or independent" value={independentOnly} onChange={(event) => { setIndependentOnly(event.target.value); setPage(1); }}>
+                  <option value="">Party and independent</option>
+                  <option value="only">Independent only</option>
+                  <option value="exclude">Party contestants</option>
+                </select>
+                <button type="button" className="button secondary" onClick={() => loadRoster()} disabled={loading}>
+                  {loading ? "Refreshing…" : "Refresh"}
+                </button>
               </div>
-              <div className="contestant-cards">
-                {pageRows.map((row) => (
-                  <article key={row.id} className={`contestant-card ${row.isIndependent ? "is-independent" : ""}`}>
-                    <strong>{row.displayName}</strong>
-                    <p>Order {row.ballotNumber} · {row.partyName} · {row.symbol || "No symbol yet"}</p>
-                    <p>{typeLabel(row.affiliation)} · {row.locked ? "Referenced by results" : "Active"}</p>
-                    <div className="sa-head-actions">
-                      <Link className="button secondary" to={`/party-admin/contestants/${row.id}`}>Edit</Link>
-                      <button type="button" className="button secondary" disabled={row.locked} onClick={() => setPendingRemove(row)}>Remove</button>
-                    </div>
-                  </article>
-                ))}
-              </div>
-              <div className="ops-table-footer">
-                <span>
-                  {filtered.length} contestant{filtered.length === 1 ? "" : "s"} · page {page} of {totalPages}
-                </span>
-                <button type="button" disabled={page <= 1} onClick={() => setPage((value) => value - 1)}>Previous</button>
-                <button type="button" disabled={page >= totalPages} onClick={() => setPage((value) => value + 1)}>Next</button>
-              </div>
+              {loading ? <p role="status">Loading contestants…</p> : null}
+              {!loading && pageRows.length === 0 ? (
+                <EmptyState title="No contestants" body={rows.length ? "No contestants match these filters." : "Add a contestant or import a file for this constituency."} />
+              ) : null}
+              {pageRows.length ? (
+                <>
+                  <div className="setup-table-wrap contestant-table-wrap">
+                    <table className="setup-table">
+                      <thead>
+                        <tr>
+                          <th>Ballot / Form-45 Order</th>
+                          <th>Contestant Name</th>
+                          <th>Political Party / Independent</th>
+                          <th>Election Symbol</th>
+                          <th>Type</th>
+                          <th>Roster Status</th>
+                          <th>Actions</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {pageRows.map((row) => (
+                          <tr key={row.id}>
+                            <td>{row.ballotNumber}</td>
+                            <td>{row.displayName}</td>
+                            <td>{row.partyName}</td>
+                            <td>{row.symbol || "—"}</td>
+                            <td>
+                              <SetupBadge tone={row.isIndependent ? "amber" : row.affiliation === "OWN_PARTY" ? "green" : "gray"}>
+                                {typeLabel(row.affiliation)}
+                              </SetupBadge>
+                            </td>
+                            <td>
+                              {row.locked || rosterStatus === "LOCKED" ? (
+                                <SetupBadge tone="amber">Referenced by Results</SetupBadge>
+                              ) : (
+                                <SetupBadge tone="gray">{row.status === "ACTIVE" ? "Active" : row.status}</SetupBadge>
+                              )}
+                            </td>
+                            <td>
+                              <div className="setup-row-actions">
+                                <Link className="button secondary small" to={`/party-admin/contestants/${row.id}${scoped}`}>
+                                  {row.locked || rosterStatus === "LOCKED" || rosterStatus === "PUBLISHED" ? "View" : "Edit"}
+                                </Link>
+                                <button type="button" className="button secondary small" disabled={!rosterDraft || row.locked} title={!rosterDraft || row.locked ? "This contestant cannot be removed while the roster is published, locked, or referenced by results." : undefined} onClick={() => setPendingRemove(row)}>
+                                  Remove
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  <SetupPager page={page} pages={totalPages} total={filtered.length} onPage={setPage} />
+                </>
+              ) : null}
             </>
           )}
 
@@ -367,33 +369,27 @@ function ContestSelectors({
   onContest: (value: string) => void;
 }) {
   return (
-    <div className="ops-context-bar">
-      <label>
-        Election
-        <select aria-label="Election" value={electionId} onChange={(event) => onElection(event.target.value)}>
-          <option value="">Select an authorized election</option>
-          {elections.map((row) => (
+    <div className="contestant-selects">
+      <select aria-label="Election" value={electionId} onChange={(event) => onElection(event.target.value)}>
+        <option value="">Select an authorized election</option>
+        {elections.map((row) => (
+          <option key={row.id} value={row.id}>
+            {row.title} · {row.type === "NATIONAL_ASSEMBLY" ? "National Assembly" : row.type === "PROVINCIAL_ASSEMBLY" ? "Provincial Assembly" : row.type}
+          </option>
+        ))}
+      </select>
+      <select aria-label="Constituency / Halqa" value={contestId} onChange={(event) => onContest(event.target.value)} disabled={!electionId}>
+        <option value="">Select a halqa</option>
+        {contests.map((row) => {
+          const shared = contests.filter((item) => item.constituency.id === row.constituency.id).length > 1;
+          return (
             <option key={row.id} value={row.id}>
-              {row.title} · {row.type === "NATIONAL_ASSEMBLY" ? "National Assembly" : row.type === "PROVINCIAL_ASSEMBLY" ? "Provincial Assembly" : row.type}
+              {row.constituency.code} · {row.constituency.name}
+              {shared ? ` · ${row.contestTitle}` : ""}
             </option>
-          ))}
-        </select>
-      </label>
-      <label>
-        Constituency / Halqa
-        <select aria-label="Constituency" value={contestId} onChange={(event) => onContest(event.target.value)} disabled={!electionId}>
-          <option value="">Select a halqa</option>
-          {contests.map((row) => {
-            const shared = contests.filter((item) => item.constituency.id === row.constituency.id).length > 1;
-            return (
-              <option key={row.id} value={row.id}>
-                {row.constituency.code} · {row.constituency.name}
-                {shared ? ` · ${row.contestTitle}` : ""}
-              </option>
-            );
-          })}
-        </select>
-      </label>
+          );
+        })}
+      </select>
     </div>
   );
 }
@@ -417,6 +413,7 @@ function ContestantForm({
   const [fieldError, setFieldError] = useState("");
   const [confirmed, setConfirmed] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [rosterState, setRosterState] = useState("");
   const [affiliation, setAffiliation] = useState<Affiliation>("OPPOSING_PARTY");
   const [displayName, setDisplayName] = useState("");
   const [partyName, setPartyName] = useState("");
@@ -456,7 +453,27 @@ function ContestantForm({
       .finally(() => setLoading(false));
   }, [contestantId]);
 
+  useEffect(() => {
+    if (!selectedContest) {
+      setRosterState("");
+      return;
+    }
+    let live = true;
+    api
+      .get(`/party/contestants/roster?contestId=${encodeURIComponent(selectedContest)}`)
+      .then((data: RosterReview) => {
+        if (live) setRosterState(data.status);
+      })
+      .catch(() => {
+        if (live) setRosterState("");
+      });
+    return () => {
+      live = false;
+    };
+  }, [selectedContest]);
+
   const ownOptions = candidates.filter((row) => row.assignedContest?.id === selectedContest);
+  const frozen = locked || rosterState === "LOCKED" || rosterState === "PUBLISHED";
 
   async function submit(event: FormEvent) {
     event.preventDefault();
@@ -566,12 +583,12 @@ function ContestantForm({
       ) : null}
       <label>
         <span>Full name</span>
-        <input aria-label="Full name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} required disabled={locked} />
+        <input aria-label="Full name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} required disabled={frozen} />
       </label>
       {affiliation === "OPPOSING_PARTY" ? (
         <label>
           <span>Political party name</span>
-          <input aria-label="Political party name" value={partyName} onChange={(event) => setPartyName(event.target.value)} required disabled={locked} />
+          <input aria-label="Political party name" value={partyName} onChange={(event) => setPartyName(event.target.value)} required disabled={frozen} />
         </label>
       ) : (
         <label>
@@ -581,16 +598,17 @@ function ContestantForm({
       )}
       <label>
         <span>Election symbol</span>
-        <input aria-label="Election symbol" value={symbol} onChange={(event) => setSymbol(event.target.value)} placeholder="Optional until verified" disabled={locked} />
+        <input aria-label="Election symbol" value={symbol} onChange={(event) => setSymbol(event.target.value)} placeholder="Optional until verified" disabled={frozen} />
       </label>
       <label>
         <span>Ballot / Form-45 order</span>
-        <input aria-label="Ballot order" inputMode="numeric" value={ballotNumber} onChange={(event) => setBallotNumber(event.target.value)} placeholder="Assigned if left blank" disabled={locked} />
+        <input aria-label="Ballot order" inputMode="numeric" value={ballotNumber} onChange={(event) => setBallotNumber(event.target.value)} placeholder="Assigned if left blank" disabled={frozen} />
       </label>
       {affiliation === "INDEPENDENT" ? <p className="contestant-note">Independent contestants are separate roster records. This does not create a login.</p> : null}
       {affiliation !== "OWN_PARTY" && !contestantId ? <p className="contestant-note">Opposing and independent contestants are roster entries only. No username or password is created.</p> : null}
-      {locked ? <p className="form-error">This contestant is referenced by result records and cannot be changed.</p> : null}
-      {contestantId && !locked ? (
+      {locked || rosterState === "LOCKED" ? <p className="form-error">This roster is locked because accepted results reference it. Identity, affiliation, and ballot order stay unchanged.</p> : null}
+      {rosterState === "PUBLISHED" && !locked ? <p className="form-error">This roster is published. Return it to draft before changing contestants.</p> : null}
+      {contestantId && !frozen ? (
         <label className="full contestant-check">
           <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
           I confirm these roster changes.
@@ -599,7 +617,7 @@ function ContestantForm({
       {fieldError ? <p className="form-error">{fieldError}</p> : null}
       {error ? <p className="form-error">{error}</p> : null}
       <div className="sa-head-actions">
-        <button className="button primary" type="submit" disabled={submitting || locked}>
+        <button className="button primary" type="submit" disabled={submitting || frozen}>
           {submitting ? "Saving…" : contestantId ? "Save contestant" : "Add contestant"}
         </button>
       </div>
@@ -623,16 +641,24 @@ type RosterReview = {
   publishedAt: string | null;
 };
 
+function rosterBadge(status: RosterReview["status"]) {
+  if (status === "LOCKED") return { label: "Locked", tone: "amber" };
+  if (status === "PUBLISHED") return { label: "Published", tone: "green" };
+  return { label: "Draft", tone: "gray" };
+}
+
 function RosterPublishPanel({
   contestId,
   rows,
   notify,
   onChanged,
+  onStatus,
 }: {
   contestId: string;
   rows: Contestant[];
   notify: (message: string) => void;
   onChanged: () => void;
+  onStatus: (status: string) => void;
 }) {
   const [review, setReview] = useState<RosterReview | null>(null);
   const [confirmed, setConfirmed] = useState(false);
@@ -648,6 +674,7 @@ function RosterPublishPanel({
     try {
       const data = await api.get(`/party/contestants/roster?contestId=${encodeURIComponent(contestId)}`);
       setReview(data);
+      onStatus(data.status);
       setConfirmed(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not review the roster.");
@@ -668,6 +695,7 @@ function RosterPublishPanel({
         completenessAcknowledged: completeness,
       });
       setReview(data);
+      onStatus(data.status);
       notify(data.status === "LOCKED" ? "Roster published and locked because results already reference it." : "Contestant list published.");
       onChanged();
     } catch (err) {
@@ -682,7 +710,7 @@ function RosterPublishPanel({
     setError("");
     try {
       await api.post("/party/contestants/roster/revise", { contestId });
-      setReview(null);
+      onStatus("DRAFT");
       notify("Roster returned to draft.");
       onChanged();
     } catch (err) {
@@ -692,28 +720,43 @@ function RosterPublishPanel({
     }
   }
 
+  useEffect(() => {
+    loadReview();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [contestId, rows.length]);
+
+  const badge = review ? rosterBadge(review.status) : null;
   return (
-    <section className="contestant-confirm" aria-labelledby="roster-publish-title">
-      <strong id="roster-publish-title">Review roster</strong>
-      <p>
-        {rows.length} contestant{rows.length === 1 ? "" : "s"} loaded.
-        {review ? ` Status: ${review.status}. Version ${review.version}.` : " The list is not published until you review and confirm it."}
-      </p>
+    <section className="contestant-summary-wrap" aria-labelledby="roster-publish-title">
+      <h2 id="roster-publish-title" className="contestant-summary-title">Roster summary</h2>
       {!review ? (
-        <button type="button" className="button primary" onClick={loadReview} disabled={busy || !rows.length}>
-          {busy ? "Reviewing…" : "Review Roster"}
-        </button>
+        <p>{busy ? "Loading roster summary…" : "Roster summary is not available yet."}</p>
       ) : (
         <>
-          <dl className="contestant-review">
-            <div><dt>Election</dt><dd>{review.electionTitle}</dd></div>
-            <div><dt>Constituency</dt><dd>{review.constituencyCode} · {review.constituencyName}</dd></div>
-            <div><dt>Total contestants</dt><dd>{review.total}</dd></div>
-            <div><dt>Own candidate</dt><dd>{review.ownCandidate?.displayName || "Not linked"}</dd></div>
-            <div><dt>Opposing contestants</dt><dd>{review.opposing.length ? review.opposing.map((row) => `${row.displayName} (${row.partyName})`).join(", ") : "None"}</dd></div>
-            <div><dt>Independent contestants</dt><dd>{review.independents.length ? review.independents.map((row) => row.displayName).join(", ") : "None"}</dd></div>
-            <div><dt>Official verification</dt><dd>{review.officiallyVerified ? "Verified" : "Not officially verified"}</dd></div>
-          </dl>
+          <div className="contestant-summary">
+            <article><span>Total contestants</span><strong>{review.total}</strong></article>
+            <article><span>Own candidate</span><strong>{review.ownCandidate?.displayName || "Not linked"}</strong></article>
+            <article><span>Opposing contestants</span><strong>{review.opposing.length}</strong></article>
+            <article><span>Independent contestants</span><strong>{review.independents.length}</strong></article>
+            <article><span>Roster status</span><strong><SetupBadge tone={badge?.tone === "green" ? "green" : badge?.tone === "amber" ? "amber" : "gray"}>{badge?.label}</SetupBadge></strong></article>
+            <article><span>Roster version</span><strong>{review.version}</strong></article>
+          </div>
+          <details className="contestant-details">
+            <summary>Publication and verification</summary>
+            <dl className="contestant-review">
+              <div><dt>Official verification</dt><dd>{review.officiallyVerified ? "Officially Verified" : "Not officially verified"}</dd></div>
+              <div>
+                <dt>Publication</dt>
+                <dd>
+                  {review.status === "DRAFT"
+                    ? "Not published"
+                    : `Published${review.publisher ? ` by ${review.publisher}` : ""}${review.publishedAt ? ` · ${new Date(review.publishedAt).toLocaleString()}` : ""}`}
+                </dd>
+              </div>
+              {review.status === "LOCKED" ? (
+                <div><dt>Referenced by results</dt><dd>Accepted results reference this roster. Identity and ballot order stay fixed.</dd></div>
+              ) : null}
+            </dl>
           {review.issues.length ? (
             <ul className="form-error">
               {review.issues.map((issue) => <li key={issue}>{issue}</li>)}
@@ -748,15 +791,11 @@ function RosterPublishPanel({
                 {busy ? "Publishing…" : "Publish Contestant List"}
               </button>
             </>
-          ) : (
-            <p>
-              Published by {review.publisher || "Party Admin"}{review.publishedAt ? ` at ${new Date(review.publishedAt).toLocaleString()}` : ""}.
-              {review.status === "LOCKED" ? " Accepted results reference this roster, so identity and order stay fixed." : ""}
-            </p>
-          )}
+          ) : null}
           {review.status === "PUBLISHED" ? (
             <button type="button" className="button secondary" onClick={revise} disabled={busy}>Return to draft</button>
           ) : null}
+          </details>
         </>
       )}
       {error ? <p className="form-error">{error}</p> : null}
@@ -770,6 +809,18 @@ function ContestantImport({ contestId, notify }: { contestId: string; notify: (m
   const [history, setHistory] = useState<ImportHistory[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [rosterStatus, setRosterStatus] = useState("");
+
+  useEffect(() => {
+    if (!contestId) {
+      setRosterStatus("");
+      return;
+    }
+    api
+      .get(`/party/contestants/roster?contestId=${encodeURIComponent(contestId)}`)
+      .then((data: RosterReview) => setRosterStatus(data.status))
+      .catch(() => setRosterStatus(""));
+  }, [contestId]);
 
   useEffect(() => {
     if (!contestId) {
@@ -829,6 +880,16 @@ function ContestantImport({ contestId, notify }: { contestId: string; notify: (m
     } finally {
       setBusy(false);
     }
+  }
+
+  if (rosterStatus && rosterStatus !== "DRAFT") {
+    return (
+      <p className="form-error">
+        {rosterStatus === "LOCKED"
+          ? "This roster is locked because accepted results reference it. Import is not available."
+          : "Return the published roster to draft before importing contestants."}
+      </p>
+    );
   }
 
   return (

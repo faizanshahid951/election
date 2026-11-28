@@ -60,18 +60,12 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
   PARTY_ADMIN: [
     { section: "Workspace", label: "Overview", icon: "home", to: "/party-admin/dashboard", end: true },
     { label: "Elections", icon: "elections", to: "/party-admin/elections" },
-    { label: "Constituencies", icon: "map", to: "/party-admin/constituencies" },
     { label: "Candidates", icon: "candidates", to: "/party-admin/candidates" },
     { label: "Election Contestants", icon: "clipboard", to: "/party-admin/contestants" },
-    { label: "Agents", icon: "people", to: "/party-admin/agents" },
     { label: "Polling Stations", icon: "stations", to: "/party-admin/stations" },
-    { label: "Teams & Appointments", icon: "people", to: "/party-admin/teams" },
     { section: "Operations", label: "Results", icon: "activity", to: "/party-admin/results" },
     { label: "Verification", icon: "verification", to: "/party-admin/verification" },
-    { label: "Reports", icon: "reports", to: "/party-admin/reports" },
     { section: "Administration", label: "Activity Log", icon: "clipboard", to: "/party-admin/activity-log" },
-    { label: "Settings", icon: "settings", to: "/party-admin/settings" },
-    { label: "Profile", icon: "people", to: "/party-admin/profile" },
   ],
   CANDIDATE: [
     { label: "Overview", icon: "home", to: "/candidate/dashboard", end: true },

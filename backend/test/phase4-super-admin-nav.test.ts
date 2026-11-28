@@ -58,7 +58,12 @@ async function main() {
     labels.join(', '),
   );
   const partyNav = routing.split('PARTY_ADMIN: [')[1].split('CANDIDATE:')[0];
-  record('Party Admin navigation still includes candidates, results, and reports', /Candidates/.test(partyNav) && /Results/.test(partyNav) && /Reports/.test(partyNav));
+  const partyLabels = [...partyNav.matchAll(/label: "([^"]+)"/g)].map((match) => match[1]);
+  record(
+    'Party Admin sidebar keeps workspace, results, verification, and activity',
+    partyLabels.join('|') === 'Overview|Elections|Candidates|Election Contestants|Polling Stations|Results|Verification|Activity Log',
+    partyLabels.join(', '),
+  );
   const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
   const superRoutes = app.split('path="super-admin"')[1].split('path="party-admin"')[0];
   record(

@@ -592,6 +592,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
   const [seatError, setSeatError] = useState("");
   const role = authStorage.getUser()?.role,
     admin = role === "SUPER_ADMIN";
+  const electionTable = admin || (role === "PARTY_ADMIN" && area === "elections");
   const showingElection = area === "elections" && Boolean(selectedId);
   const showingSeat = admin && area === "constituencies" && Boolean(selectedId);
   useEffect(() => {
@@ -774,8 +775,8 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
           onClose={() => setEditing(false)}
         />
       )}
-      {!showingElection && !showingSeat && <section className={admin ? "setup-panel" : "ops-panel"}>
-        {admin ? (
+      {!showingElection && !showingSeat && <section className={electionTable ? "setup-panel" : "ops-panel"}>
+        {electionTable ? (
           <div className="setup-toolbar">
             <input
               aria-label={area === "elections" ? "Search Elections" : "Search Constituencies"}
@@ -856,7 +857,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
         ) : !rows.length && !error ? (
           <p>No matching records.</p>
         ) : null}
-        {admin ? (
+        {electionTable ? (
           <div className="setup-table-wrap">
             <table className="setup-table">
               <thead>
@@ -886,7 +887,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                 {!loading && !rows.length ? (
                   <tr>
                     <td colSpan={area === "elections" ? 5 : 7}>
-                      <EmptyState title="No matching records" body="Adjust the search or filters, or add a new record." />
+                      <EmptyState title="No matching records" body={admin ? "Adjust the search or filters, or add a new record." : "No authorized elections match this search."} />
                     </td>
                   </tr>
                 ) : (
@@ -940,7 +941,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
             </table>
           </div>
         ) : null}
-        {!admin ? <div className={area === "elections" ? "election-cards" : "candidate-directory"}>
+        {!electionTable ? <div className={area === "elections" ? "election-cards" : "candidate-directory"}>
           {rows.map((row) => (
             <article className={area === "elections" ? "election-card" : undefined} key={row.id}>
               <div className="candidate-card-head">
@@ -1025,7 +1026,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
             )}
           </div>
         )}
-        {admin ? (
+        {electionTable ? (
           <SetupPager
             page={page}
             pages={Math.max(1, Math.ceil(total / 20))}

@@ -107,11 +107,11 @@ export function StationWorkspace({
               the shared stations for your contest. Assign your own party agents.
             </p>
           ) : user?.role === "PARTY_ADMIN" ? (
-            <p>Shared master stations are created by Super Admin. Assign agents from your own party.</p>
+            <p>Authorized polling stations and the agents assigned to them. Assignment stays with the candidate.</p>
           ) : null}
         </div>
       </div> : null}
-      {!setup && !isCandidate ? (
+      {!setup && !isCandidate && user?.role !== "PARTY_ADMIN" ? (
       <div className="ops-context-bar">
         <label>
           Election, constituency and contest{" "}
@@ -133,7 +133,7 @@ export function StationWorkspace({
           teams={teams}
           stationMode={stationMode}
           selectedStationId={selectedStationId}
-          toolbar={setup ? (
+          toolbar={!teams && (setup || user?.role === "PARTY_ADMIN") ? (
         <>
           <select
             aria-label="Election"
@@ -199,7 +199,8 @@ function StationPanel({
     base = "/polling/contests/" + context.id;
   const writable = role !== "POLLING_AGENT" && context.constituency.election.status !== "ARCHIVED",
     canManageStations = writable && role === "SUPER_ADMIN",
-    canAssign = writable && role !== "SUPER_ADMIN";
+    canAssign = writable && role === "CANDIDATE";
+  const partyView = role === "PARTY_ADMIN" && !teams;
   const [stations, setStations] = useState<Station[]>([]),
     [agents, setAgents] = useState<Agent[]>([]),
     [version, reload] = useState(0);
@@ -362,7 +363,7 @@ function StationPanel({
   const pageSize = 20;
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);
-  const visible = setup ? filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize) : filtered;
+  const visible = setup || partyView ? filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize) : filtered;
   const content = (
     <>
       {setup ? (
@@ -387,7 +388,7 @@ function StationPanel({
           ) : null}
         </div>
       ) : null}
-      {setup ? (
+      {setup || partyView ? (
         <article className="setup-stat station-setup-total">
           <span>Total Polling Stations</span>
           <strong>{stations.length}</strong>
@@ -415,8 +416,8 @@ function StationPanel({
         ))}
       </div>
       )}
-      <section className={setup ? "setup-panel station-setup-panel" : "ops-panel"}>
-        {setup ? (
+      <section className={setup || partyView ? "setup-panel station-setup-panel" : "ops-panel"}>
+        {setup || partyView ? (
           <div className="station-setup-toolbar">
             {toolbar}
             <input
@@ -431,7 +432,7 @@ function StationPanel({
             />
           </div>
         ) : null}
-        {!setup ? <div className="ops-panel-head">
+        {!setup && !partyView ? <div className="ops-panel-head">
           <h2>{teams ? "Station appointment matrix" : "Polling stations"}</h2>
           <div className="ops-title-actions">
             {canManageStations && !setup && (
@@ -506,10 +507,20 @@ function StationPanel({
             {mode === "details" && station && (
               <>
                 <dl>
-                  {setup ? (
+                  {setup || partyView ? (
                     <div>
                       <dt>Constituency / Halqa</dt>
                       <dd>{halqa}</dd>
+                    </div>
+                  ) : null}
+                  {partyView ? (
+                    <div>
+                      <dt>Assigned Agents</dt>
+                      <dd>
+                        {station.assignments.length
+                          ? station.assignments.map((assignment) => assignment.user.fullName).join(", ")
+                          : "Unassigned"}
+                      </dd>
                     </div>
                   ) : null}
                   {Object.entries(fields).map(([key, label]) => (
@@ -708,10 +719,10 @@ function StationPanel({
         {loading ? (
           <p role="status">Loading stations…</p>
         ) : !filtered.length ? (
-          setup ? <EmptyState title="No matching stations" body="Adjust the search or add a station for this constituency." /> : <p>No matching stations.</p>
+          setup || partyView ? <EmptyState title="No matching stations" body={setup ? "Adjust the search or add a station for this constituency." : "Adjust the election, halqa, or search."} /> : <p>No matching stations.</p>
         ) : (
-          <div className={setup ? "setup-table-wrap" : "ops-table-wrap sa-table-wrap"}>
-            <table className={isCandidate ? "sa-table" : setup ? "setup-table" : "ops-table"}>
+          <div className={setup || partyView ? "setup-table-wrap" : "ops-table-wrap sa-table-wrap"}>
+            <table className={isCandidate ? "sa-table" : setup || partyView ? "setup-table" : "ops-table"}>
               <thead>
                 <tr>
                   {isCandidate ? (
@@ -723,6 +734,14 @@ function StationPanel({
                       <th>Reported Candidate Votes</th>
                       <th>Reporting Status</th>
                       <th>Form-45 Evidence Status</th>
+                      <th>Actions</th>
+                    </>
+                  ) : partyView ? (
+                    <>
+                      <th>Station Number / Name</th>
+                      <th>Constituency / Halqa</th>
+                      <th>District</th>
+                      <th>Assigned Agents</th>
                       <th>Actions</th>
                     </>
                   ) : setup ? (
@@ -773,6 +792,23 @@ function StationPanel({
                               Assign
                             </button>
                           ) : null}
+                        </td>
+                      </>
+                    ) : partyView ? (
+                      <>
+                        <td>
+                          <strong>{s.stationNumber}</strong>
+                          <div className="sa-cell-meta setup-clip" title={s.name}>{s.name}</div>
+                        </td>
+                        <td><span className="setup-clip" title={halqa}>{halqa}</span></td>
+                        <td>{s.district}</td>
+                        <td>
+                          {s.assignments.length
+                            ? s.assignments.map((assignment) => assignment.user.fullName).join(", ")
+                            : "Unassigned"}
+                        </td>
+                        <td>
+                          <button className="button secondary small" onClick={() => open("details", s)}>View Details</button>
                         </td>
                       </>
                     ) : setup ? (
@@ -845,7 +881,7 @@ function StationPanel({
             </table>
           </div>
         )}
-        {setup ? <SetupPager page={currentPage} pages={pages} total={filtered.length} onPage={setPage} /> : null}
+        {setup || partyView ? <SetupPager page={currentPage} pages={pages} total={filtered.length} onPage={setPage} /> : null}
       </section>
     </>
   );
