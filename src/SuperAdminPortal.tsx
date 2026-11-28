@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "./api";
-import { EmptyState, SetupBadge, SetupPager } from "./ui";
+import { EmptyState, SetupBadge, SetupPager, DetailLayout, DetailSection, DetailGrid } from "./ui";
 import { AddPartyForm } from "./AddPartyForm";
 
 type PartyAdminUser = {
@@ -158,6 +158,106 @@ export function SuperAdminPortal({
     }
   }
 
+  if (selectedPartyId) {
+    const partyStatus = selectedParty ? setupStatus(selectedParty.status) : null;
+    const tone = selectedParty?.status === "ACTIVE" ? "green" : selectedParty?.status === "SUSPENDED" ? "red" : "gray";
+    return (
+      <DetailLayout
+        title={selectedParty?.name || "Party"}
+        subtitle={selectedParty?.code}
+        onBack={() => {
+          setSelectedParty(null);
+          setSelectedAdminId(null);
+          navigate("/super-admin/parties");
+        }}
+        badge={partyStatus ? <SetupBadge tone={tone}>{partyStatus.label}</SetupBadge> : undefined}
+        actions={
+          selectedParty ? (
+            <button
+              type="button"
+              className="button secondary"
+              disabled={busyId === selectedParty.id}
+              onClick={() => handleToggleStatus(selectedParty.id, selectedParty.status)}
+            >
+              {busyId === selectedParty.id ? "Updating…" : selectedParty.status === "ACTIVE" ? "Suspend" : "Activate"}
+            </button>
+          ) : null
+        }
+      >
+        {loading && !selectedParty ? <p role="status">Loading party…</p> : null}
+        {!loading && !selectedParty ? <p role="alert">This party could not be found.</p> : null}
+        {selectedParty ? (
+          <>
+            <DetailSection title="Party identity">
+              <DetailGrid
+                items={[
+                  { label: "Name", value: selectedParty.name },
+                  { label: "Code", value: selectedParty.code },
+                  { label: "Election symbol", value: selectedParty.officialSymbol || "—" },
+                  { label: "Status", value: partyStatus?.label || selectedParty.status },
+                  { label: "Dataset", value: selectedParty.isSynthetic ? "Demonstration" : "Reference" },
+                ]}
+              />
+            </DetailSection>
+            <DetailSection title="Party Admins">
+              <div className="setup-table-wrap" id="party-admins">
+                <table className="setup-table">
+                  <thead>
+                    <tr>
+                      <th>Admin</th>
+                      <th>Username</th>
+                      <th>Account</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {partyAdmins(selectedParty).length === 0 ? (
+                      <tr>
+                        <td colSpan={4}>No Party Admin is associated with this party.</td>
+                      </tr>
+                    ) : (
+                      partyAdmins(selectedParty).map((admin) => {
+                        const status = setupStatus(admin.status);
+                        return (
+                          <tr key={admin.id}>
+                            <td>
+                              <strong>{admin.fullName}</strong>
+                              <div className="sa-cell-meta">{admin.email}</div>
+                            </td>
+                            <td>{admin.username || "—"}</td>
+                            <td>
+                              <SetupBadge tone={status.tone === "green" || status.tone === "amber" || status.tone === "red" ? status.tone : "gray"}>
+                                {status.label}
+                              </SetupBadge>
+                            </td>
+                            <td>
+                              {admin.status === "INVITED" ? (
+                                <button
+                                  type="button"
+                                  className="button secondary small"
+                                  disabled={resendId === selectedParty.id}
+                                  onClick={() => resendAdmin(selectedParty.id)}
+                                >
+                                  {resendId === selectedParty.id ? "Sending…" : "Resend setup link"}
+                                </button>
+                              ) : (
+                                "—"
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </DetailSection>
+          </>
+        ) : null}
+      </DetailLayout>
+    );
+  }
+
   return (
     <section className="setup-page">
       <div className="setup-heading">
@@ -277,92 +377,6 @@ export function SuperAdminPortal({
         </div>
         <SetupPager page={page} pages={totalPages} total={list.length} onPage={setPage} />
       </section>
-
-      {selectedParty && (
-        <div className="setup-panel" id="party-admins">
-          <div className="ops-panel-head">
-            <h2>{selectedParty.code}</h2>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => {
-                setSelectedParty(null);
-                setSelectedAdminId(null);
-                navigate("/super-admin/parties");
-              }}
-            >
-              Close
-            </button>
-          </div>
-          <dl>
-            <div>
-              <dt>Name</dt>
-              <dd>{selectedParty.name}</dd>
-            </div>
-            <div>
-              <dt>Symbol</dt>
-              <dd>{selectedParty.officialSymbol || "—"}</dd>
-            </div>
-            <div>
-              <dt>Party status</dt>
-              <dd>{setupStatus(selectedParty.status).label}</dd>
-            </div>
-          </dl>
-          <h3>Party Admins</h3>
-          <div className="setup-table-wrap">
-            <table className="setup-table">
-              <thead>
-                <tr>
-                  <th>Admin</th>
-                  <th>Username</th>
-                  <th>Account</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {partyAdmins(selectedParty).length === 0 ? (
-                  <tr>
-                    <td colSpan={4}>No Party Admin is associated with this party.</td>
-                  </tr>
-                ) : (
-                  partyAdmins(selectedParty).map((admin) => {
-                    const status = setupStatus(admin.status);
-                    return (
-                      <tr key={admin.id} className={selectedAdminId === admin.id ? "is-selected" : undefined}>
-                        <td>
-                          <strong>{admin.fullName}</strong>
-                          <div className="sa-cell-meta">{admin.email}</div>
-                        </td>
-                        <td>{admin.username || "—"}</td>
-                        <td>
-                          <SetupBadge tone={status.tone === "green" || status.tone === "amber" || status.tone === "red" ? status.tone : "gray"}>
-                            {status.label}
-                          </SetupBadge>
-                        </td>
-                        <td>
-                          {admin.status === "INVITED" ? (
-                            <button
-                              type="button"
-                              className="button secondary small"
-                              disabled={resendId === selectedParty.id}
-                              onClick={() => resendAdmin(selectedParty.id)}
-                            >
-                              {resendId === selectedParty.id ? "Sending…" : "Resend setup link"}
-                            </button>
-                          ) : (
-                            "—"
-                          )}
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
     </section>
   );
 }

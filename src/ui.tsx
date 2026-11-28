@@ -50,3 +50,58 @@ export function SetupPager({
     </div>
   );
 }
+
+export function DetailLayout({
+  title,
+  subtitle,
+  onBack,
+  badge,
+  actions,
+  children,
+}: {
+  title: string;
+  subtitle?: string;
+  onBack: () => void;
+  badge?: ReactNode;
+  actions?: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <section className="detail-page">
+      <div className="detail-head">
+        <button type="button" className="button secondary" onClick={onBack}>
+          Back
+        </button>
+        <div className="detail-title">
+          <h1>{title}</h1>
+          {subtitle ? <p>{subtitle}</p> : null}
+        </div>
+        {badge}
+        {actions ? <div className="setup-actions">{actions}</div> : null}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export function DetailSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="detail-card">
+      <h2>{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+export function DetailGrid({ items }: { items: { label: string; value: ReactNode }[] }) {
+  return (
+    <dl className="detail-grid">
+      {items.map((item) => (
+        <div key={item.label}>
+          <dt>{item.label}</dt>
+          <dd>{item.value}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
