@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { OverviewScene } from "./OverviewScene";
 
 type OverviewLive = {
   kpis?: { label: string; value: string }[];
@@ -66,11 +67,14 @@ export function OverviewDashboard({
 
   return (
     <>
-      <div className="page-heading overview-heading">
-        <div>
-          <h1>Overview</h1>
-          <p>Election administration and system setup summary.</p>
+      <div className="overview-hero">
+        <div className="page-heading overview-heading">
+          <div>
+            <h1>Overview</h1>
+            <p>Election administration and system setup summary.</p>
+          </div>
         </div>
+        <OverviewScene />
       </div>
 
       {liveError ? (
