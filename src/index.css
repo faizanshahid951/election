@@ -9422,12 +9422,70 @@ tbody tr:hover {
 }
 .agent-submit-main {
   padding: 28px 24px 48px;
-  max-width: 1280px;
+  max-width: 1200px;
   margin: 0 auto;
 }
 .agent-desk {
   display: grid;
-  gap: 20px;
+  gap: 16px;
+  width: min(1120px, 100%);
+  margin: 0 auto;
+  font-size: 15px;
+}
+.agent-report-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.agent-report-head h1 {
+  margin: 0;
+  font-size: 1.6rem;
+  letter-spacing: -0.02em;
+}
+.agent-report-line {
+  margin: 4px 0 0;
+  color: #334e58;
+  font-size: 15px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.agent-summary-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 76px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  color: #142f39;
+  font-size: 15px;
+}
+.agent-summary-bar strong {
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+.agent-summary-split {
+  width: 1px;
+  align-self: stretch;
+  background: var(--line);
+}
+.agent-finalize {
+  border-color: #d7c49a;
+  background: #fffaf2;
+}
+.agent-finalize h2 {
+  margin: 0 0 8px;
+  font-size: 1.15rem;
+}
+.agent-finalize-btn {
+  min-height: 44px;
+}
+.agent-history-block h3 {
+  margin: 12px 0 8px;
+  font-size: 1rem;
 }
 .agent-desk-intro h1 {
   margin: 0 0 6px;
@@ -9441,8 +9499,8 @@ tbody tr:hover {
 }
 .agent-desk-grid {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 24px;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: 16px;
   align-items: start;
   width: 100%;
 }
@@ -9450,7 +9508,7 @@ tbody tr:hover {
 .agent-desk-side {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
   min-width: 0;
   max-width: 100%;
 }
@@ -9459,7 +9517,7 @@ tbody tr:hover {
   border: 1px solid var(--line);
   border-radius: 16px;
   box-shadow: var(--shadow);
-  padding: 22px 24px;
+  padding: 14px 16px;
   min-width: 0;
   max-width: 100%;
   box-sizing: border-box;
@@ -9473,11 +9531,11 @@ tbody tr:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-bottom: 16px;
+  margin-bottom: 10px;
 }
 .agent-card-head h2 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1.2rem;
 }
 .agent-status {
   display: inline-flex;
@@ -9563,6 +9621,133 @@ tbody tr:hover {
   resize: vertical;
   background: #fff;
 }
+.agent-review-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+.agent-review-scrim {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(5, 22, 29, 0.54);
+}
+.agent-review-dialog {
+  position: relative;
+  z-index: 1;
+  width: min(820px, 100%);
+  max-height: calc(100vh - 48px);
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 20px 22px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.25);
+}
+.agent-review-dialog h2 {
+  margin: 0 0 6px;
+  color: #142f39;
+  font-size: 23px;
+  line-height: 1.2;
+}
+.agent-review-dialog > p:not(.agent-review-total) {
+  margin: 0 0 14px;
+  color: #445960;
+  font-size: 14px;
+}
+.agent-review-table-wrap {
+  overflow: hidden;
+}
+.agent-review-table {
+  width: 100%;
+  min-width: 0;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+.agent-review-table th {
+  height: auto;
+  padding: 0 8px 8px;
+  background: transparent;
+  color: #5d727a;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0;
+  text-align: right;
+  text-transform: none;
+  white-space: normal;
+}
+.agent-review-table th:first-child,
+.agent-review-table td:first-child {
+  text-align: left;
+}
+.agent-review-table th:first-child {
+  width: 46%;
+}
+.agent-review-table td {
+  height: 58px;
+  padding: 8px;
+  border-top: 1px solid var(--line);
+  border-bottom: 0;
+  background: transparent;
+  color: #142f39;
+  font-size: 16px;
+  font-weight: 650;
+  text-align: right;
+  text-transform: none;
+  white-space: normal;
+  vertical-align: middle;
+}
+.agent-review-table td:first-child {
+  font-size: 15px;
+  font-weight: 400;
+}
+.agent-review-table td strong,
+.agent-review-cards strong {
+  display: block;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 700;
+}
+.agent-review-table td small,
+.agent-review-cards small {
+  display: block;
+  color: #5d727a;
+  font-size: 13px;
+}
+.agent-review-cards {
+  display: none;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.agent-review-total {
+  margin: 12px 0 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #e7f6f1;
+  color: #142f39;
+  font-size: 15px;
+}
+.agent-review-total strong {
+  font-size: 19px;
+  font-weight: 750;
+}
+.agent-review-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 16px;
+}
+.agent-review-actions .button {
+  width: auto;
+  min-height: 44px;
+  height: 44px;
+  padding: 0 18px;
+}
 .agent-complete-modal-layer {
   position: fixed;
   inset: 0;
@@ -9608,16 +9793,16 @@ tbody tr:hover {
 }
 .agent-card-copy,
 .agent-help {
-  margin: 0 0 14px;
+  margin: 0 0 8px;
   color: var(--muted);
-  font-size: 13px;
-  line-height: 1.45;
+  font-size: 14px;
+  line-height: 1.4;
 }
 .addition-list {
   list-style: none;
   display: grid;
-  gap: 10px;
-  margin: 0 0 16px;
+  gap: 8px;
+  margin: 0 0 12px;
   padding: 0;
 }
 .addition-list li {
@@ -9628,7 +9813,7 @@ tbody tr:hover {
   min-width: 0;
   border: 1px solid #d5e0e4;
   border-radius: 12px;
-  padding: 12px;
+  padding: 10px 12px;
   background: #fff;
 }
 .addition-list li.is-own {
@@ -9642,6 +9827,7 @@ tbody tr:hover {
 .addition-stat strong {
   display: block;
   color: #1d3943;
+  font-size: 16px;
   overflow-wrap: anywhere;
 }
 .addition-name small,
@@ -9976,9 +10162,65 @@ tbody tr:hover {
   font-weight: 650;
   overflow-wrap: anywhere;
 }
+@media (max-width: 720px) {
+  .agent-review-layer {
+    padding: 12px;
+  }
+  .agent-review-table-wrap {
+    display: none;
+  }
+  .agent-review-cards {
+    display: grid;
+    gap: 8px;
+  }
+  .agent-review-cards li {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 4px 12px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+  }
+  .agent-review-cards strong,
+  .agent-review-cards small {
+    grid-column: 1 / -1;
+  }
+  .agent-review-cards span {
+    color: #5d727a;
+    font-size: 13px;
+  }
+  .agent-review-cards b {
+    display: block;
+    color: #142f39;
+    font-size: 16px;
+  }
+  .agent-review-actions {
+    flex-direction: column;
+  }
+  .agent-review-actions .button {
+    width: 100%;
+  }
+}
 @media (max-width: 900px) {
   .agent-desk-grid {
     grid-template-columns: 1fr;
+  }
+  .agent-summary-bar {
+    flex-direction: column;
+    align-items: flex-start;
+    min-height: 0;
+    row-gap: 6px;
+  }
+  .agent-summary-split {
+    display: none;
+  }
+  .agent-report-head,
+  .agent-finalize-btn,
+  .agent-primary-btn {
+    width: 100%;
+  }
+  .agent-report-head {
+    flex-direction: column;
   }
   .agent-card-primary {
     min-height: 0;
@@ -10275,6 +10517,7 @@ tbody tr:hover {
   padding: 12px 0 0;
 }
 .candidate-app main {
+  min-width: 0;
   padding-top: 8px;
 }
 
@@ -10296,17 +10539,33 @@ tbody tr:hover {
 .candidate-overview {
   display: grid;
   gap: 18px;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
+.candidate-overview > * {
+  min-width: 0;
+  max-width: 100%;
 }
 .candidate-overview-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
-  gap: 16px;
-  align-items: flex-start;
+  gap: 12px 16px;
+  align-items: center;
+}
+.candidate-overview-head > div {
+  min-width: 0;
+}
+.candidate-overview-head .button {
+  flex: 0 0 auto;
+  max-width: 100%;
 }
 .candidate-overview h1 {
   margin: 4px 0 8px;
   font-size: 1.5rem;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 .candidate-overview-status {
   margin: 0;
@@ -10319,6 +10578,8 @@ tbody tr:hover {
   margin: 0;
 }
 .candidate-identity-grid div {
+  min-width: 0;
+  height: 100%;
   padding: 14px 16px;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -10337,6 +10598,7 @@ tbody tr:hover {
   font-size: 15px;
   font-weight: 700;
   color: #17313b;
+  overflow-wrap: anywhere;
 }
 .candidate-summary-cards {
   display: grid;
@@ -10344,6 +10606,8 @@ tbody tr:hover {
   gap: 12px;
 }
 .candidate-summary-cards article {
+  min-width: 0;
+  height: 100%;
   padding: 16px;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -10354,6 +10618,7 @@ tbody tr:hover {
 .candidate-summary-cards small {
   display: block;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .candidate-summary-cards span {
   font-size: 12px;
@@ -10370,6 +10635,8 @@ tbody tr:hover {
   font-size: 11px;
 }
 .candidate-overview-panel {
+  min-width: 0;
+  max-width: 100%;
   padding: 18px;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -10386,19 +10653,28 @@ tbody tr:hover {
 }
 .candidate-progress-head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
   align-items: flex-start;
+  min-width: 0;
+}
+.candidate-progress-head > div {
+  min-width: 0;
 }
 .candidate-progress-head p {
   margin: 4px 0 0;
   color: var(--muted);
+  overflow-wrap: anywhere;
 }
 .candidate-progress-head strong {
+  flex: 0 0 auto;
   font-size: 1.5rem;
   color: var(--emerald-700);
 }
 .candidate-progress-track {
+  width: 100%;
+  max-width: 100%;
   height: 10px;
   margin: 14px 0;
   overflow: hidden;
@@ -10407,12 +10683,41 @@ tbody tr:hover {
 }
 .candidate-progress-track span {
   display: block;
+  max-width: 100%;
   height: 100%;
   background: var(--emerald-600);
+}
+.candidate-overview .party-reported-table {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+.candidate-overview .sa-table {
+  width: 100%;
+  min-width: 560px;
+}
+.candidate-overview .sa-table th,
+.candidate-overview .sa-table td {
+  height: auto;
+  padding: 12px 14px;
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  vertical-align: middle;
 }
 .candidate-last-update {
   margin: 0 0 10px;
   color: #445960;
+}
+
+@media (max-width: 1180px) and (min-width: 641px) {
+  .candidate-app:not(.is-collapsed) .candidate-identity-grid,
+  .candidate-app:not(.is-collapsed) .candidate-summary-cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 1020px) {

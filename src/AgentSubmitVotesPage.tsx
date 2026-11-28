@@ -314,6 +314,23 @@ function countingStatusTone(status?: CountingStatusResponse["countingStatus"]) {
   return "";
 }
 
+function form45Presentation(counting?: CountingStatusResponse | null) {
+  const attached = counting?.form45EvidenceStatus === "Form-45 Attached";
+  const review = counting?.evidenceReviewStatus || "";
+  if (review === "Verified" && attached) return { label: "Verified", tone: "is-ok" };
+  if (review === "Reconciliation Required") return { label: "Reconciliation Required", tone: "" };
+  if (review === "Verification Pending") return { label: "Verification Pending", tone: "is-progress" };
+  if (attached) return { label: "Uploaded", tone: "" };
+  return { label: "Pending Upload", tone: "" };
+}
+
+function historyEvent(row: PartySubmission) {
+  if (row.voteEventKind === "CORRECTION") return "Correction";
+  if (row.voteEventKind === "INITIAL") return "Initial report";
+  if (row.voteEventKind === "INCREMENT") return "Addition";
+  return "Addition";
+}
+
 type FinalReview = {
   alreadyAccepted: boolean;
   submissionId: string | null;
@@ -443,26 +460,21 @@ export function AgentSubmitVotesPage() {
     () => assignments.find((row) => row.id === assignmentId) || null,
     [assignments, assignmentId],
   );
-  const [publishedRoster, setPublishedRoster] = useState<{ displayName: string; partyName?: string; ballotNumber?: number; affiliation?: string }[]>([]);
   const [rosterNote, setRosterNote] = useState("");
   useEffect(() => {
     const contestId = assignment?.contestId;
     if (!contestId) {
-      setPublishedRoster([]);
       setRosterNote("");
       return;
     }
     let live = true;
     api
       .get(`/agents/results/published-roster?contestId=${encodeURIComponent(contestId)}`)
-      .then((data) => {
-        if (!live) return;
-        setPublishedRoster(Array.isArray(data.contestants) ? data.contestants : []);
-        setRosterNote("");
+      .then(() => {
+        if (live) setRosterNote("");
       })
       .catch((err: Error) => {
         if (!live) return;
-        setPublishedRoster([]);
         setRosterNote(err.message || "Your party has not published the contestant list for this contest.");
       });
     return () => {
@@ -525,11 +537,7 @@ export function AgentSubmitVotesPage() {
       }, 0)
     : totalReported;
   const evidenceFiles = stationHistory.flatMap((row) => (row.evidenceFiles || []).map((file) => ({ ...file, submissionId: row.id })));
-  const hasEvidence =
-    counting?.form45EvidenceStatus === "Form-45 Attached" ||
-    evidenceFiles.length > 0 ||
-    existing?.evidenceStatus === "EVIDENCE_ATTACHED";
-  const evidenceLabel = counting?.evidenceReviewStatus || (hasEvidence ? "Attached" : "Pending");
+  const form45Status = form45Presentation(counting);
   const uploadTargetId = counting?.finalStationResultId || null;
 
   useEffect(() => {
@@ -871,12 +879,9 @@ export function AgentSubmitVotesPage() {
     <section className="agent-card" aria-labelledby="form45-title">
       <div className="agent-card-head">
         <h2 id="form45-title">Form-45 Evidence</h2>
-        <span className={`agent-status ${evidenceLabel === "Verified" || evidenceLabel === "Attached" ? "is-ok" : ""}`}>{evidenceLabel}</span>
+        <span className={`agent-status ${form45Status.tone}`}>{form45Status.label}</span>
       </div>
-      <p className="agent-card-copy">
-        Count status: {counting?.countStatus || "Counting In Progress"}. A photo does not change accepted votes and is not verified automatically.
-      </p>
-      <p className="agent-card-copy">JPEG, PNG, or WebP, up to 8 MB. An earlier photo stays attached if you add another one.</p>
+      <p className="agent-card-copy">JPEG, PNG, or WebP, up to 8 MB.</p>
       {evidenceFiles.length ? (
         <ul className="agent-evidence-list">
           {evidenceFiles.map((file) => (
@@ -887,9 +892,7 @@ export function AgentSubmitVotesPage() {
             </li>
           ))}
         </ul>
-      ) : (
-        <p className="agent-card-copy">No photo attached yet.</p>
-      )}
+      ) : null}
       <input
         ref={fileInputRef}
         id="form45-file"
@@ -993,11 +996,29 @@ export function AgentSubmitVotesPage() {
     </section>
   );
 
+  const electionTitle = counting?.election || assignment?.contest.constituency.election.title || "";
+  const halqaLabel = counting?.constituency || (assignment ? `${assignment.contest.constituency.code} · ${assignment.contest.constituency.name}` : "");
+  const stationLabel = counting
+    ? `${counting.pollingStationNumber} · ${counting.pollingStationName}`
+    : assignment
+      ? `${assignment.pollingStation.stationNumber} · ${assignment.pollingStation.name}`
+      : "";
+  const assignedCandidate = counting?.assignedCandidate || candidate?.candidateName || "";
+
   return (
     <div className="agent-desk">
-      <header className="agent-desk-intro">
-        <h1 id="agent-vote-title">Polling station reporting</h1>
-        <p>Report newly counted votes for every published contestant, then mark counting complete and attach one Form-45.</p>
+      <header className="agent-report-head">
+        <div>
+          <h1 id="agent-vote-title">Polling Station Reporting</h1>
+          {assignment ? (
+            <p className="agent-report-line">
+              {[electionTitle, halqaLabel, stationLabel, assignedCandidate || "Not assigned"].filter(Boolean).join(" | ")}
+            </p>
+          ) : null}
+        </div>
+        {counting ? (
+          <span className={`agent-status ${countingStatusTone(counting.countingStatus)}`}>{counting.countingStatusLabel}</span>
+        ) : null}
       </header>
 
       {loading ? (
@@ -1017,14 +1038,28 @@ export function AgentSubmitVotesPage() {
         </div>
       ) : (
         <>
+          <p className="agent-summary-bar">
+            <span>Reported Votes: <strong>{reportedAny ? totalReported : "Not reported"}</strong></span>
+            <span className="agent-summary-split" aria-hidden="true" />
+            <span>Form-45: <strong>{form45Status.label}</strong></span>
+          </p>
+          {assignments.length > 1 ? (
+            <label className="agent-station-select">
+              <span>Authorized polling station</span>
+              <select value={assignmentId} onChange={(event) => onStationChange(event.target.value)} disabled={step === "review"}>
+                {assignments.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.pollingStation.stationNumber} · {row.pollingStation.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <div className="agent-desk-grid">
             <div className="agent-desk-main">
             <section className="agent-card agent-card-primary" aria-labelledby="vote-reporting-title">
               <div className="agent-card-head">
-                <h2 id="vote-reporting-title">Live Vote Reporting</h2>
-                <span className={`agent-status ${countingStatusTone(counting?.countingStatus)}`}>
-                  {counting?.countingStatusLabel || "Not Started"}
-                </span>
+                <h2 id="vote-reporting-title">Enter Newly Counted Votes</h2>
               </div>
               {countingError ? (
                 <p className="agent-error" role="alert">
@@ -1041,87 +1076,35 @@ export function AgentSubmitVotesPage() {
                   {completeError}
                 </p>
               ) : null}
-              <dl className="agent-counting-meta">
-                <div>
-                  <dt>Latest numerical status</dt>
-                  <dd>{humanStatus(existing)}</dd>
-                </div>
-                <div>
-                  <dt>Result version</dt>
-                  <dd>{counting?.currentVersion ?? "—"}</dd>
-                </div>
-                <div>
-                  <dt>Last submission</dt>
-                  <dd>{formatTime(counting?.lastSubmissionAt || existing?.submissionTime)}</dd>
-                </div>
-                {counting?.countingStatus === "COMPLETED" ? (
-                  <div>
-                    <dt>Counting completed</dt>
-                    <dd>{formatTime(counting.completedAt)}</dd>
-                  </div>
-                ) : null}
-              </dl>
-              <div className="agent-total" aria-live="polite">
-                  <span>
-                  {reportedAny ? "Provisional reported votes" : "Provisional votes"}
-                </span>
-                <div className="agent-total-value">
-                  <strong>{reportedAny ? totalReported : "Not reported"}</strong>
-                  {counting?.noVotesReported ? (
-                    <em className="agent-total-note">No votes reported yet</em>
-                  ) : null}
-                </div>
-              </div>
-              {step === "review" && !votesLocked && parsedAdditions.ok ? (
+              {step === "review" && !votesLocked && parsedAdditions.ok ? null : votesLocked ? (
                 <>
                   <p className="agent-card-copy">
-                    Confirm these newly counted votes. Each contestant total is the previously accepted total plus the votes entered for that contestant.
+                    {counting?.finalStationResultAccepted
+                      ? "A final station result is accepted. Provisional additions are locked. Earlier additions remain in the history."
+                      : "Counting is completed for this station. New vote additions are locked. You can still upload Form-45 evidence or submit an authorized correction below."}
                   </p>
-                  <table className="addition-review">
-                    <thead>
-                      <tr>
-                        <th>Contestant</th>
-                        <th>Previous</th>
-                        <th>Additional</th>
-                        <th>Updated</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {parsedAdditions.changes.map((change) => (
-                          <tr key={change.row.id}>
-                            <td>
-                              {change.row.ballotNumber ?? "—"}. {change.row.displayName}
-                            </td>
-                            <td>{voteText(change.row.cumulativeVotes)}</td>
-                            <td>+{change.added}</td>
-                            <td>{change.updated}</td>
+                  {contestantRows.length ? (
+                    <div className="agent-history-table-wrap">
+                      <table className="addition-review">
+                        <caption>Finalized cumulative totals</caption>
+                        <thead>
+                          <tr>
+                            <th>Contestant</th>
+                            <th>Accepted votes</th>
                           </tr>
-                        ))}
-                    </tbody>
-                  </table>
-                  <p className="agent-preview-line">
-                    Total reported votes: <strong>{reviewTotal}</strong>
-                  </p>
-                  {submitError ? (
-                    <p className="agent-error" role="alert">
-                      {submitError}
-                    </p>
+                        </thead>
+                        <tbody>
+                          {contestantRows.map((row) => (
+                            <tr key={row.id}>
+                              <td>{row.ballotNumber ?? "—"}. {row.displayName} · {affiliationText(row)}{row.symbol ? ` · ${row.symbol}` : ""}</td>
+                              <td>{voteText(row.cumulativeVotes)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   ) : null}
-                  <div className="agent-actions">
-                    <button type="button" className="button secondary" onClick={() => setStep("form")} disabled={submitting}>
-                      Back
-                    </button>
-                    <button type="button" className="button primary" onClick={() => void onConfirm()} disabled={submitting}>
-                      {submitting ? "Adding votes…" : "Confirm and add votes"}
-                    </button>
-                  </div>
                 </>
-              ) : votesLocked ? (
-                <p className="agent-card-copy">
-                  {counting?.finalStationResultAccepted
-                    ? "A final station result is accepted. Provisional additions are locked. Earlier additions remain in the history."
-                    : "Counting is completed for this station. New vote additions are locked. You can still upload Form-45 evidence or submit an authorized correction below."}
-                </p>
               ) : (
                 <form
                   onSubmit={(event) => {
@@ -1172,7 +1155,7 @@ export function AgentSubmitVotesPage() {
                       })}
                     </ol>
                   ) : (
-                    <p className="agent-card-copy">The published contestant list is not available for this station.</p>
+                    <p className="agent-card-copy">{rosterNote || "The published contestant list is not available for this station."}</p>
                   )}
                   <p className="agent-help">
                     Enter only newly counted votes. Leave a contestant blank to skip them. Zero adds nothing and does not reset the total.
@@ -1192,16 +1175,43 @@ export function AgentSubmitVotesPage() {
                   </button>
                 </form>
               )}
-              {counting?.canComplete ? (
-                <button
-                  type="button"
-                  className="button primary agent-complete-btn"
-                  onClick={openCompleteDialog}
-                  disabled={step === "review" || submitting || completing}
-                >
-                  Mark Counting Complete
-                </button>
-              ) : null}
+            </section>
+            {counting?.canComplete || counting?.countingStatus === "COMPLETED" ? (
+              <section className="agent-card agent-finalize" aria-labelledby="complete-counting-title">
+                <h2 id="complete-counting-title">Complete Counting</h2>
+                <p className="agent-card-copy">
+                  {counting.countingStatus === "COMPLETED"
+                    ? "Counting is completed. Ordinary vote additions stay locked. Form-45 can still be uploaded, and an authorized correction remains separate from adding votes."
+                    : `Current status: ${counting.countingStatusLabel}. Marking counting complete locks ordinary vote additions. It does not upload Form-45 or certify the result.`}
+                </p>
+                {counting.canComplete ? (
+                  <button
+                    type="button"
+                    className="button secondary agent-finalize-btn"
+                    onClick={openCompleteDialog}
+                    disabled={step === "review" || submitting || completing}
+                  >
+                    Mark Counting Complete
+                  </button>
+                ) : null}
+              </section>
+            ) : null}
+            {acceptedReview?.alreadyAccepted ? (
+              <section className="agent-card" aria-labelledby="accepted-final-title">
+                <div className="agent-card-head">
+                  <h2 id="accepted-final-title">Accepted final station result</h2>
+                </div>
+                <p className="agent-card-copy">
+                  These are the accepted cumulative totals. They were not added again. Further vote additions are locked.
+                </p>
+                <FinalContestantTable review={acceptedReview} />
+              </section>
+            ) : null}
+            <details className="agent-card agent-history">
+              <summary>
+                <span>Corrections & History</span>
+                <small>{stationHistory.length ? `${stationHistory.length} entries` : "No submissions yet"}</small>
+              </summary>
               {counting?.canCorrect ? (
                 <section className="agent-correction" aria-labelledby="agent-correct-title">
                   <div className="agent-card-head">
@@ -1341,34 +1351,20 @@ export function AgentSubmitVotesPage() {
                     </button>
                   )}
                 </section>
-              ) : null}
-            </section>
-
-          {acceptedReview?.alreadyAccepted ? (
-            <section className="agent-card" aria-labelledby="accepted-final-title">
-              <div className="agent-card-head">
-                <h2 id="accepted-final-title">Accepted final station result</h2>
-              </div>
-              <p className="agent-card-copy">
-                These are the accepted cumulative totals. They were not added again. Further vote additions are locked.
-              </p>
-              <FinalContestantTable review={acceptedReview} />
-            </section>
-          ) : null}
-
-          <details className="agent-card agent-history" open>
-            <summary>
-              <span>Submission History</span>
-              <small>{stationHistory.length ? `${stationHistory.length} accepted ${stationHistory.length === 1 ? "entry" : "entries"}` : "No submissions yet"}</small>
-            </summary>
+              ) : (
+                <p className="agent-card-copy">Corrections stay separate from newly counted votes and appear here only when this assignment allows them.</p>
+              )}
+          <div className="agent-history-block">
+            <h3>Submission History</h3>
             {stationHistory.length ? (
               <div className="agent-history-table-wrap">
                 <table className="agent-history-table">
                   <thead>
                     <tr>
                       <th scope="col">Date and time</th>
+                      <th scope="col">Event</th>
                       <th scope="col">Newly added votes</th>
-                      <th scope="col">Updated total</th>
+                      <th scope="col">Version</th>
                       <th scope="col">Status</th>
                     </tr>
                   </thead>
@@ -1376,9 +1372,9 @@ export function AgentSubmitVotesPage() {
                     {stationHistory.map((row) => (
                       <tr key={row.id}>
                         <td>{formatTime(row.submissionTime)}</td>
-                        <td>+{addedAmount(row)}</td>
+                        <td>{historyEvent(row)}</td>
                         <td>
-                          {voteCount(row)}
+                          {row.voteEventKind === "CORRECTION" ? "Corrected total" : `+${addedAmount(row)}`}
                           {row.voteEntries && row.voteEntries.length > 1 ? (
                             <ul className="addition-history">
                               {row.voteEntries.map((entry) => (
@@ -1389,6 +1385,7 @@ export function AgentSubmitVotesPage() {
                             </ul>
                           ) : null}
                         </td>
+                        <td>{row.version ?? "—"}</td>
                         <td>{humanStatus(row)}</td>
                       </tr>
                     ))}
@@ -1398,78 +1395,75 @@ export function AgentSubmitVotesPage() {
             ) : (
               <p className="agent-card-copy">Accepted additions for this station will appear here.</p>
             )}
-          </details>
+          </div>
+            </details>
           </div>
           <div className="agent-desk-side">
-            <section className="agent-card" aria-labelledby="assignment-title">
-                <div className="agent-card-head">
-                  <h2 id="assignment-title">Current Assignment</h2>
-                </div>
-                {assignments.length > 1 ? (
-                  <label className="agent-station-select">
-                    <span>Authorized polling station</span>
-                    <select value={assignmentId} onChange={(event) => onStationChange(event.target.value)} disabled={step === "review"}>
-                      {assignments.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {row.pollingStation.stationNumber} · {row.pollingStation.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
-                {assignment ? (
-                  <dl className="agent-assign-list">
-                    <div>
-                      <dt>Constituency / Halqa</dt>
-                      <dd>
-                        {assignment.contest.constituency.code} · {assignment.contest.constituency.name}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Polling station</dt>
-                      <dd>
-                        {assignment.pollingStation.stationNumber} · {assignment.pollingStation.name}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Assigned candidate</dt>
-                      <dd>{candidate?.candidateName || "Not assigned"}</dd>
-                    </div>
-                    <div>
-                      <dt>Election</dt>
-                      <dd>{assignment.contest.constituency.election.title}</dd>
-                    </div>
-                    <div>
-                      <dt>Form-45 evidence</dt>
-                      <dd>{counting?.form45EvidenceStatus || evidenceLabel}</dd>
-                    </div>
-                  </dl>
-                ) : null}
-                <div>
-                  <h3>Published contestant list</h3>
-                  {publishedRoster.length ? (
-                    <ol>
-                      {publishedRoster.map((row) => (
-                        <li key={`${row.ballotNumber}-${row.displayName}`}>
-                          {row.ballotNumber}. {row.displayName} · {row.partyName || row.affiliation}
-                        </li>
-                      ))}
-                    </ol>
-                  ) : (
-                    <p>{rosterNote || "Your party has not published the contestant list for this contest."}</p>
-                  )}
-                </div>
-              </section>
             {evidenceCard}
           </div>
         </div>
 
+          {step === "review" && !votesLocked && parsedAdditions.ok ? (
+            <div className="agent-review-layer" role="dialog" aria-modal="true" aria-labelledby="review-votes-title">
+              <button type="button" className="agent-review-scrim" aria-label="Back to vote entry" onClick={() => { if (!submitting) setStep("form"); }} />
+              <div className="agent-review-dialog">
+                <h2 id="review-votes-title">Review Newly Counted Votes</h2>
+                <p>Check the vote additions and updated totals before confirming.</p>
+                <div className="agent-review-table-wrap">
+                  <table className="agent-review-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">Contestant</th>
+                        <th scope="col">Previous</th>
+                        <th scope="col">New Votes</th>
+                        <th scope="col">Updated Total</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {parsedAdditions.changes.map((change) => (
+                        <tr key={change.row.id}>
+                          <td>
+                            <strong>{change.row.ballotNumber ?? "—"}. {change.row.displayName}</strong>
+                            <small>{affiliationText(change.row)}{change.row.symbol ? ` · ${change.row.symbol}` : ""}</small>
+                          </td>
+                          <td>{voteText(change.row.cumulativeVotes)}</td>
+                          <td>+{change.added}</td>
+                          <td>{change.updated}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <ul className="agent-review-cards">
+                  {parsedAdditions.changes.map((change) => (
+                    <li key={change.row.id}>
+                      <strong>{change.row.ballotNumber ?? "—"}. {change.row.displayName}</strong>
+                      <small>{affiliationText(change.row)}{change.row.symbol ? ` · ${change.row.symbol}` : ""}</small>
+                      <span>Previous <b>{voteText(change.row.cumulativeVotes)}</b></span>
+                      <span>New Votes <b>+{change.added}</b></span>
+                      <span>Updated Total <b>{change.updated}</b></span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="agent-review-total">Updated Total Reported Votes: <strong>{reviewTotal}</strong></p>
+                {submitError ? <p className="agent-error" role="alert">{submitError}</p> : null}
+                <div className="agent-review-actions">
+                  <button type="button" className="button secondary" onClick={() => setStep("form")} disabled={submitting}>
+                    Back
+                  </button>
+                  <button type="button" className="button primary" onClick={() => void onConfirm()} disabled={submitting}>
+                    {submitting ? "Adding votes…" : "Confirm & Add Votes"}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : null}
           {completeOpen && finalReview ? (
             <div className="agent-complete-modal-layer" role="dialog" aria-modal="true" aria-labelledby="agent-complete-title">
               <button type="button" className="agent-complete-modal-scrim" aria-label="Close dialog" onClick={() => setCompleteOpen(false)} />
               <div className="agent-complete-modal is-wide">
                 <h2 id="agent-complete-title">Review final station result</h2>
-                <p className="agent-complete-warning">{COUNTING_COMPLETE_WARNING}</p>
+                <p className="agent-complete-warning">{COUNTING_COMPLETE_WARNING} These are the latest accepted totals. You do not re-enter them.</p>
                 <dl className="agent-preview-facts">
                   <div>
                     <dt>Election</dt>
