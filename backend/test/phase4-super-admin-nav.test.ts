@@ -73,6 +73,14 @@ async function main() {
   );
   const overview = fs.readFileSync(path.join(root, 'src/OverviewDashboard.tsx'), 'utf8');
   record('Overview no longer renders result coverage or the seat map', !overview.includes('SeatCommandMap') && !overview.includes('Reporting coverage') && !overview.includes('Org. votes'));
+  record(
+    'Overview shows four setup cards and recent activity',
+    ['Political Parties', 'Elections', 'Constituencies', 'Polling Stations', 'Recent Activity', 'View full log'].every((label) => overview.includes(label)) &&
+      overview.includes('/super-admin/activity-log') &&
+      !overview.includes('Create Party') &&
+      !overview.includes('System health') &&
+      !overview.includes('Recent administration'),
+  );
 
   const password = process.env.SUPER_ADMIN_PASSWORD;
   if (!password) throw new Error('SUPER_ADMIN_PASSWORD required');
@@ -103,6 +111,22 @@ async function main() {
     const row = (parties.data as { id: string; partyAdmins?: { id: string }[] }[]).find((item) => item.id === party.data.organization.id);
     record('Super Admin can create a station and a Party Admin cannot', station.status === 201 && denied.status === 403, `${station.status}/${denied.status}`);
     record('Party Admin management stays on the party record', row?.partyAdmins?.some((admin) => admin.id === party.data.partyAdmin.id) === true);
+    const fresh = await axios.get(`${baseURL}/results/command-overview`, { headers });
+    const activity = (fresh.data.activity || []) as { action: string; createdAt: string }[];
+    const times = activity.map((item) => new Date(item.createdAt).getTime());
+    const blocked = ['PARTY_REPORTED_CANDIDATE_VOTES_INCREMENT', 'COUNTING_COMPLETED', 'EVIDENCE_ATTACHED', 'POLLING_AGENT_ASSIGNED', 'AGENT_ASSIGNED'];
+    record(
+      'Dashboard activity is the newest setup events',
+      activity.length > 0 &&
+        activity.length <= 8 &&
+        times.every((time, index) => index === 0 || times[index - 1] >= time) &&
+        activity.some((item) => item.action === 'ELECTION_CREATED') &&
+        activity.some((item) => item.action === 'STATION_CREATED') &&
+        activity.every((item) => !blocked.includes(item.action)),
+      activity.map((item) => item.action).join(', '),
+    );
+    const audit = await axios.get(`${baseURL}/audit-logs`, { headers });
+    record('The full activity log is still available', audit.status === 200 && Array.isArray(audit.data.rows));
   } finally {
     await stopServer(child);
     await prisma.$disconnect();

@@ -112,10 +112,6 @@ export function safeNext(next: string | null | undefined, role: Role): string {
   return next;
 }
 
-export function activityPath(role: Role): string {
-  return `${ROLE_PREFIX[role]}/activity-log`;
-}
-
 export function breadcrumbLabel(pathname: string): { to: string; label: string }[] {
   const crumbs: { to: string; label: string }[] = [{ to: "/", label: "Home" }];
   const parts = pathname.split("/").filter(Boolean);

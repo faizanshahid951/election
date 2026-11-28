@@ -94,8 +94,7 @@ export function StationWorkspace({
     <div className={`station-workspace ${isCandidate ? "candidate-stations" : ""}`}>
       <div className="ops-page-title">
         <div>
-          <div className="ops-breadcrumbs">Election Command / {isCandidate ? "Candidate" : "Operations"}</div>
-          <h1>{teams ? "Teams & appointments" : user?.role === "SUPER_ADMIN" ? "Master polling stations" : isCandidate ? "Polling Stations" : "Polling-station operations"}</h1>
+          <h1>{teams ? "Teams & appointments" : "Polling Stations"}</h1>
           {isCandidate && active ? (
             <p>
               {active.constituency.election.title} · {active.constituency.code} · {active.constituency.name}. These are

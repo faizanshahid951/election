@@ -54,6 +54,7 @@ export default function App() {
             <Route path="constituencies/new" element={<OpsPage view="Constituencies" mode="create" />} />
             <Route path="constituencies/:constituencyId" element={<OpsPage view="Constituencies" />} />
             <Route path="stations" element={<OpsPage view="Polling Stations" />} />
+            <Route path="stations/new" element={<OpsPage view="Polling Stations" stationMode="station" />} />
             <Route path="candidates" element={<Navigate to="/403" replace />} />
             <Route path="candidates/:candidateId" element={<Navigate to="/403" replace />} />
             <Route path="results" element={<Navigate to="/403" replace />} />

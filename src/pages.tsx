@@ -9,7 +9,7 @@ import { PartyAdminPortal } from "./PartyAdminPortal";
 import { SuperAdminPortal } from "./SuperAdminPortal";
 import { useShell } from "./AppShell";
 import { AuthLoading } from "./NotFound";
-import { activityPath, ROLE_HOME, safeNext, type Role } from "./routing";
+import { ROLE_HOME, safeNext, type Role } from "./routing";
 
 const OperationsView = lazy(() =>
   import("./Operations").then((module) => ({ default: module.OperationsView })),
@@ -193,16 +193,9 @@ type PortalMode =
 
 export function RoleDashboard({ role, portal }: { role: Role; portal?: PortalMode }) {
   const { notify, live, liveError } = useShell();
-  const navigate = useNavigate();
   const params = useParams();
   const overview =
-    role === "SUPER_ADMIN" ? (
-    <OverviewDashboard
-      live={live as never}
-      liveError={liveError}
-      onOpenActivity={() => navigate(activityPath(role))}
-    />
-    ) : null;
+    role === "SUPER_ADMIN" ? <OverviewDashboard live={live as never} liveError={liveError} /> : null;
   if (role === "SUPER_ADMIN") {
     if (!portal) return overview;
     return (

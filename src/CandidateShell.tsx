@@ -110,14 +110,8 @@ export function CandidateShell({
               </span>
               <span>
                 <strong>Election Command</strong>
-                <small>Candidate portal</small>
               </span>
             </Link>
-            <div className="candidate-identity">
-              <span>Signed in</span>
-              <strong>{user.fullName}</strong>
-              <small>{user.organizationName || "Party"}</small>
-            </div>
           </div>
           <div className="topbar-actions">
             <div className="candidate-account" ref={menuRef}>
@@ -131,9 +125,7 @@ export function CandidateShell({
                 <span className="avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
                 <span className="profile-copy">
                   <strong>{user.fullName}</strong>
-                  <small>
-                    Candidate {user.organizationName ? `· ${user.organizationName}` : ""}
-                  </small>
+                  <small>Candidate</small>
                 </span>
               </button>
               {menuOpen ? (
@@ -162,14 +154,18 @@ export function CandidateShell({
           </div>
         </header>
         <main>
-          <nav className="ops-breadcrumbs candidate-breadcrumbs" aria-label="Breadcrumb">
-            {breadcrumbLabel(location.pathname).map((crumb, index, all) => (
-              <span key={crumb.to}>
-                {index > 0 ? " / " : null}
-                {index === all.length - 1 ? <span>{crumb.label}</span> : <Link to={crumb.to}>{crumb.label}</Link>}
-              </span>
-            ))}
-          </nav>
+          {location.pathname.split("/").filter(Boolean).length > 2 ? (
+            <nav className="ops-breadcrumbs candidate-breadcrumbs" aria-label="Breadcrumb">
+              {breadcrumbLabel(location.pathname)
+                .slice(1)
+                .map((crumb, index, all) => (
+                  <span key={crumb.to}>
+                    {index > 0 ? " / " : null}
+                    {index === all.length - 1 ? <span>{crumb.label}</span> : <Link to={crumb.to}>{crumb.label}</Link>}
+                  </span>
+                ))}
+            </nav>
+          ) : null}
           <Outlet />
         </main>
       </div>

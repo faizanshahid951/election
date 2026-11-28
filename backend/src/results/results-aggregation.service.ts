@@ -19,8 +19,8 @@ export class ResultsAggregationService {
   }
 
   async commandOverview(user: any) {
-    const activity = await this.recentAudit(user);
     if (user.role === UserRole.SUPER_ADMIN) {
+      const activity = await this.setupActivity();
       const [elections, constituencies, organizations, stations] = await Promise.all([
         this.prisma.election.count(),
         this.prisma.constituency.count(),
@@ -45,6 +45,7 @@ export class ResultsAggregationService {
         attention: [],
       };
     }
+    const activity = await this.recentAudit(user);
     if (user.role === UserRole.PARTY_ADMIN) {
       const dashboard = await this.partyDashboard(user, {});
       const attention = await this.partyAttention(user.organizationId);
@@ -69,6 +70,23 @@ export class ResultsAggregationService {
       };
     }
     throw new ForbiddenException('This overview is not available for the signed-in role.');
+  }
+
+  private setupActivity() {
+    const setupEntities = ['Organization', 'Election', 'Constituency', 'PollingStation', 'StationImport', 'PartyAdminRegistrationRequest'];
+    const partyAdminActions = ['PARTY_ADMIN_CREDENTIALS_ROTATED', 'PARTY_ADMIN_WELCOME_EMAIL', 'PARTY_ADMIN_ACTIVATED'];
+    return this.prisma.auditLog.findMany({
+      where: {
+        OR: [
+          { entityType: { in: setupEntities } },
+          { entityType: 'ElectionContest', action: 'CONTEST_CREATED' },
+          { action: { in: partyAdminActions } },
+        ],
+      },
+      include: { user: { select: { fullName: true, role: true } } },
+      orderBy: { createdAt: 'desc' },
+      take: 8,
+    });
   }
 
   private async recentAudit(user: any) {

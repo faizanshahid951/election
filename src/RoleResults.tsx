@@ -225,7 +225,6 @@ export function RoleResults({
   return (
     <section className="role-results">
       <header className="candidate-results-head">
-        <p className="candidate-overview-kicker">{mode === "party" ? "Party Admin" : "Candidate"}</p>
         <h1>{title}</h1>
         <p className="party-reported-label">{context?.label || "Party-Reported Station Result"}</p>
         <p>Accepted final station counts for your authorized party. These are not officially certified results.</p>

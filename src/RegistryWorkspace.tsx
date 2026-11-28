@@ -37,8 +37,8 @@ type Seat = {
 };
 type Row = Election | Seat;
 const labels: Record<Area, string> = {
-  elections: "Election registry",
-  constituencies: "Constituency workspace",
+  elections: "Elections",
+  constituencies: "Constituencies",
 };
 const singular: Record<Area, string> = {
   elections: "election",
@@ -663,7 +663,6 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
     <>
       <div className="ops-page-title">
         <div>
-          <div className="ops-breadcrumbs">Election Command / {labels[area]}</div>
           <h1>{showingElection ? "Election details" : labels[area]}</h1>
         </div>
         <div className="ops-title-actions">

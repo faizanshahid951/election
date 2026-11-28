@@ -92,8 +92,7 @@ export function CandidatePortal({ notify, mode = "dashboard", selectedAgentId }:
     <section className="candidate-overview">
       <header className="candidate-overview-head">
         <div>
-          <p className="candidate-overview-kicker">Overview</p>
-          <h1>Election reporting</h1>
+          <h1>Overview</h1>
           <p className="party-reported-label">{dashboard?.label || "Party-Reported Votes (Partial)"}</p>
         </div>
         <Link className="button primary" to="/candidate/results">
@@ -140,22 +139,18 @@ export function CandidatePortal({ notify, mode = "dashboard", selectedAgentId }:
             <article>
               <span>Total Party-Reported Candidate Votes</span>
               <strong>{dashboard.totalPartyReportedVotes}</strong>
-              <small>Party-Reported Votes (Partial)</small>
             </article>
             <article>
               <span>Total Polling Stations</span>
               <strong>{dashboard.totalPollingStations}</strong>
-              <small>Stations in your assigned contest</small>
             </article>
             <article>
               <span>Stations Reported</span>
               <strong>{dashboard.stationsReported}</strong>
-              <small>Unique stations with an accepted report</small>
             </article>
             <article>
               <span>Stations Pending</span>
               <strong>{dashboard.stationsPending}</strong>
-              <small>Missing stations stay Pending, not zero</small>
             </article>
           </div>
 
@@ -182,14 +177,11 @@ export function CandidatePortal({ notify, mode = "dashboard", selectedAgentId }:
             <p className="candidate-last-update">
               Last accepted reporting update: <strong>{formatTime(dashboard.lastReportedAt)}</strong>
             </p>
-            <Link className="candidate-results-link" to="/candidate/results">
-              View full Election Results
-            </Link>
           </section>
 
           <section className="candidate-overview-panel">
             <h2>Recent Polling Agent submissions</h2>
-            <p>Provisional party-reported counts for your contest, including incremental additions. An unreported contestant is not counted as zero.</p>
+            <p>Provisional counts for this contest. An unreported contestant is not counted as zero.</p>
             {recent.length === 0 ? (
               <EmptyState
                 title="No submissions yet"

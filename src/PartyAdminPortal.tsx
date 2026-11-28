@@ -146,7 +146,7 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
     }
   };
 
-  const title = mode === "dashboard" ? "Party command" : "Candidate requests";
+  const title = mode === "dashboard" ? "Overview" : mode === "agents" ? "Agents" : "Candidate requests";
 
   if (mode === "create-candidate") {
     return <AddCandidateForm notify={notify} />;
@@ -156,11 +156,13 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
   }
 
   return (
-    <section className="ops-panel" style={{ marginTop: "1.5rem" }}>
+    <section className="ops-panel">
       <div className="ops-panel-head">
         <div>
-          <h2>{title}</h2>
-          <p>Approve applicants for {user?.organizationName || "your party"}. After approval they can sign in with the password they registered. Agent station assignment stays with the Candidate.</p>
+          <h1>{title}</h1>
+          {mode === "candidate-requests" ? (
+            <p>Approve applicants for {user?.organizationName || "your party"}. After approval they sign in with the password they registered.</p>
+          ) : null}
         </div>
         <button className="button secondary" onClick={fetchPending} disabled={loading}>
           {loading ? "Refreshing..." : "Refresh applications"}

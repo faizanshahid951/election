@@ -23,6 +23,22 @@ export function useShell(): ShellContext {
   return value;
 }
 
+function NestedBreadcrumbs({ pathname }: { pathname: string }) {
+  const parts = pathname.split("/").filter(Boolean);
+  if (parts.length < 3) return null;
+  const crumbs = breadcrumbLabel(pathname).slice(1);
+  return (
+    <nav className="ops-breadcrumbs" aria-label="Breadcrumb">
+      {crumbs.map((crumb, index, all) => (
+        <span key={crumb.to}>
+          {index > 0 ? " / " : null}
+          {index === all.length - 1 ? <span>{crumb.label}</span> : <Link to={crumb.to}>{crumb.label}</Link>}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
 function ShellProvider({ value, children }: { value: ShellContext; children: ReactNode }) {
   return <ShellReactContext.Provider value={value}>{children}</ShellReactContext.Provider>;
 }
@@ -185,7 +201,7 @@ export function AppShell() {
           <div>
             <span>Active election</span>
             <strong>{String((live as { election?: { title?: string } } | null)?.election?.title || "No election selected")}</strong>
-            <small>{String((live as { election?: { status?: string } } | null)?.election?.status || "Registry")}</small>
+            <small>{String((live as { election?: { status?: string } } | null)?.election?.status || "None").replace(/_/g, " ")}</small>
           </div>
         </div>
         <nav className="main-nav" aria-label="Main navigation">
@@ -221,42 +237,24 @@ export function AppShell() {
             <button className="icon-button menu-button" onClick={() => setSidebarOpen(true)} aria-label="Open navigation">
               <Icon name="menu" />
             </button>
-            <div className="org-switcher">
-              <div className="org-logo">{(user.organizationName || user.role).slice(0, 2).toUpperCase()}</div>
-              <div>
-                <span>{user.role === "SUPER_ADMIN" ? "Platform" : "Organization"}</span>
-                <strong>{user.organizationName || user.fullName}</strong>
+            <Link className="topbar-brand" to={ROLE_HOME[user.role]} aria-label="Election Command home">
+              <div className="brand-mark" aria-hidden="true">
+                <span>EC</span>
               </div>
-            </div>
-            <div className="scope-pill">
-              <Icon name="map" size={15} />
-              <span>Scope</span>
-              <strong>{user.role.replace(/_/g, " ")}</strong>
-            </div>
+              <strong>Election Command</strong>
+            </Link>
           </div>
           <div className="topbar-actions">
-            <div className="connection">
+            <div className={`connection ${liveError ? "is-offline" : live ? "is-online" : ""}`} role="status">
               <span className="pulse" />
-              <div>
-                <strong>Local API</strong>
-                <small>{liveError ? "Overview unavailable" : "Authorized data"}</small>
-              </div>
+              <strong>{liveError ? "Unavailable" : live ? "Connected" : "Checking"}</strong>
             </div>
             <button className="language" onClick={() => setLanguage(language === "EN" ? "UR" : "EN")}>
               <span className={language === "EN" ? "active" : ""}>EN</span>
               <span className={language === "UR" ? "active" : ""}>اردو</span>
             </button>
-            <button className="icon-button notification-button" aria-label="Notifications" disabled title="No notification service in this release">
-              <Icon name="notification" />
-            </button>
-            <Link className="profile-button" to={profilePath(user.role)} title="Open profile">
+            <Link className="profile-button" to={profilePath(user.role)} title="Open profile" aria-label="Open profile">
               <span className="avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
-              <span className="profile-copy">
-                <strong>{user.fullName}</strong>
-                <small>
-                  {user.role?.replace("_", " ")} {user.organizationName ? `· ${user.organizationName}` : ""}
-                </small>
-              </span>
             </Link>
             <button
               type="button"
@@ -273,18 +271,7 @@ export function AppShell() {
           </div>
         </header>
         <main>
-          <nav className="ops-breadcrumbs" aria-label="Breadcrumb" style={{ padding: "12px 24px 0" }}>
-            {breadcrumbLabel(location.pathname).map((crumb, index, all) => (
-              <span key={crumb.to}>
-                {index > 0 ? " / " : null}
-                {index === all.length - 1 ? (
-                  <span>{crumb.label}</span>
-                ) : (
-                  <Link to={crumb.to}>{crumb.label}</Link>
-                )}
-              </span>
-            ))}
-          </nav>
+          <NestedBreadcrumbs pathname={location.pathname} />
           <Outlet context={shellValue} />
         </main>
       </div>

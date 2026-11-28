@@ -1,56 +1,75 @@
-import type { ReactNode } from "react";
-
-type IconName = "arrow" | "clock";
-
-function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
-  const paths: Record<IconName, ReactNode> = {
-    arrow: <path d="m9 18 6-6-6-6" />,
-    clock: (
-      <>
-        <circle cx="12" cy="12" r="9" />
-        <path d="M12 7v5l3 2" />
-      </>
-    ),
-  };
-  return (
-    <svg aria-hidden="true" className="icon" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      {paths[name]}
-    </svg>
-  );
-}
+import { Link } from "react-router-dom";
 
 type OverviewLive = {
-  election?: { title?: string; status?: string; isSynthetic?: boolean } | null;
-  kpis?: { label: string; value: string; helper: string; tone: string }[];
-  activity?: { id: string; action: string; entityType: string; createdAt: string; user?: { fullName?: string } | null }[];
+  kpis?: { label: string; value: string }[];
+  activity?: { id: string; action: string; entityType: string; createdAt: string }[];
 };
 
-const SETUP_METRICS = ["Elections", "Constituencies", "Organizations", "Polling stations"];
+const CARDS = [
+  { source: "Organizations", label: "Political Parties", to: "/super-admin/parties" },
+  { source: "Elections", label: "Elections", to: "/super-admin/elections" },
+  { source: "Constituencies", label: "Constituencies", to: "/super-admin/constituencies" },
+  { source: "Polling stations", label: "Polling Stations", to: "/super-admin/stations" },
+] as const;
+
+const ACTIVITY_LABELS: Record<string, string> = {
+  ORGANIZATION_AND_PARTY_ADMIN_CREATED: "Political party created",
+  ORGANIZATION_STATUS_UPDATED: "Political party updated",
+  PARTY_ADMIN_CREDENTIALS_ROTATED: "Party Admin setup link sent",
+  PARTY_ADMIN_WELCOME_EMAIL: "Party Admin account invited",
+  PARTY_ADMIN_ACTIVATED: "Party Admin account updated",
+  PARTY_ADMIN_REQUEST_APPROVED: "Party Admin account updated",
+  PARTY_ADMIN_REQUEST_REJECTED: "Party Admin request updated",
+  ELECTION_CREATED: "Election created",
+  ELECTION_UPDATED: "Election updated",
+  ELECTION_DRAFT: "Election status changed",
+  ELECTION_SCHEDULED: "Election status changed",
+  ELECTION_POLLING_ACTIVE: "Election status changed",
+  ELECTION_POLLING_CONCLUDED: "Election status changed",
+  ELECTION_ARCHIVED: "Election status changed",
+  CONSTITUENCY_CREATED: "Constituency created",
+  CONSTITUENCY_UPDATED: "Constituency updated",
+  CONSTITUENCY_BATCH_CREATED: "Constituencies created",
+  CONTEST_CREATED: "Constituency linked to election",
+  STATION_CREATED: "Polling station created",
+  STATION_UPDATED: "Polling station details updated",
+  STATION_ASSOCIATED: "Polling station linked",
+  IMPORT_CONFIRMED: "Polling stations imported",
+  IMPORT_COMMITTED: "Polling stations imported",
+  IMPORT_PREVIEW: "Polling station import previewed",
+};
+
+const SECTIONS: Record<string, string> = {
+  Organization: "Parties",
+  PartyAdminRegistrationRequest: "Parties",
+  User: "Parties",
+  Election: "Elections",
+  Constituency: "Constituencies",
+  ElectionContest: "Constituencies",
+  PollingStation: "Polling Stations",
+  StationImport: "Polling Stations",
+};
+
+function activityLabel(action: string) {
+  return ACTIVITY_LABELS[action] || action.replace(/_/g, " ").toLowerCase().replace(/^\w/, (letter) => letter.toUpperCase());
+}
 
 export function OverviewDashboard({
   live,
   liveError,
-  onOpenActivity,
 }: {
   live: OverviewLive | null;
   liveError: string;
-  onOpenActivity: () => void;
 }) {
-  const metrics = SETUP_METRICS.map((label) => (live?.kpis || []).find((kpi) => kpi.label === label)).filter(
-    (kpi): kpi is { label: string; value: string; helper: string; tone: string } => Boolean(kpi),
-  );
-  const election = live?.election;
+  const counts = new Map((live?.kpis || []).map((kpi) => [kpi.label, kpi.value]));
+  const activity = live?.activity || [];
 
   return (
     <>
-      <div className="page-heading">
+      <div className="page-heading overview-heading">
         <div>
-          <div className="breadcrumbs">
-            <span>Election Command</span>
-            <strong>Overview</strong>
-          </div>
-          <h1>Platform overview</h1>
-          <p>Setup status for parties, elections, constituencies, and polling stations.</p>
+          <h1>Overview</h1>
+          <p>Election administration and system setup summary.</p>
         </div>
       </div>
 
@@ -61,74 +80,57 @@ export function OverviewDashboard({
       ) : null}
       {!live && !liveError ? <p className="empty-search">Loading setup status…</p> : null}
 
-      <section className="kpi-grid" aria-label="Setup summary">
-        {metrics.map((kpi) => (
-          <article className={`kpi-card kpi-${kpi.tone}`} key={kpi.label}>
+      <section className="kpi-grid overview-metrics" aria-label="Setup summary">
+        {CARDS.map((card) => (
+          <Link className="kpi-card overview-stat" key={card.label} to={card.to}>
             <div className="kpi-top">
-              <span>{kpi.label}</span>
+              <span>{card.label}</span>
             </div>
-            <strong className="kpi-value">{kpi.value}</strong>
-            <small>{kpi.helper}</small>
-          </article>
+            <strong className="kpi-value">{counts.get(card.source) ?? (live ? "0" : "—")}</strong>
+            <span className="overview-stat-arrow" aria-hidden="true">
+              →
+            </span>
+          </Link>
         ))}
       </section>
 
-      <section className="lower-grid">
-        <article className="panel">
-          <div className="panel-header">
-            <div>
-              <h2>System health</h2>
-              <p>Registry service status</p>
-            </div>
+      <section className="overview-activity" aria-labelledby="recent-activity-title">
+        <div className="overview-activity-head">
+          <h2 id="recent-activity-title">Recent Activity</h2>
+          <Link to="/super-admin/activity-log">View full log</Link>
+        </div>
+        {liveError ? (
+          <p className="overview-activity-note" role="alert">
+            {liveError}
+          </p>
+        ) : !live ? (
+          <p className="overview-activity-note" role="status">
+            Loading recent activity…
+          </p>
+        ) : activity.length === 0 ? (
+          <p className="overview-activity-note">No recent administrative activity.</p>
+        ) : (
+          <div className="overview-activity-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Activity</th>
+                  <th>Section</th>
+                  <th>Date & Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {activity.map((row) => (
+                  <tr key={row.id}>
+                    <td>{activityLabel(row.action)}</td>
+                    <td>{SECTIONS[row.entityType] || row.entityType}</td>
+                    <td>{new Date(row.createdAt).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-          <div className="attention-list">
-            <div className="attention-static">
-              <span className="attention-copy">
-                <strong>Registry</strong>
-                <small>{live ? "The setup service responded." : "Waiting for the setup service."}</small>
-              </span>
-              <b>{live ? "Ready" : "—"}</b>
-            </div>
-            <div className="attention-static">
-              <span className="attention-copy">
-                <strong>Latest election</strong>
-                <small>
-                  {election
-                    ? `${election.title || "Untitled"} · ${(election.status || "").replace(/_/g, " ").toLowerCase()}${election.isSynthetic ? " · synthetic" : ""}`
-                    : "No election has been created."}
-                </small>
-              </span>
-            </div>
-          </div>
-        </article>
-        <article className="panel updates-panel">
-          <div className="panel-header">
-            <div>
-              <h2>Recent administration</h2>
-              <p>Security and setup audit records</p>
-            </div>
-            <button className="text-button" onClick={onOpenActivity}>
-              Activity log <Icon name="arrow" size={14} />
-            </button>
-          </div>
-          <div className="feed">
-            {(live?.activity || []).map((item) => (
-              <div key={item.id}>
-                <span className="feed-avatar">{(item.user?.fullName || "EC").slice(0, 2).toUpperCase()}</span>
-                <span className="feed-copy">
-                  <span>
-                    <strong>{item.user?.fullName || "System"}</strong> {item.action.replace(/_/g, " ").toLowerCase()} · {item.entityType}
-                  </span>
-                  <small>
-                    <Icon name="clock" size={12} />
-                    {new Date(item.createdAt).toLocaleString()}
-                  </small>
-                </span>
-              </div>
-            ))}
-            {!live?.activity?.length ? <p className="empty-search">No audit events in scope.</p> : null}
-          </div>
-        </article>
+        )}
       </section>
     </>
   );
