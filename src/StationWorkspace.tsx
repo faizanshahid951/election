@@ -95,12 +95,14 @@ export function StationWorkspace({
       <div className="ops-page-title">
         <div>
           <div className="ops-breadcrumbs">Election Command / {isCandidate ? "Candidate" : "Operations"}</div>
-          <h1>{teams ? "Teams & appointments" : isCandidate ? "Polling Stations" : "Polling-station operations"}</h1>
+          <h1>{teams ? "Teams & appointments" : user?.role === "SUPER_ADMIN" ? "Master polling stations" : isCandidate ? "Polling Stations" : "Polling-station operations"}</h1>
           {isCandidate && active ? (
             <p>
-              {active.constituency.election.title} · {active.constituency.code} · {active.constituency.name}. Stations
-              are limited to your authorized contest.
+              {active.constituency.election.title} · {active.constituency.code} · {active.constituency.name}. These are
+              the shared stations for your contest. Assign your own party agents.
             </p>
+          ) : user?.role === "PARTY_ADMIN" ? (
+            <p>Shared master stations are created by Super Admin. Assign agents from your own party.</p>
           ) : null}
         </div>
       </div>
@@ -146,6 +148,7 @@ function StationPanel({
     isCandidate = role === "CANDIDATE",
     base = "/polling/contests/" + context.id;
   const writable = role !== "POLLING_AGENT" && context.constituency.election.status !== "ARCHIVED",
+    canManageStations = writable && role === "SUPER_ADMIN",
     canAssign = writable && role !== "SUPER_ADMIN";
   const [stations, setStations] = useState<Station[]>([]),
     [agents, setAgents] = useState<Agent[]>([]),
@@ -223,8 +226,8 @@ function StationPanel({
   useEffect(() => {
     if (!stations.length && !stationMode && !selectedStationId) return;
     const row = selectedStationId ? stations.find((s) => s.id === selectedStationId) || null : null;
-    if (stationMode === "import") open("import");
-    else if (stationMode === "station") open("station", row);
+    if (role === "SUPER_ADMIN" && stationMode === "import") open("import");
+    else if (role === "SUPER_ADMIN" && stationMode === "station") open("station", row);
     else if (row) open(role === "SUPER_ADMIN" ? "station" : "details", row);
   }, [stations, stationMode, selectedStationId, role]);
   function open(next: string, row: Station | null = null, assignment: Link | null = null) {
@@ -331,17 +334,11 @@ function StationPanel({
         <div className="ops-panel-head">
           <h2>{teams ? "Station appointment matrix" : "Polling stations"}</h2>
           <div className="ops-title-actions">
-            {writable && (
+            {canManageStations && (
               <>
-                {isCandidate ? (
-                  <Link className="button secondary" to="/candidate/stations/import">
-                    Import stations
-                  </Link>
-                ) : (
-                  <button className="button secondary" onClick={() => open("import")}>
-                    Import stations
-                  </button>
-                )}
+                <button className="button secondary" onClick={() => open("import")}>
+                  Import stations
+                </button>
                 <button
                   className="button secondary"
                   onClick={() =>
@@ -353,15 +350,9 @@ function StationPanel({
                 >
                   Import history
                 </button>
-                {isCandidate ? (
-                  <Link className={teams && canAssign ? "button secondary" : "button primary"} to="/candidate/stations/create">
-                    Add station
-                  </Link>
-                ) : (
-                  <button className={teams && canAssign ? "button secondary" : "button primary"} onClick={() => open("station")}>
-                    Add station
-                  </button>
-                )}
+                <button className="button primary" onClick={() => open("station")}>
+                  Add station
+                </button>
               </>
             )}
             {canAssign && (

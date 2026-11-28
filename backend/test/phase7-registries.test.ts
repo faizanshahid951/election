@@ -123,7 +123,7 @@ async function main() {
       stationNumber: station.stationNumber, name: 'Different Name', province: 'Punjab', district: 'Lahore', area: 'Other', fullAddress: 'Somewhere else',
     }, { headers: { Authorization: `Bearer ${candidateToken}` }, validateStatus: () => true });
     const unchanged = await prisma.pollingStation.findUnique({ where: { id: station.id } });
-    record('A duplicate station number is detected and the existing station is not rewritten', duplicate.status === 409 && unchanged?.name === 'Shared Physical Station', `status ${duplicate.status}`);
+    record('A candidate cannot create a station and the existing station is not rewritten', duplicate.status === 403 && unchanged?.name === 'Shared Physical Station', `status ${duplicate.status}`);
     const assignment = await prisma.pollingAgentAssignment.create({ data: { organizationId: organization.id, userId: agent.id, pollingStationId: station.id, contestId: contest.id, assignedByUserId: candidate.id } });
     const otherAssignment = await prisma.pollingAgentAssignment.create({ data: { organizationId: otherOrg.id, userId: otherAgent.id, pollingStationId: station.id, contestId: contest.id, assignedByUserId: otherAdmin.id } });
     const confirm = async (token: string, assignmentId: string, entries: [string, number][], key: string) => {

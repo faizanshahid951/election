@@ -9349,7 +9349,7 @@ tbody tr:hover {
 }
 .agent-submit-main {
   padding: 28px 24px 48px;
-  max-width: 1120px;
+  max-width: 1280px;
   margin: 0 auto;
 }
 .agent-desk {
@@ -9366,9 +9366,20 @@ tbody tr:hover {
   color: var(--muted);
   font-size: 15px;
 }
-.agent-desk-stack {
+.agent-desk-grid {
   display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 24px;
+  align-items: start;
+  width: 100%;
+}
+.agent-desk-main,
+.agent-desk-side {
+  display: flex;
+  flex-direction: column;
   gap: 20px;
+  min-width: 0;
+  max-width: 100%;
 }
 .agent-card {
   background: var(--surface);
@@ -9376,9 +9387,13 @@ tbody tr:hover {
   border-radius: 16px;
   box-shadow: var(--shadow);
   padding: 22px 24px;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
 }
 .agent-card-primary {
-  min-height: 420px;
+  container-type: inline-size;
+  overflow-x: auto;
 }
 .agent-card-head {
   display: flex;
@@ -9534,9 +9549,10 @@ tbody tr:hover {
 }
 .addition-list li {
   display: grid;
-  grid-template-columns: minmax(0, 1.6fr) 92px minmax(140px, 180px) 92px;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 0.7fr) minmax(7.5rem, 1fr) minmax(0, 0.7fr);
   gap: 12px;
   align-items: center;
+  min-width: 0;
   border: 1px solid #d5e0e4;
   border-radius: 12px;
   padding: 12px;
@@ -9545,10 +9561,15 @@ tbody tr:hover {
 .addition-list li.is-own {
   background: #eef8f1;
 }
+.addition-name,
+.addition-stat {
+  min-width: 0;
+}
 .addition-name strong,
 .addition-stat strong {
   display: block;
   color: #1d3943;
+  overflow-wrap: anywhere;
 }
 .addition-name small,
 .addition-stat span {
@@ -9595,6 +9616,15 @@ tbody tr:hover {
   padding-left: 16px;
   color: #5d7380;
   font-size: 13px;
+}
+@container (max-width: 540px) {
+  .addition-list li {
+    grid-template-columns: 1fr 1fr;
+  }
+  .addition-name,
+  .addition-list label {
+    grid-column: 1 / -1;
+  }
 }
 @media (max-width: 900px) {
   .addition-list li {
@@ -9874,6 +9904,9 @@ tbody tr:hover {
   overflow-wrap: anywhere;
 }
 @media (max-width: 900px) {
+  .agent-desk-grid {
+    grid-template-columns: 1fr;
+  }
   .agent-card-primary {
     min-height: 0;
   }
@@ -10433,80 +10466,4 @@ tbody tr:hover {
   font-size: 16px;
   font-weight: 650;
   overflow-wrap: anywhere;
-}
-.contest-participants {
-  display: grid;
-  gap: 14px;
-  padding: 4px 16px 16px;
-}
-.contest-participants-head {
-  display: flex;
-  justify-content: space-between;
-  gap: 16px;
-  align-items: end;
-  flex-wrap: wrap;
-}
-.contest-participants-head h3,
-.contest-roster h4 {
-  margin: 0;
-  color: #1c3842;
-  font-size: 16px;
-}
-.contest-participants-head p,
-.contest-roster header p {
-  margin: 4px 0 0;
-  color: #5d7380;
-  font-size: 13px;
-}
-.contest-participants-head label {
-  display: grid;
-  gap: 4px;
-  min-width: min(100%, 240px);
-  color: #1c3842;
-  font-size: 13px;
-  font-weight: 650;
-}
-.contest-participants-head select {
-  min-height: 40px;
-  padding: 8px 10px;
-  border: 1px solid #8ea3ab;
-  border-radius: 8px;
-  background: #fff;
-}
-.contest-roster {
-  display: grid;
-  gap: 8px;
-  padding: 12px;
-  border: 1px solid #d5e0e4;
-  border-radius: 12px;
-  background: #f8fbfb;
-}
-.contest-roster-alert {
-  margin: 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: #fff6e8;
-  color: #7a4b00;
-}
-.contest-roster-table {
-  overflow-x: auto;
-}
-.contest-roster-table table {
-  width: 100%;
-  min-width: 720px;
-  border-collapse: collapse;
-  background: #fff;
-}
-.contest-roster-table th,
-.contest-roster-table td {
-  padding: 10px 12px;
-  border-bottom: 1px solid #e4ecee;
-  text-align: left;
-  vertical-align: top;
-}
-.contest-roster-table th {
-  color: #3d5660;
-  font-size: 12px;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
 }

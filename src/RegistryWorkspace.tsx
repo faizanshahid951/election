@@ -32,33 +32,11 @@ type Seat = {
   assembly: string;
   registeredVoters: number;
 };
-type ContestantRow = {
-  id: string;
-  candidateName: string;
-  partyName: string;
-  ballotNumber: number;
-  affiliation: string;
-  rosterStatus: string;
-  verificationStatus: string;
-  provenance: string | null;
-};
-type ParticipantRoster = {
-  organizationId: string | null;
-  organizationName: string;
-  organizationCode: string | null;
-  publicationStatus: string;
-  version: number | null;
-  officiallyVerified: boolean;
-  contestantCount: number;
-  ballotConflict: boolean;
-  contestants: ContestantRow[];
-};
 type Contest = {
   id: string;
   contestTitle: string;
   constituency: Seat;
-  candidates: { id?: string; candidateName: string; partyName: string; ballotNumber: number }[];
-  participantRosters?: ParticipantRoster[];
+  candidates: { candidateName: string; partyName: string; ballotNumber: number }[];
 };
 type Candidate = {
   id: string;
@@ -128,7 +106,6 @@ function details(row: Row): Record<string, string | number> {
     return {
       Election: row.constituency.election.title,
       Constituency: row.constituency.code + " · " + row.constituency.name,
-      "Party rosters": row.participantRosters?.length ?? 0,
     };
   return {
     Party: row.organization.name,
@@ -647,96 +624,6 @@ export function ConstituencyCreatePage() {
   );
 }
 
-function rosterLabel(status: string) {
-  if (status === "NOT_PUBLISHED") return "Working roster";
-  return status.replace(/_/g, " ").toLowerCase();
-}
-
-function affiliationLabel(value: string) {
-  if (value === "OWN_PARTY") return "Own party";
-  if (value === "OPPOSING_PARTY") return "Opposing party";
-  if (value === "INDEPENDENT") return "Independent";
-  return value.replace(/_/g, " ").toLowerCase();
-}
-
-function ContestParticipants({ contest }: { contest: Contest }) {
-  const rosters = contest.participantRosters || [];
-  const [source, setSource] = useState("all");
-  const visible = source === "all" ? rosters : rosters.filter((roster) => (roster.organizationId || "unscoped") === source);
-  return (
-    <section className="contest-participants" aria-labelledby="contest-participants-title">
-      <div className="contest-participants-head">
-        <div>
-          <h3 id="contest-participants-title">Participants by reporting party</h3>
-          <p>Each party keeps its own roster. Ballot numbers are checked inside that roster.</p>
-        </div>
-        {rosters.length > 1 ? (
-          <label>
-            <span>Reporting party</span>
-            <select value={source} onChange={(event) => setSource(event.target.value)}>
-              <option value="all">All party rosters</option>
-              {rosters.map((roster) => (
-                <option key={roster.organizationId || "unscoped"} value={roster.organizationId || "unscoped"}>
-                  {roster.organizationName}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-      </div>
-      {!visible.length ? <p>No contestant roster is recorded for this contest.</p> : null}
-      {visible.map((roster) => (
-        <article key={roster.organizationId || "unscoped"} className="contest-roster">
-          <header>
-            <h4>{roster.organizationName}{roster.organizationCode ? ` · ${roster.organizationCode}` : ""}</h4>
-            <p>
-              {roster.contestantCount} contestant{roster.contestantCount === 1 ? "" : "s"}
-              {" · "}
-              {rosterLabel(roster.publicationStatus)}
-              {roster.version ? ` · version ${roster.version}` : ""}
-              {" · "}
-              {roster.officiallyVerified ? "Roster marked verified" : "Roster not officially verified"}
-            </p>
-          </header>
-          {roster.ballotConflict ? (
-            <p className="contest-roster-alert" role="alert">
-              This roster uses the same ballot number more than once. Existing numbers were not changed.
-            </p>
-          ) : null}
-          {roster.contestants.length ? (
-            <div className="contest-roster-table">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Ballot</th>
-                    <th>Contestant</th>
-                    <th>Affiliation</th>
-                    <th>Reporting party</th>
-                    <th>Roster status</th>
-                    <th>Verification</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {roster.contestants.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.ballotNumber}</td>
-                      <td>{row.candidateName}</td>
-                      <td>{affiliationLabel(row.affiliation)} · {row.partyName}</td>
-                      <td>{roster.organizationName}</td>
-                      <td>{rosterLabel(row.rosterStatus)}</td>
-                      <td>{rosterLabel(row.verificationStatus)}{row.provenance ? ` · ${rosterLabel(row.provenance)}` : ""}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ) : <p>This published roster has no contestant rows.</p>}
-        </article>
-      ))}
-    </section>
-  );
-}
-
 export function RegistryWorkspace({ initial, selectedId }: { initial: Area; selectedId?: string }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -1011,7 +898,6 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
             {"electoralSymbol" in selected && (
               <p>Electoral symbol · {selected.electoralSymbol || "Unspecified"}</p>
             )}
-            {"contestTitle" in selected ? <ContestParticipants contest={selected} /> : null}
             {((admin && area !== "candidates") ||
               (role === "PARTY_ADMIN" && area === "candidates")) && (
               <button className="button secondary" onClick={() => setEditing(true)}>

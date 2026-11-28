@@ -1017,66 +1017,8 @@ export function AgentSubmitVotesPage() {
         </div>
       ) : (
         <>
-          <div className="agent-desk-stack">
-            <section className="agent-card" aria-labelledby="assignment-title">
-                <div className="agent-card-head">
-                  <h2 id="assignment-title">Current Assignment</h2>
-                </div>
-                {assignments.length > 1 ? (
-                  <label className="agent-station-select">
-                    <span>Authorized polling station</span>
-                    <select value={assignmentId} onChange={(event) => onStationChange(event.target.value)} disabled={step === "review"}>
-                      {assignments.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {row.pollingStation.stationNumber} · {row.pollingStation.name}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                ) : null}
-                {assignment ? (
-                  <dl className="agent-assign-list">
-                    <div>
-                      <dt>Constituency / Halqa</dt>
-                      <dd>
-                        {assignment.contest.constituency.code} · {assignment.contest.constituency.name}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Polling station</dt>
-                      <dd>
-                        {assignment.pollingStation.stationNumber} · {assignment.pollingStation.name}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt>Assigned candidate</dt>
-                      <dd>{candidate?.candidateName || "Not assigned"}</dd>
-                    </div>
-                    <div>
-                      <dt>Election</dt>
-                      <dd>{assignment.contest.constituency.election.title}</dd>
-                    </div>
-                    <div>
-                      <dt>Form-45 evidence</dt>
-                      <dd>{counting?.form45EvidenceStatus || evidenceLabel}</dd>
-                    </div>
-                  </dl>
-                ) : null}
-                <div>
-                  <h3>Published contestant list</h3>
-                  {publishedRoster.length ? (
-                    <ol>
-                      {publishedRoster.map((row) => (
-                        <li key={`${row.ballotNumber}-${row.displayName}`}>
-                          {row.ballotNumber}. {row.displayName} · {row.partyName || row.affiliation}
-                        </li>
-                      ))}
-                    </ol>
-                  ) : (
-                    <p>{rosterNote || "Your party has not published the contestant list for this contest."}</p>
-                  )}
-                </div>
-              </section>
+          <div className="agent-desk-grid">
+            <div className="agent-desk-main">
             <section className="agent-card agent-card-primary" aria-labelledby="vote-reporting-title">
               <div className="agent-card-head">
                 <h2 id="vote-reporting-title">Live Vote Reporting</h2>
@@ -1205,7 +1147,7 @@ export function AgentSubmitVotesPage() {
                               </small>
                             </div>
                             <div className="addition-stat">
-                              <span>Current</span>
+                              <span>Previous</span>
                               <strong>{voteText(row.cumulativeVotes)}</strong>
                             </div>
                             <label>
@@ -1402,8 +1344,6 @@ export function AgentSubmitVotesPage() {
               ) : null}
             </section>
 
-          </div>
-
           {acceptedReview?.alreadyAccepted ? (
             <section className="agent-card" aria-labelledby="accepted-final-title">
               <div className="agent-card-head">
@@ -1415,8 +1355,6 @@ export function AgentSubmitVotesPage() {
               <FinalContestantTable review={acceptedReview} />
             </section>
           ) : null}
-
-          {evidenceCard}
 
           <details className="agent-card agent-history" open>
             <summary>
@@ -1461,6 +1399,70 @@ export function AgentSubmitVotesPage() {
               <p className="agent-card-copy">Accepted additions for this station will appear here.</p>
             )}
           </details>
+          </div>
+          <div className="agent-desk-side">
+            <section className="agent-card" aria-labelledby="assignment-title">
+                <div className="agent-card-head">
+                  <h2 id="assignment-title">Current Assignment</h2>
+                </div>
+                {assignments.length > 1 ? (
+                  <label className="agent-station-select">
+                    <span>Authorized polling station</span>
+                    <select value={assignmentId} onChange={(event) => onStationChange(event.target.value)} disabled={step === "review"}>
+                      {assignments.map((row) => (
+                        <option key={row.id} value={row.id}>
+                          {row.pollingStation.stationNumber} · {row.pollingStation.name}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+                {assignment ? (
+                  <dl className="agent-assign-list">
+                    <div>
+                      <dt>Constituency / Halqa</dt>
+                      <dd>
+                        {assignment.contest.constituency.code} · {assignment.contest.constituency.name}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Polling station</dt>
+                      <dd>
+                        {assignment.pollingStation.stationNumber} · {assignment.pollingStation.name}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Assigned candidate</dt>
+                      <dd>{candidate?.candidateName || "Not assigned"}</dd>
+                    </div>
+                    <div>
+                      <dt>Election</dt>
+                      <dd>{assignment.contest.constituency.election.title}</dd>
+                    </div>
+                    <div>
+                      <dt>Form-45 evidence</dt>
+                      <dd>{counting?.form45EvidenceStatus || evidenceLabel}</dd>
+                    </div>
+                  </dl>
+                ) : null}
+                <div>
+                  <h3>Published contestant list</h3>
+                  {publishedRoster.length ? (
+                    <ol>
+                      {publishedRoster.map((row) => (
+                        <li key={`${row.ballotNumber}-${row.displayName}`}>
+                          {row.ballotNumber}. {row.displayName} · {row.partyName || row.affiliation}
+                        </li>
+                      ))}
+                    </ol>
+                  ) : (
+                    <p>{rosterNote || "Your party has not published the contestant list for this contest."}</p>
+                  )}
+                </div>
+              </section>
+            {evidenceCard}
+          </div>
+        </div>
 
           {completeOpen && finalReview ? (
             <div className="agent-complete-modal-layer" role="dialog" aria-modal="true" aria-labelledby="agent-complete-title">

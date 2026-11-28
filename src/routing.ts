@@ -55,6 +55,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { label: "Party Admins", icon: "people", to: "/super-admin/party-admins" },
     { label: "Elections", icon: "elections", to: "/super-admin/elections" },
     { label: "Constituencies", icon: "map", to: "/super-admin/constituencies" },
+    { label: "Polling Stations", icon: "stations", to: "/super-admin/stations" },
     { label: "Candidates", icon: "candidates", to: "/super-admin/candidates" },
     { section: "Operations", label: "Results", icon: "activity", to: "/super-admin/results" },
     { label: "Reports", icon: "reports", to: "/super-admin/reports" },
@@ -138,8 +139,7 @@ export function breadcrumbLabel(pathname: string): { to: string; label: string }
     const extra: Record<string, string> = {
       "/party-admin/candidates/create": "Add Candidate",
       "/candidate/agents/create": "Add Agent",
-      "/candidate/stations/create": "Add station",
-      "/candidate/stations/import": "Import stations",
+      "/super-admin/stations": "Polling Stations",
       "/candidate/profile": "Profile",
       "/super-admin/parties/create": "Add party",
       "/agent/submit-votes": "Submit votes",

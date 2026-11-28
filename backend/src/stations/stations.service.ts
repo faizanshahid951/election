@@ -140,6 +140,10 @@ export class StationsService {
       : [];
     return { contest, stations, agents };
   }
+  private assertMasterManager(u: Actor) {
+    if (u.role !== "SUPER_ADMIN")
+      throw new ForbiddenException("Only Super Admin can create or change master polling stations.");
+  }
   private async storeStation(
     tx: Tx,
     u: Actor,
@@ -163,7 +167,7 @@ export class StationsService {
           stationNumber,
           constituencyId,
           isSynthetic: contest.constituency.isSynthetic,
-          provenance: "CANDIDATE_ENTERED",
+          provenance: "SUPER_ADMIN",
           verificationStatus: "UNVERIFIED",
         },
       }));
@@ -185,15 +189,15 @@ export class StationsService {
     return station;
   }
   create(u: Actor, id: string, data: StationFields) {
+    this.assertMasterManager(u);
     return this.transaction(async (tx) =>
       this.storeStation(tx, u, await this.contest(tx, u, id, true), data),
     );
   }
   edit(u: Actor, id: string, stationId: string, data: EditStation) {
+    this.assertMasterManager(u);
     return this.transaction(async (tx) => {
       const c = await this.contest(tx, u, id, true);
-      if (u.role !== "SUPER_ADMIN")
-        throw new ForbiddenException("Shared reference edits require Super Admin.");
       if (
         !(await tx.pollingStation.findFirst({
           where: { id: stationId, ...this.stationScope(id, c.constituencyId) },
@@ -271,6 +275,7 @@ export class StationsService {
     });
   }
   async preview(u: Actor, id: string, file: { originalname: string; buffer: Buffer }) {
+    this.assertMasterManager(u);
     const c = await this.contest(this.db, u, id, true);
     const rows = await readStations(file);
     const stations = await this.db.pollingStation.findMany({
@@ -321,6 +326,7 @@ export class StationsService {
     return { id: log.entityId, rows, valid: rows.every((r) => !r.errors.length) };
   }
   async history(u: Actor, id: string) {
+    this.assertMasterManager(u);
     await this.contest(this.db, u, id);
     const logs = await this.db.auditLog.findMany({
       where: {
@@ -343,6 +349,7 @@ export class StationsService {
     }));
   }
   confirm(u: Actor, id: string, batchId: string) {
+    this.assertMasterManager(u);
     return this.transaction(async (tx) => {
       const c = await this.contest(tx, u, id, true);
       const log = await tx.auditLog.findFirst({

@@ -39,6 +39,7 @@ export class StationsController {
     return this.stations.workspace(u, id);
   }
   @Post("contests/:id/stations")
+  @Roles("SUPER_ADMIN")
   create(@CurrentUser() u, @Param("id") id: string, @Body() data: StationFields) {
     return this.stations.create(u, id, data);
   }
@@ -52,13 +53,16 @@ export class StationsController {
   ) {
     return this.stations.edit(u, id, stationId, data);
   }
-  @Get("template.xlsx") async template(@Res() res) {
+  @Get("template.xlsx")
+  @Roles("SUPER_ADMIN")
+  async template(@Res() res) {
     res
       .type("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
       .attachment("stations.xlsx")
       .send(await template());
   }
   @Post("contests/:id/imports")
+  @Roles("SUPER_ADMIN")
   @ApiConsumes("multipart/form-data")
   @UseInterceptors(
     FileInterceptor("file", { limits: { fileSize: 2097152, files: 1, fields: 0, parts: 2 } }),
@@ -67,10 +71,12 @@ export class StationsController {
     return this.stations.preview(u, id, file);
   }
   @Get("contests/:id/imports")
+  @Roles("SUPER_ADMIN")
   history(@CurrentUser() u, @Param("id") id: string) {
     return this.stations.history(u, id);
   }
   @Post("contests/:id/imports/:batch/confirm")
+  @Roles("SUPER_ADMIN")
   confirm(@CurrentUser() u, @Param("id") id: string, @Param("batch") batch: string) {
     return this.stations.confirm(u, id, batch);
   }

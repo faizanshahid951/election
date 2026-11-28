@@ -53,6 +53,7 @@ export default function App() {
             <Route path="constituencies" element={<OpsPage view="Constituencies" />} />
             <Route path="constituencies/new" element={<OpsPage view="Constituencies" mode="create" />} />
             <Route path="constituencies/:constituencyId" element={<OpsPage view="Constituencies" />} />
+            <Route path="stations" element={<OpsPage view="Polling Stations" />} />
             <Route path="candidates" element={<OpsPage view="Candidates" />} />
             <Route path="candidates/:candidateId" element={<OpsPage view="Candidates" />} />
             <Route path="results" element={<OpsPage view="Results" />} />
@@ -98,8 +99,8 @@ export default function App() {
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<RoleDashboard role="CANDIDATE" portal="dashboard" />} />
             <Route path="stations" element={<OpsPage view="Polling Stations" />} />
-            <Route path="stations/create" element={<OpsPage view="Polling Stations" stationMode="station" />} />
-            <Route path="stations/import" element={<OpsPage view="Polling Stations" stationMode="import" />} />
+            <Route path="stations/create" element={<Navigate to="/candidate/stations" replace />} />
+            <Route path="stations/import" element={<Navigate to="/candidate/stations" replace />} />
             <Route path="stations/:stationId" element={<OpsPage view="Polling Stations" />} />
             <Route path="agents" element={<RoleDashboard role="CANDIDATE" portal="agents" />} />
             <Route path="agents/create" element={<RoleDashboard role="CANDIDATE" portal="create-agent" />} />

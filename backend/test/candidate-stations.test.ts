@@ -254,19 +254,19 @@ async function main() {
       });
     }
     const preview = await uploadImport(contestA.id);
-    record('Authorized import preview is accepted', preview.status < 300 && preview.data?.valid === true, `status=${preview.status}`);
+    record('Candidate station import is forbidden', preview.status === 403, `status=${preview.status}`);
     const confirm = await axios.post(
-      `${baseURL}/polling/contests/${contestA.id}/imports/${preview.data.id}/confirm`,
+      `${baseURL}/polling/contests/${contestA.id}/imports/not-a-batch/confirm`,
       {},
       { headers: candAuth, validateStatus: () => true },
     );
-    record('Authorized import confirmation creates the station', confirm.status < 300 && confirm.data?.count >= 1, `status=${confirm.status} count=${confirm.data?.count}`);
+    record('Candidate import confirmation is forbidden', confirm.status === 403, `status=${confirm.status}`);
 
     const foreignImport = await uploadImport(contestB.id);
-    record('Import on an unauthorized contest is rejected', foreignImport.status === 404, `status=${foreignImport.status}`);
+    record('Candidate import on another contest is forbidden', foreignImport.status === 403, `status=${foreignImport.status}`);
 
-    const history = await axios.get(`${baseURL}/polling/contests/${contestA.id}/imports`, { headers: candAuth });
-    record('Import history remains available', Array.isArray(history.data) && history.data.length >= 1);
+    const history = await axios.get(`${baseURL}/polling/contests/${contestA.id}/imports`, { headers: candAuth, validateStatus: () => true });
+    record('Candidate import history is forbidden', history.status === 403, `status=${history.status}`);
 
     const created = await axios.post(
       `${baseURL}/polling/contests/${contestA.id}/stations`,
@@ -280,7 +280,7 @@ async function main() {
       },
       { headers: candAuth, validateStatus: () => true },
     );
-    record('Authorized add-station still works', created.status < 300, `status=${created.status}`);
+    record('Candidate cannot create a master station', created.status === 403, `status=${created.status}`);
 
     const otherCreate = await axios.post(
       `${baseURL}/polling/contests/${contestB.id}/stations`,
@@ -294,7 +294,7 @@ async function main() {
       },
       { headers: candAuth, validateStatus: () => true },
     );
-    record('Add-station on another contest is rejected', otherCreate.status === 404, `status=${otherCreate.status}`);
+    record('Candidate cannot create a station on another contest', otherCreate.status === 403, `status=${otherCreate.status}`);
   } finally {
     await stopServer(child);
     await prisma.$disconnect();
