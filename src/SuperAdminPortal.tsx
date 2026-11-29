@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "./api";
-import { EmptyState, SetupBadge, SetupPager, DetailLayout, DetailSection, DetailGrid } from "./ui";
+import { EmptyState, SetupBadge, SetupPager } from "./ui";
 import { AddPartyForm } from "./AddPartyForm";
 
 type PartyAdminUser = {
@@ -32,11 +32,11 @@ function partyAdmins(party: PartyRow) {
 }
 
 function setupStatus(status: string) {
-  if (status === "INVITED") return { label: "Pending setup", tone: "amber" };
-  if (status === "ACTIVE") return { label: "Active", tone: "green" };
-  if (status === "SUSPENDED") return { label: "Suspended", tone: "red" };
-  if (status === "DEACTIVATED") return { label: "Deactivated", tone: "red" };
-  return { label: (status || "").replace(/_/g, " "), tone: "gray" };
+  if (status === "INVITED") return { label: "Pending setup", tone: "amber" as const };
+  if (status === "ACTIVE") return { label: "Active", tone: "green" as const };
+  if (status === "SUSPENDED") return { label: "Suspended", tone: "red" as const };
+  if (status === "DEACTIVATED") return { label: "Deactivated", tone: "red" as const };
+  return { label: (status || "").replace(/_/g, " "), tone: "gray" as const };
 }
 
 interface SuperAdminPortalProps {
@@ -60,16 +60,12 @@ export function SuperAdminPortal({
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
-  const [selectedParty, setSelectedParty] = useState<PartyRow | null>(null);
-  const [selectedAdminId, setSelectedAdminId] = useState<string | null>(selectedUserId || null);
 
   const fetchData = async () => {
     try {
       setLoading(true);
       const orgs = await api.get("/admin/parties");
-      const rows = Array.isArray(orgs) ? orgs : [];
-      setParties(rows);
-      setSelectedParty((current) => (current ? rows.find((party: PartyRow) => party.id === current.id) || current : current));
+      setParties(Array.isArray(orgs) ? orgs : []);
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : "Failed to load parties");
     } finally {
@@ -78,23 +74,30 @@ export function SuperAdminPortal({
   };
 
   useEffect(() => {
-    if (mode === "create-party") return;
     fetchData();
   }, [mode]);
 
-  useEffect(() => {
-    if (!selectedPartyId || !parties.length) return;
-    const match = parties.find((p) => p.id === selectedPartyId);
-    if (match) setSelectedParty(match);
-  }, [selectedPartyId, parties]);
+  const adding = mode === "create-party";
+  const detailRequested = !adding && Boolean(selectedPartyId || selectedUserId);
+  const drawerParty = useMemo(() => {
+    if (!detailRequested) return null;
+    if (selectedPartyId) return parties.find((party) => party.id === selectedPartyId) || null;
+    return parties.find((party) => partyAdmins(party).some((admin) => admin.id === selectedUserId)) || null;
+  }, [detailRequested, parties, selectedPartyId, selectedUserId]);
+
+  const closeDrawer = useCallback(() => {
+    navigate("/super-admin/parties");
+  }, [navigate]);
 
   useEffect(() => {
-    if (!selectedUserId || !parties.length) return;
-    const party = parties.find((row) => partyAdmins(row).some((admin) => admin.id === selectedUserId));
-    if (!party) return;
-    setSelectedParty(party);
-    setSelectedAdminId(selectedUserId);
-  }, [selectedUserId, parties]);
+    if (!adding && !detailRequested) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      closeDrawer();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [adding, closeDrawer, detailRequested]);
 
   const filteredParties = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -111,7 +114,6 @@ export function SuperAdminPortal({
   }, [parties, search, statusFilter]);
 
   const list = filteredParties;
-  const adminCount = parties.reduce((total, party) => total + partyAdmins(party).length, 0);
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const pageItems = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
@@ -144,119 +146,7 @@ export function SuperAdminPortal({
     }
   }
 
-  if (mode === "create-party") {
-    return <AddPartyForm notify={notify} />;
-  }
-
-  const activeParties = parties.filter((p) => p.status === "ACTIVE").length;
-  function openParty(party: PartyRow, admins = false) {
-    setSelectedParty(party);
-    setSelectedAdminId(null);
-    navigate(`/super-admin/parties/${party.id}`);
-    if (admins) {
-      window.setTimeout(() => document.getElementById("party-admins")?.scrollIntoView({ block: "start" }), 0);
-    }
-  }
-
-  if (selectedPartyId) {
-    const partyStatus = selectedParty ? setupStatus(selectedParty.status) : null;
-    const tone = selectedParty?.status === "ACTIVE" ? "green" : selectedParty?.status === "SUSPENDED" ? "red" : "gray";
-    return (
-      <DetailLayout
-        title={selectedParty?.name || "Party"}
-        subtitle={selectedParty?.code}
-        onBack={() => {
-          setSelectedParty(null);
-          setSelectedAdminId(null);
-          navigate("/super-admin/parties");
-        }}
-        badge={partyStatus ? <SetupBadge tone={tone}>{partyStatus.label}</SetupBadge> : undefined}
-        actions={
-          selectedParty ? (
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busyId === selectedParty.id}
-              onClick={() => handleToggleStatus(selectedParty.id, selectedParty.status)}
-            >
-              {busyId === selectedParty.id ? "Updating…" : selectedParty.status === "ACTIVE" ? "Suspend" : "Activate"}
-            </button>
-          ) : null
-        }
-      >
-        {loading && !selectedParty ? <p role="status">Loading party…</p> : null}
-        {!loading && !selectedParty ? <p role="alert">This party could not be found.</p> : null}
-        {selectedParty ? (
-          <>
-            <DetailSection title="Party identity">
-              <DetailGrid
-                items={[
-                  { label: "Name", value: selectedParty.name },
-                  { label: "Code", value: selectedParty.code },
-                  { label: "Election symbol", value: selectedParty.officialSymbol || "—" },
-                  { label: "Status", value: partyStatus?.label || selectedParty.status },
-                  { label: "Dataset", value: selectedParty.isSynthetic ? "Demonstration" : "Reference" },
-                ]}
-              />
-            </DetailSection>
-            <DetailSection title="Party Admins">
-              <div className="setup-table-wrap" id="party-admins">
-                <table className="setup-table">
-                  <thead>
-                    <tr>
-                      <th>Admin</th>
-                      <th>Username</th>
-                      <th>Account</th>
-                      <th>Action</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {partyAdmins(selectedParty).length === 0 ? (
-                      <tr>
-                        <td colSpan={4}>No Party Admin is associated with this party.</td>
-                      </tr>
-                    ) : (
-                      partyAdmins(selectedParty).map((admin) => {
-                        const status = setupStatus(admin.status);
-                        return (
-                          <tr key={admin.id}>
-                            <td>
-                              <strong>{admin.fullName}</strong>
-                              <div className="sa-cell-meta">{admin.email}</div>
-                            </td>
-                            <td>{admin.username || "—"}</td>
-                            <td>
-                              <SetupBadge tone={status.tone === "green" || status.tone === "amber" || status.tone === "red" ? status.tone : "gray"}>
-                                {status.label}
-                              </SetupBadge>
-                            </td>
-                            <td>
-                              {admin.status === "INVITED" ? (
-                                <button
-                                  type="button"
-                                  className="button secondary small"
-                                  disabled={resendId === selectedParty.id}
-                                  onClick={() => resendAdmin(selectedParty.id)}
-                                >
-                                  {resendId === selectedParty.id ? "Sending…" : "Resend setup link"}
-                                </button>
-                              ) : (
-                                "—"
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })
-                    )}
-                  </tbody>
-                </table>
-              </div>
-            </DetailSection>
-          </>
-        ) : null}
-      </DetailLayout>
-    );
-  }
+  const partyStatus = drawerParty ? setupStatus(drawerParty.status) : null;
 
   return (
     <section className="setup-page">
@@ -270,21 +160,6 @@ export function SuperAdminPortal({
             Add Party
           </Link>
         </div>
-      </div>
-
-      <div className="setup-stats">
-        <article className="setup-stat">
-          <span>Total Parties</span>
-          <strong>{parties.length}</strong>
-        </article>
-        <article className="setup-stat">
-          <span>Active Parties</span>
-          <strong>{activeParties}</strong>
-        </article>
-        <article className="setup-stat">
-          <span>Party Admins</span>
-          <strong>{adminCount}</strong>
-        </article>
       </div>
 
       <section className="setup-panel">
@@ -319,55 +194,40 @@ export function SuperAdminPortal({
             <thead>
               <tr>
                 <th>Party</th>
-                <th>Election Symbol</th>
+                <th>Code</th>
                 <th>Status</th>
-                <th>Party Admins</th>
                 <th>Actions</th>
               </tr>
             </thead>
             <tbody>
               {!loading && pageItems.length === 0 ? (
                 <tr>
-                  <td colSpan={5}>
+                  <td colSpan={4}>
                     <EmptyState title="No matching parties" body="Add a party or adjust search and filters." />
                   </td>
                 </tr>
               ) : null}
               {pageItems.map((party) => {
-                const tone = party.status === "ACTIVE" ? "green" : party.status === "SUSPENDED" ? "red" : "gray";
+                const tone = setupStatus(party.status).tone;
                 return (
                   <tr key={party.id}>
                     <td>
                       <strong className="setup-clip" title={party.name}>
                         {party.name}
                       </strong>
-                      <span className="setup-meta">
-                        {party.code}
-                        {party.isSynthetic ? <span className="setup-flag">Demonstration</span> : null}
-                      </span>
                     </td>
-                    <td>{party.officialSymbol || "—"}</td>
+                    <td>{party.code}</td>
                     <td>
                       <SetupBadge tone={tone}>{setupStatus(party.status).label}</SetupBadge>
                     </td>
-                    <td>{partyAdmins(party).length}</td>
                     <td>
-                      <div className="setup-row-actions">
-                        <button type="button" className="button secondary small" onClick={() => openParty(party)}>
-                          View
-                        </button>
-                        <button type="button" className="button secondary small" onClick={() => openParty(party, true)}>
-                          Manage admins
-                        </button>
-                        <button
-                          type="button"
-                          className="button secondary small"
-                          disabled={busyId === party.id}
-                          onClick={() => handleToggleStatus(party.id, party.status)}
-                        >
-                          {busyId === party.id ? "Updating…" : party.status === "ACTIVE" ? "Suspend" : "Activate"}
-                        </button>
-                      </div>
+                      <button
+                        type="button"
+                        className="button secondary small"
+                        onClick={() => navigate(`/super-admin/parties/${party.id}`)}
+                      >
+                        Open
+                      </button>
                     </td>
                   </tr>
                 );
@@ -377,6 +237,104 @@ export function SuperAdminPortal({
         </div>
         <SetupPager page={page} pages={totalPages} total={list.length} onPage={setPage} />
       </section>
+
+      {adding ? (
+        <div className="agent-drawer-layer">
+          <button type="button" className="agent-drawer-scrim" aria-label="Close add party" onClick={closeDrawer} />
+          <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-party-title">
+            <header className="agent-drawer-head">
+              <h2 id="add-party-title">Add party</h2>
+              <button type="button" className="button secondary" onClick={closeDrawer}>
+                Close
+              </button>
+            </header>
+            <AddPartyForm
+              notify={notify}
+              onCreated={() => {
+                closeDrawer();
+                void fetchData();
+              }}
+            />
+          </aside>
+        </div>
+      ) : null}
+
+      {detailRequested ? (
+        <div className="agent-drawer-layer">
+          <button type="button" className="agent-drawer-scrim" aria-label="Close party details" onClick={closeDrawer} />
+          <aside className="agent-drawer party-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="party-detail-title">
+            <header className="agent-drawer-head">
+              <h2 id="party-detail-title">{drawerParty?.name || "Party"}</h2>
+              <button type="button" className="button secondary" onClick={closeDrawer}>
+                Close
+              </button>
+            </header>
+            <div className="party-detail-body">
+              {loading && !drawerParty ? <p role="status">Loading party…</p> : null}
+              {!loading && !drawerParty ? (
+                <p role="alert">
+                  {selectedUserId && !selectedPartyId ? "This party admin could not be found." : "This party could not be found."}
+                </p>
+              ) : null}
+              {drawerParty && partyStatus ? (
+                <>
+                  <dl>
+                    <div>
+                      <dt>Code</dt>
+                      <dd>{drawerParty.code}</dd>
+                    </div>
+                    <div>
+                      <dt>Symbol</dt>
+                      <dd>{drawerParty.officialSymbol || "—"}</dd>
+                    </div>
+                    <div>
+                      <dt>Status</dt>
+                      <dd>
+                        <SetupBadge tone={partyStatus.tone}>{partyStatus.label}</SetupBadge>
+                      </dd>
+                    </div>
+                  </dl>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={busyId === drawerParty.id}
+                    onClick={() => handleToggleStatus(drawerParty.id, drawerParty.status)}
+                  >
+                    {busyId === drawerParty.id ? "Updating…" : drawerParty.status === "ACTIVE" ? "Suspend" : "Activate"}
+                  </button>
+                  <h3 id="party-admins">Party admins</h3>
+                  {partyAdmins(drawerParty).length === 0 ? <p>No Party Admin is associated with this party.</p> : null}
+                  {partyAdmins(drawerParty).length ? (
+                    <ul className="party-detail-admins">
+                      {partyAdmins(drawerParty).map((admin) => {
+                        const status = setupStatus(admin.status);
+                        return (
+                          <li key={admin.id} className={admin.id === selectedUserId ? "is-selected" : undefined}>
+                            <strong>{admin.fullName}</strong>
+                            <span>{admin.email}</span>
+                            <span>{admin.username || "—"}</span>
+                            <SetupBadge tone={status.tone}>{status.label}</SetupBadge>
+                            {admin.status === "INVITED" ? (
+                              <button
+                                type="button"
+                                className="button secondary small"
+                                disabled={resendId === drawerParty.id}
+                                onClick={() => resendAdmin(drawerParty.id)}
+                              >
+                                {resendId === drawerParty.id ? "Sending…" : "Resend setup link"}
+                              </button>
+                            ) : null}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          </aside>
+        </div>
+      ) : null}
     </section>
   );
 }

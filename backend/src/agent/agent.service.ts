@@ -65,10 +65,8 @@ export class AgentService {
       throw new BadRequestException('Polling station does not serve your assigned contest.');
     }
 
-    const existing = await this.prisma.user.findFirst({
-      where: { OR: [{ email }, ...(phone ? [{ phone }] : [])] },
-    });
-    if (existing) throw new ConflictException('An account with this email or phone number already exists.');
+    const existing = await this.prisma.user.findFirst({ where: { email } });
+    if (existing) throw new ConflictException('An account with this email already exists.');
 
     const username = await allocateUsername(this.prisma, dto.fullName, 'agent');
     const passwordHash = await argon2.hash(crypto.randomBytes(32).toString('base64url'));
@@ -534,10 +532,8 @@ export class AgentService {
       });
       return { message: 'Agent registration rejected.' };
     }
-    const existingUser = await this.prisma.user.findFirst({
-      where: { OR: [{ email: request.email }, ...(request.phone ? [{ phone: request.phone }] : [])] },
-    });
-    if (existingUser) throw new ConflictException('An account with this email or phone number already exists.');
+    const existingUser = await this.prisma.user.findFirst({ where: { email: request.email } });
+    if (existingUser) throw new ConflictException('An account with this email already exists.');
     const canLoginNow = Boolean(request.passwordHash);
     const placeholderHash = request.passwordHash || await argon2.hash(crypto.randomBytes(32).toString('hex'));
     const rawToken = canLoginNow ? null : crypto.randomBytes(32).toString('hex');

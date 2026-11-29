@@ -1,12 +1,12 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "./api";
 import { useShell } from "./AppShell";
-import { Icon } from "./Icon";
-import { EmptyState, SetupBadge, SetupPager } from "./ui";
+import { SetupBadge, SetupPager } from "./ui";
 
 type Mode = "list" | "create" | "edit" | "import";
 type Affiliation = "OWN_PARTY" | "OPPOSING_PARTY" | "INDEPENDENT";
+type SourceKind = "NONE" | "FORM_33" | "OTHER";
 type ElectionOption = { id: string; title: string; type: string; status: string };
 type ContestOption = {
   id: string;
@@ -53,29 +53,79 @@ type ImportHistory = {
   createdAt: string;
   confirmedAt: string | null;
 };
+type RosterReview = {
+  status: "DRAFT" | "PUBLISHED" | "LOCKED";
+  version: number;
+  total: number;
+  ownCandidate: { displayName: string } | null;
+  issues: string[];
+  sourceKind: SourceKind;
+  sourceReference: string | null;
+};
+type CommitResult = { live: boolean; status: string };
 
 const AUTHORIZED = new Set(["SCHEDULED", "POLLING_ACTIVE"]);
 const PAGE_SIZE = 20;
 
 function typeLabel(affiliation: Affiliation) {
-  if (affiliation === "OWN_PARTY") return "Own";
-  if (affiliation === "OPPOSING_PARTY") return "Opponent";
+  if (affiliation === "OWN_PARTY") return "Your candidate";
+  if (affiliation === "OPPOSING_PARTY") return "Other party";
   return "Independent";
 }
+
+function electionLabel(row: ElectionOption) {
+  const assembly = row.type === "NATIONAL_ASSEMBLY" ? "National Assembly" : row.type === "PROVINCIAL_ASSEMBLY" ? "Provincial Assembly" : "";
+  return assembly ? `${row.title} · ${assembly}` : row.title;
+}
+
+function contestLabel(row: ContestOption, contests: ContestOption[]) {
+  const shared = contests.filter((item) => item.constituency.id === row.constituency.id).length > 1;
+  return `${row.constituency.code} · ${row.constituency.name}${shared ? ` · ${row.contestTitle}` : ""}`;
+}
+
+function shownSymbol(symbol: string | null | undefined) {
+  const value = symbol?.trim() || "";
+  if (!value || value === "?" || value === "-" || value === "—" || value === "–") return "";
+  return value;
+}
+
+function statusLine(status: RosterReview["status"], ownName: string) {
+  if (status === "LOCKED") return "Results are in · this list cannot be changed.";
+  if (status === "PUBLISHED") return ownName ? `Published · ${ownName}` : "Published";
+  return "Not published yet · agents cannot enter votes.";
+}
+
+function changeReason(status: RosterReview["status"] | "", rowLocked: boolean) {
+  if (status === "LOCKED" || rowLocked) return "Results are already recorded.";
+  if (!status) return "Loading this list.";
+  return "";
+}
+
+function withQuery(path: string, params: URLSearchParams) {
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+}
+
+function republishBody(contestId: string, source: RosterReview | null) {
+  const sourceKind = source?.sourceKind || "NONE";
+  return {
+    contestId,
+    confirmed: true,
+    sourceKind,
+    sourceReference: sourceKind === "NONE" ? "" : source?.sourceReference?.trim() || "",
+    completenessAcknowledged: sourceKind === "FORM_33",
+  };
+}
+
+const LIVE_UPDATE = "Update the list agents are using?";
 
 export function ContestantWorkspace({ mode }: { mode: Mode }) {
   const { notify } = useShell();
   const params = useParams();
-  return (
-    <ContestantScreens
-      mode={mode}
-      contestantId={params.contestantId}
-      notify={notify}
-    />
-  );
+  return <BallotList mode={mode} contestantId={params.contestantId} notify={notify} />;
 }
 
-function ContestantScreens({
+function BallotList({
   mode,
   contestantId,
   notify,
@@ -89,599 +139,870 @@ function ContestantScreens({
   const electionId = params.get("electionId") || "";
   const contestId = params.get("contestId") || "";
   const [elections, setElections] = useState<ElectionOption[]>([]);
+  const [electionsLoaded, setElectionsLoaded] = useState(false);
   const [contests, setContests] = useState<ContestOption[]>([]);
-  const query = params.toString();
-  const scoped = query ? `?${query}` : "";
+  const [contestsLoadedFor, setContestsLoadedFor] = useState("");
   const [rows, setRows] = useState<Contestant[]>([]);
+  const [review, setReview] = useState<RosterReview | null>(null);
+  const [editing, setEditing] = useState<Contestant | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [affiliation, setAffiliation] = useState("");
-  const [independentOnly, setIndependentOnly] = useState("");
   const [page, setPage] = useState(1);
   const [pendingRemove, setPendingRemove] = useState<Contestant | null>(null);
-  const [rosterStatus, setRosterStatus] = useState("");
-  const rosterDraft = rosterStatus === "DRAFT";
+  const [removeError, setRemoveError] = useState("");
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
 
-  useEffect(() => {
-    api
-      .get("/elections?limit=100")
-      .then((res) => setElections(((res.items || []) as ElectionOption[]).filter((row) => AUTHORIZED.has(row.status))))
-      .catch((err: Error) => setError(err.message));
-  }, []);
+  const listPath = withQuery("/party-admin/contestants", params);
+  const rosterStatus = review?.status || "";
+  const editable = rosterStatus === "DRAFT";
 
-  useEffect(() => {
-    if (!electionId) {
-      setContests([]);
-      return;
-    }
-    api
-      .get(`/contests?electionId=${encodeURIComponent(electionId)}&limit=100`)
-      .then((res) => {
-        const items = ((res.items || []) as ContestOption[]).filter((row) => AUTHORIZED.has(row.constituency.election.status));
-        setContests(items);
-      })
-      .catch((err: Error) => setError(err.message));
-  }, [electionId]);
-
-  async function loadRoster(nextContestId = contestId) {
+  const load = useCallback(async (nextContestId = contestId) => {
     if (!nextContestId) {
       setRows([]);
+      setReview(null);
       return;
     }
     setLoading(true);
     setError("");
     try {
-      const data = await api.get(`/party/contestants?contestId=${encodeURIComponent(nextContestId)}`);
-      setRows(Array.isArray(data) ? data : []);
+      const [list, roster] = await Promise.all([
+        api.get(`/party/contestants?contestId=${encodeURIComponent(nextContestId)}`),
+        api.get(`/party/contestants/roster?contestId=${encodeURIComponent(nextContestId)}`),
+      ]);
+      setRows(Array.isArray(list) ? list : []);
+      setReview(roster);
+      return true;
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load contestants.");
+      setRows([]);
+      setReview(null);
+      setError(err instanceof Error ? err.message : "Could not load this list.");
+      return false;
     } finally {
       setLoading(false);
     }
-  }
+  }, [contestId]);
 
   useEffect(() => {
-    if (mode === "list") loadRoster();
+    api
+      .get("/elections?limit=100")
+      .then((res) => setElections(((res.items || []) as ElectionOption[]).filter((row) => AUTHORIZED.has(row.status))))
+      .catch((err: Error) => setError(err.message))
+      .finally(() => setElectionsLoaded(true));
+  }, []);
+
+  useEffect(() => {
+    if (!electionId) {
+      setContests([]);
+      setContestsLoadedFor("");
+      return;
+    }
+    let live = true;
+    setContestsLoadedFor("");
+    api
+      .get(`/contests?electionId=${encodeURIComponent(electionId)}&limit=100`)
+      .then((res) => {
+        if (!live) return;
+        setContests(((res.items || []) as ContestOption[]).filter((row) => AUTHORIZED.has(row.constituency.election.status)));
+        setContestsLoadedFor(electionId);
+      })
+      .catch((err: Error) => {
+        if (!live) return;
+        setContests([]);
+        setContestsLoadedFor(electionId);
+        setError(err.message);
+      });
+    return () => {
+      live = false;
+    };
+  }, [electionId]);
+
+  useEffect(() => {
+    if (!electionsLoaded || elections.length !== 1) return;
+    const onlyId = elections[0].id;
+    if (electionId === onlyId) return;
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("electionId", onlyId);
+      return next;
+    }, { replace: true });
+  }, [electionsLoaded, elections, electionId, setParams]);
+
+  useEffect(() => {
+    if (!electionId || contestsLoadedFor !== electionId || contests.length !== 1) return;
+    const onlyId = contests[0].id;
+    if (contestId === onlyId) return;
+    setParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.set("contestId", onlyId);
+      return next;
+    }, { replace: true });
+  }, [electionId, contestsLoadedFor, contests, contestId, setParams]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  useEffect(() => {
+    if (mode !== "edit" || !contestantId) return;
+    let live = true;
+    api
+      .get(`/party/contestants/${contestantId}`)
+      .then((row: Contestant) => {
+        if (!live) return;
+        setEditing(row);
+        if (!contestId || !electionId) {
+          const next = new URLSearchParams(params);
+          next.set("electionId", row.electionId);
+          next.set("contestId", row.contestId);
+          setParams(next, { replace: true });
+        }
+      })
+      .catch((err: Error) => {
+        if (live) setError(err.message);
+      });
+    return () => {
+      live = false;
+    };
+    // Hydrate the list behind an edit link once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contestId, mode]);
+  }, [mode, contestantId]);
+
+  useEffect(() => {
+    if (!contestantId) return;
+    const match = rows.find((row) => row.id === contestantId);
+    if (match) setEditing(match);
+  }, [rows, contestantId]);
+
+  useEffect(() => {
+    if (mode !== "list") setPublishOpen(false);
+  }, [mode]);
+
+  const closeDrawer = useCallback(() => {
+    setPendingRemove(null);
+    navigate(listPath);
+  }, [listPath, navigate]);
+
+  useEffect(() => {
+    const open = mode !== "list" || publishOpen || Boolean(pendingRemove);
+    if (!open) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      if (pendingRemove) setPendingRemove(null);
+      else if (publishOpen) setPublishOpen(false);
+      else closeDrawer();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [closeDrawer, mode, pendingRemove, publishOpen]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rows.filter((row) => {
-      if (affiliation && row.affiliation !== affiliation) return false;
-      if (independentOnly === "only" && !row.isIndependent) return false;
-      if (independentOnly === "exclude" && row.isIndependent) return false;
-      if (!q) return true;
-      return [row.displayName, row.partyName, row.symbol, String(row.ballotNumber)].join(" ").toLowerCase().includes(q);
-    });
-  }, [rows, search, affiliation, independentOnly]);
+    if (!q) return rows;
+    return rows.filter((row) => [row.displayName, row.partyName, row.symbol, String(row.ballotNumber)].join(" ").toLowerCase().includes(q));
+  }, [rows, search]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const ownName = review?.ownCandidate?.displayName || rows.find((row) => row.affiliation === "OWN_PARTY")?.displayName || "";
+  const summary = review ? statusLine(review.status, ownName) : "";
+  const contestsReady = Boolean(electionId) && contestsLoadedFor === electionId;
+  const electionText = elections.length === 1 ? electionLabel(elections[0]) : "";
+  const contestText = contestsReady && contests.length === 1 ? contestLabel(contests[0], contests) : "";
+  const showElectionSelect = electionsLoaded && elections.length > 1;
+  const showContestSelect = contestsReady && contests.length > 1;
+  const choicePending =
+    !electionsLoaded ||
+    (elections.length === 1 && electionId !== elections[0]?.id) ||
+    (Boolean(electionId) && !contestsReady) ||
+    (contestsReady && contests.length === 1 && contestId !== contests[0]?.id);
+  const chooseSentence = !contestId
+    ? mode === "edit" || choicePending
+      ? "Loading this list…"
+      : elections.length === 0
+        ? "No election is open."
+        : !electionId
+          ? "Choose an election."
+          : contests.length === 0
+            ? "No constituency is open for this election."
+            : "Choose a constituency."
+    : "";
 
-  async function remove(row: Contestant) {
+  function setElection(value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set("electionId", value);
+    else next.delete("electionId");
+    next.delete("contestId");
+    setParams(next, { replace: true });
+    setPage(1);
+    setSearch("");
+  }
+
+  function setContest(value: string) {
+    const next = new URLSearchParams(params);
+    if (value) next.set("contestId", value);
+    else next.delete("contestId");
+    setParams(next, { replace: true });
+    setPage(1);
+    setSearch("");
+  }
+
+  async function commitRosterChange(mutate: () => Promise<void>): Promise<CommitResult> {
+    if (!contestId) throw new Error("Choose a constituency first.");
+    if (rosterStatus === "LOCKED") throw new Error("Results are in · this list cannot be changed.");
+    const live = rosterStatus === "PUBLISHED";
+    if (live) await api.post("/party/contestants/roster/revise", { contestId });
+    let status = live ? "PUBLISHED" : rosterStatus || "DRAFT";
     try {
-      await api.delete(`/party/contestants/${row.id}`);
-      notify("Draft contestant removed.");
-      setPendingRemove(null);
-      await loadRoster();
+      await mutate();
+      if (live) {
+        const published = await api.post("/party/contestants/roster/publish", republishBody(contestId, review));
+        status = typeof published?.status === "string" ? published.status : "PUBLISHED";
+      }
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Could not remove contestant.");
+      await load();
+      throw err;
+    }
+    await load();
+    return { live, status };
+  }
+
+  async function confirmRemove() {
+    const person = pendingRemove;
+    if (!person) return;
+    const live = rosterStatus === "PUBLISHED";
+    setBusy(true);
+    setRemoveError("");
+    try {
+      const result = await commitRosterChange(async () => {
+        await api.delete(`/party/contestants/${person.id}`);
+      });
+      notify(
+        result.status === "LOCKED"
+          ? "List updated. Results are already recorded, so it is locked."
+          : live
+            ? "Removed from this list. Agents are using this list."
+            : "Removed from this list. Their login was not deleted.",
+      );
+      setPendingRemove(null);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not remove this person.";
+      setRemoveError(message);
+      notify(message);
+    } finally {
+      setBusy(false);
     }
   }
 
+  function openAdd() {
+    setPendingRemove(null);
+    setPublishOpen(false);
+    navigate(withQuery("/party-admin/contestants/new", params));
+  }
+
+  function openImport() {
+    setPendingRemove(null);
+    setPublishOpen(false);
+    navigate(withQuery("/party-admin/contestants/import", params));
+  }
+
+  function openEdit(row: Contestant) {
+    setPendingRemove(null);
+    setPublishOpen(false);
+    navigate(withQuery(`/party-admin/contestants/${row.id}`, params));
+  }
+
+  const contextLine = [electionText, contestText].filter(Boolean).join(" · ");
+  const listLocked = rosterStatus === "LOCKED";
+
   return (
-    <section className="setup-page contestant-workspace">
-      <div className="setup-heading">
-        <div>
-          <h1>Election Contestants</h1>
-          <p>Manage candidates competing in each constituency.</p>
-        </div>
-        {mode === "list" ? (
-          <div className="setup-actions">
-            {rosterDraft ? (
-              <>
-                <Link className="button secondary" to={`/party-admin/contestants/import${scoped}`}>
-                  Import Contestants
-                </Link>
-                <Link className="button primary" to={`/party-admin/contestants/new${scoped}`}>
-                  Add Contestant
-                </Link>
-              </>
-            ) : rosterStatus === "LOCKED" ? (
-              <span className="contestant-note">Add and import are unavailable. Accepted results reference this roster.</span>
-            ) : rosterStatus === "PUBLISHED" ? (
-              <span className="contestant-note">Return this published roster to draft before adding or importing contestants.</span>
+    <section className="ballot-list" aria-labelledby="ballot-list-title">
+      <header className="ballot-head">
+        <h1 id="ballot-list-title">Ballot list</h1>
+        {contestId && review ? (
+          <div className="ballot-actions">
+            <button
+              type="button"
+              className={!listLocked && editable && review.total === 0 ? "button primary" : "button secondary"}
+              onClick={openAdd}
+              disabled={listLocked}
+            >
+              Add contestant
+            </button>
+            {editable && review.total > 0 ? (
+              <button type="button" className="button primary" onClick={() => { setPendingRemove(null); setPublishOpen(true); }}>
+                Publish list
+              </button>
+            ) : null}
+            {editable ? (
+              <button type="button" className="ballot-quiet-action" onClick={openImport}>
+                Import
+              </button>
             ) : null}
           </div>
-        ) : (
-          <Link className="button secondary" to={`/party-admin/contestants${scoped}`}>
-            Back to directory
-          </Link>
-        )}
-      </div>
+        ) : null}
+      </header>
 
-      {mode !== "edit" ? (
-        <ContestSelectors
-          elections={elections}
-          contests={contests}
-          electionId={electionId}
-          contestId={contestId}
-          onElection={(value) => {
-            const next = new URLSearchParams(params);
-            if (value) next.set("electionId", value);
-            else next.delete("electionId");
-            next.delete("contestId");
-            setParams(next, { replace: true });
-            setPage(1);
-          }}
-          onContest={(value) => {
-            const next = new URLSearchParams(params);
-            if (value) next.set("contestId", value);
-            else next.delete("contestId");
-            setParams(next, { replace: true });
-            setPage(1);
-          }}
-        />
+      {contextLine ? <p className="ballot-context">{contextLine}</p> : null}
+      {showElectionSelect || showContestSelect ? (
+        <div className="ballot-selects">
+          {showElectionSelect ? (
+            <label>
+              <span>Election</span>
+              <select aria-label="Election" value={electionId} onChange={(event) => setElection(event.target.value)}>
+                <option value="">Choose an election</option>
+                {elections.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {electionLabel(row)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+          {showContestSelect ? (
+            <label>
+              <span>Constituency</span>
+              <select aria-label="Constituency" value={contestId} onChange={(event) => setContest(event.target.value)}>
+                <option value="">Choose a constituency</option>
+                {contests.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {contestLabel(row, contests)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
+        </div>
       ) : null}
 
       {error ? <p className="form-error">{error}</p> : null}
-      {mode === "list" && contestId ? (
-        <RosterPublishPanel contestId={contestId} rows={rows} notify={notify} onChanged={() => loadRoster()} onStatus={setRosterStatus} />
-      ) : null}
 
-      {mode === "create" ? (
-        <ContestantForm
-          contests={contests}
-          contestId={contestId}
-          notify={notify}
-          onSaved={() => navigate(`/party-admin/contestants${scoped}`)}
-        />
-      ) : null}
-      {mode === "edit" && contestantId ? (
-        <ContestantForm contestantId={contestantId} notify={notify} onSaved={() => navigate(`/party-admin/contestants${scoped}`)} />
-      ) : null}
-      {mode === "import" ? <ContestantImport contestId={contestId} notify={notify} /> : null}
-
-      {mode === "list" ? (
+      {!contestId ? (
+        <p className="ballot-quiet">{chooseSentence}</p>
+      ) : (
         <>
-          {!contestId ? (
-            <div className="contestant-empty">
-              <Icon name="clipboard" size={28} />
-              <strong>Select an election and constituency to view the contestants.</strong>
-            </div>
-          ) : (
-            <>
-              <div className="contestant-filters">
-                <input
-                  aria-label="Search contestants"
-                  placeholder="Search name, party, or symbol"
-                  value={search}
-                  onChange={(event) => {
-                    setSearch(event.target.value);
-                    setPage(1);
-                  }}
-                />
-                <select aria-label="Political affiliation" value={affiliation} onChange={(event) => { setAffiliation(event.target.value); setPage(1); }}>
-                  <option value="">All affiliations</option>
-                  <option value="OWN_PARTY">Own party</option>
-                  <option value="OPPOSING_PARTY">Opposing party</option>
-                  <option value="INDEPENDENT">Independent</option>
-                </select>
-                <select aria-label="Party or independent" value={independentOnly} onChange={(event) => { setIndependentOnly(event.target.value); setPage(1); }}>
-                  <option value="">Party and independent</option>
-                  <option value="only">Independent only</option>
-                  <option value="exclude">Party contestants</option>
-                </select>
-                <button type="button" className="button secondary" onClick={() => loadRoster()} disabled={loading}>
-                  {loading ? "Refreshing…" : "Refresh"}
-                </button>
-              </div>
-              {loading ? <p role="status">Loading contestants…</p> : null}
-              {!loading && pageRows.length === 0 ? (
-                <EmptyState title="No contestants" body={rows.length ? "No contestants match these filters." : "Add a contestant or import a file for this constituency."} />
-              ) : null}
-              {pageRows.length ? (
-                <>
-                  <div className="setup-table-wrap contestant-table-wrap">
-                    <table className="setup-table">
-                      <thead>
-                        <tr>
-                          <th>Ballot / Form-45 Order</th>
-                          <th>Contestant Name</th>
-                          <th>Political Party / Independent</th>
-                          <th>Election Symbol</th>
-                          <th>Type</th>
-                          <th>Roster Status</th>
-                          <th>Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {pageRows.map((row) => (
-                          <tr key={row.id}>
-                            <td>{row.ballotNumber}</td>
-                            <td>{row.displayName}</td>
-                            <td>{row.partyName}</td>
-                            <td>{row.symbol || "—"}</td>
-                            <td>
-                              <SetupBadge tone={row.isIndependent ? "amber" : row.affiliation === "OWN_PARTY" ? "green" : "gray"}>
-                                {typeLabel(row.affiliation)}
-                              </SetupBadge>
-                            </td>
-                            <td>
-                              {row.locked || rosterStatus === "LOCKED" ? (
-                                <SetupBadge tone="amber">Referenced by Results</SetupBadge>
-                              ) : (
-                                <SetupBadge tone="gray">{row.status === "ACTIVE" ? "Active" : row.status}</SetupBadge>
-                              )}
-                            </td>
-                            <td>
-                              <div className="setup-row-actions">
-                                <Link className="button secondary small" to={`/party-admin/contestants/${row.id}${scoped}`}>
-                                  {row.locked || rosterStatus === "LOCKED" || rosterStatus === "PUBLISHED" ? "View" : "Edit"}
-                                </Link>
-                                <button type="button" className="button secondary small" disabled={!rosterDraft || row.locked} title={!rosterDraft || row.locked ? "This contestant cannot be removed while the roster is published, locked, or referenced by results." : undefined} onClick={() => setPendingRemove(row)}>
-                                  Remove
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <SetupPager page={page} pages={totalPages} total={filtered.length} onPage={setPage} />
-                </>
-              ) : null}
-            </>
-          )}
+          {loading && !review ? <p className="ballot-quiet">Loading this list…</p> : null}
+          {summary ? <p className="ballot-quiet">{summary}</p> : null}
 
-          {pendingRemove ? (
-            <div className="contestant-confirm">
-              <strong>Remove {pendingRemove.displayName}?</strong>
-              <p>This deletes an unreferenced draft from your roster. Result records stay unchanged.</p>
-              <div className="sa-head-actions">
-                <button type="button" className="button secondary" onClick={() => setPendingRemove(null)}>Cancel</button>
-                <button type="button" className="button primary" onClick={() => remove(pendingRemove)}>Confirm remove</button>
-              </div>
+          {rows.length >= 8 ? (
+            <input
+              className="ballot-search"
+              aria-label="Search this list"
+              placeholder="Search name or party"
+              value={search}
+              onChange={(event) => {
+                setSearch(event.target.value);
+                setPage(1);
+              }}
+            />
+          ) : null}
+
+          {!loading && pageRows.length === 0 ? (
+            <p className="ballot-quiet">{rows.length ? "No one matches that search." : "No one is on this list yet."}</p>
+          ) : null}
+
+          {pageRows.length ? (
+            <div className="ballot-table-wrap">
+              <table className="ballot-table">
+                <thead>
+                  <tr>
+                    <th>Order</th>
+                    <th>Name</th>
+                    <th>Party</th>
+                    <th>Type</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pageRows.map((row) => {
+                    const symbol = shownSymbol(row.symbol);
+                    const reason = listLocked ? "" : changeReason(rosterStatus, row.locked);
+                    const blocked = listLocked || Boolean(reason);
+                    return (
+                      <tr key={row.id}>
+                        <td className="ballot-order">{row.ballotNumber}</td>
+                        <td>{row.displayName}</td>
+                        <td>
+                          <span className="ballot-party">
+                            {row.partyName}
+                            {symbol ? <span className="ballot-symbol">{symbol}</span> : null}
+                          </span>
+                        </td>
+                        <td>
+                          <SetupBadge tone={row.affiliation === "OWN_PARTY" ? "green" : row.isIndependent ? "amber" : "gray"}>
+                            {typeLabel(row.affiliation)}
+                          </SetupBadge>
+                        </td>
+                        <td>
+                          <div className="ballot-row-actions">
+                            <span title={reason || undefined}>
+                              <button type="button" className="button secondary small" disabled={blocked} onClick={() => openEdit(row)}>
+                                Edit
+                              </button>
+                            </span>
+                            <span title={reason || undefined}>
+                              <button
+                                type="button"
+                                className="button secondary small"
+                                disabled={blocked}
+                                onClick={() => {
+                                  setRemoveError("");
+                                  setPendingRemove(row);
+                                }}
+                              >
+                                Remove
+                              </button>
+                            </span>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           ) : null}
+          {filtered.length > PAGE_SIZE ? <SetupPager page={page} pages={totalPages} total={filtered.length} onPage={setPage} /> : null}
         </>
+      )}
+
+      {mode === "create" ? (
+        <RosterEditor
+          title="Add contestant"
+          closeLabel="Close add contestant"
+          rosterStatus={rosterStatus}
+          known={Boolean(review) || Boolean(error) || !contestId}
+          onClose={closeDrawer}
+        >
+          <ContestantForm
+            key={contestId || "new"}
+            contestId={contestId}
+            rows={rows}
+            rosterStatus={rosterStatus}
+            notify={notify}
+            onCommit={commitRosterChange}
+            onClose={closeDrawer}
+            onSaved={async () => {
+              await load();
+              closeDrawer();
+            }}
+          />
+        </RosterEditor>
+      ) : null}
+      {mode === "edit" && contestantId ? (
+        <RosterEditor
+          title="Edit contestant"
+          closeLabel="Close edit"
+          rosterStatus={rosterStatus}
+          known={Boolean(review) || Boolean(error)}
+          onClose={closeDrawer}
+        >
+          <ContestantForm
+            key={contestantId}
+            contestant={editing}
+            contestantId={contestantId}
+            rosterStatus={rosterStatus}
+            notify={notify}
+            onCommit={commitRosterChange}
+            onClose={closeDrawer}
+            onSaved={async () => {
+              await load();
+              closeDrawer();
+            }}
+          />
+        </RosterEditor>
+      ) : null}
+      {mode === "import" ? (
+        <RosterEditor
+          title="Import contestants"
+          closeLabel="Close import"
+          rosterStatus={rosterStatus}
+          known={Boolean(review) || Boolean(error) || !contestId}
+          onClose={closeDrawer}
+        >
+          <ContestantImport
+            contestId={contestId}
+            rosterStatus={rosterStatus}
+            notify={notify}
+            onCommit={commitRosterChange}
+            onClose={closeDrawer}
+            onSaved={async () => {
+              await load();
+            }}
+          />
+        </RosterEditor>
+      ) : null}
+      {publishOpen && contestId && review ? (
+        <PublishDrawer
+          contestId={contestId}
+          review={review}
+          notify={notify}
+          onClose={() => setPublishOpen(false)}
+          onPublished={async () => {
+            setPublishOpen(false);
+            await load();
+          }}
+        />
+      ) : null}
+      {pendingRemove ? (
+        <Drawer title="Remove from this list" closeLabel="Close remove" onClose={() => setPendingRemove(null)}>
+          <div className="ballot-drawer-body">
+            {rosterStatus === "PUBLISHED" ? (
+              <p>{LIVE_UPDATE}</p>
+            ) : (
+              <p>Remove {pendingRemove.displayName} from this list? This does not delete their login.</p>
+            )}
+            {removeError ? <p className="form-error">{removeError}</p> : null}
+            <div className="ballot-drawer-actions">
+              <button type="button" className="button secondary" onClick={() => setPendingRemove(null)} disabled={busy}>
+                Cancel
+              </button>
+              <button type="button" className="button primary" onClick={() => void confirmRemove()} disabled={busy}>
+                {busy ? (rosterStatus === "PUBLISHED" ? "Updating…" : "Removing…") : rosterStatus === "PUBLISHED" ? "Confirm" : "Remove"}
+              </button>
+            </div>
+          </div>
+        </Drawer>
       ) : null}
     </section>
   );
 }
 
-function ContestSelectors({
-  elections,
-  contests,
-  electionId,
-  contestId,
-  onElection,
-  onContest,
+function RosterEditor({
+  title,
+  closeLabel,
+  rosterStatus,
+  known,
+  onClose,
+  children,
 }: {
-  elections: ElectionOption[];
-  contests: ContestOption[];
-  electionId: string;
-  contestId: string;
-  onElection: (value: string) => void;
-  onContest: (value: string) => void;
+  title: string;
+  closeLabel: string;
+  rosterStatus: RosterReview["status"] | "";
+  known: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  if (!known) {
+    return (
+      <Drawer title={title} closeLabel={closeLabel} onClose={onClose}>
+        <div className="ballot-drawer-body">
+          <p>Loading this list…</p>
+        </div>
+      </Drawer>
+    );
+  }
+  if (rosterStatus === "LOCKED") {
+    return (
+      <Drawer title={title} closeLabel={closeLabel} onClose={onClose}>
+        <div className="ballot-drawer-body">
+          <p>Results are in · this list cannot be changed.</p>
+        </div>
+      </Drawer>
+    );
+  }
+  return children;
+}
+
+function Drawer({
+  title,
+  closeLabel,
+  onClose,
+  children,
+}: {
+  title: string;
+  closeLabel: string;
+  onClose: () => void;
+  children: ReactNode;
 }) {
   return (
-    <div className="contestant-selects">
-      <select aria-label="Election" value={electionId} onChange={(event) => onElection(event.target.value)}>
-        <option value="">Select an authorized election</option>
-        {elections.map((row) => (
-          <option key={row.id} value={row.id}>
-            {row.title} · {row.type === "NATIONAL_ASSEMBLY" ? "National Assembly" : row.type === "PROVINCIAL_ASSEMBLY" ? "Provincial Assembly" : row.type}
-          </option>
-        ))}
-      </select>
-      <select aria-label="Constituency / Halqa" value={contestId} onChange={(event) => onContest(event.target.value)} disabled={!electionId}>
-        <option value="">Select a halqa</option>
-        {contests.map((row) => {
-          const shared = contests.filter((item) => item.constituency.id === row.constituency.id).length > 1;
-          return (
-            <option key={row.id} value={row.id}>
-              {row.constituency.code} · {row.constituency.name}
-              {shared ? ` · ${row.contestTitle}` : ""}
-            </option>
-          );
-        })}
-      </select>
+    <div className="agent-drawer-layer">
+      <button type="button" className="agent-drawer-scrim" aria-label={closeLabel} onClick={onClose} />
+      <aside className="agent-drawer ballot-drawer" role="dialog" aria-modal="true" aria-labelledby="ballot-drawer-title">
+        <header className="agent-drawer-head">
+          <h2 id="ballot-drawer-title">{title}</h2>
+          <button type="button" className="button secondary" onClick={onClose}>
+            Close
+          </button>
+        </header>
+        {children}
+      </aside>
     </div>
   );
 }
 
 function ContestantForm({
   contestId,
-  contests = [],
   contestantId,
+  contestant,
+  rows = [],
+  rosterStatus = "DRAFT",
   notify,
+  onCommit,
+  onClose,
   onSaved,
 }: {
   contestId?: string;
-  contests?: ContestOption[];
   contestantId?: string;
+  contestant?: Contestant | null;
+  rows?: Contestant[];
+  rosterStatus?: RosterReview["status"] | "";
   notify: (message: string) => void;
-  onSaved: () => void;
+  onCommit: (mutate: () => Promise<void>) => Promise<CommitResult>;
+  onClose: () => void;
+  onSaved: () => Promise<void> | void;
 }) {
-  const [loading, setLoading] = useState(Boolean(contestantId));
+  const editing = Boolean(contestantId);
   const [submitting, setSubmitting] = useState(false);
+  const [liveConfirm, setLiveConfirm] = useState(false);
   const [error, setError] = useState("");
-  const [fieldError, setFieldError] = useState("");
-  const [confirmed, setConfirmed] = useState(false);
-  const [locked, setLocked] = useState(false);
-  const [rosterState, setRosterState] = useState("");
-  const [affiliation, setAffiliation] = useState<Affiliation>("OPPOSING_PARTY");
-  const [displayName, setDisplayName] = useState("");
-  const [partyName, setPartyName] = useState("");
-  const [symbol, setSymbol] = useState("");
-  const [ballotNumber, setBallotNumber] = useState("");
-  const [candidateProfileId, setCandidateProfileId] = useState("");
+  const [affiliation, setAffiliation] = useState<Affiliation>(contestant?.affiliation || "OPPOSING_PARTY");
+  const [displayName, setDisplayName] = useState(contestant?.displayName || "");
+  const [partyName, setPartyName] = useState(contestant?.affiliation === "OPPOSING_PARTY" ? contestant.partyName : "");
+  const [symbol, setSymbol] = useState(contestant?.symbol || "");
+  const [ballotNumber, setBallotNumber] = useState(contestant ? String(contestant.ballotNumber) : "");
+  const [candidateProfileId, setCandidateProfileId] = useState(contestant?.candidateProfileId || "");
   const [candidates, setCandidates] = useState<OwnCandidate[]>([]);
-  const [selectedContest, setSelectedContest] = useState(contestId || "");
+  const [candidatesReady, setCandidatesReady] = useState(false);
 
   useEffect(() => {
-    setSelectedContest(contestId || "");
-  }, [contestId]);
+    if (!contestant) return;
+    setAffiliation(contestant.affiliation);
+    setDisplayName(contestant.displayName);
+    setPartyName(contestant.affiliation === "OPPOSING_PARTY" ? contestant.partyName : "");
+    setSymbol(contestant.symbol || "");
+    setBallotNumber(String(contestant.ballotNumber));
+    setCandidateProfileId(contestant.candidateProfileId || "");
+  }, [contestant]);
 
   useEffect(() => {
+    if (editing) return;
     api
       .get("/party/candidates")
-      .then((rows) => setCandidates(Array.isArray(rows) ? rows : []))
-      .catch(() => setCandidates([]));
-  }, []);
+      .then((data) => setCandidates(Array.isArray(data) ? data : []))
+      .catch(() => setCandidates([]))
+      .finally(() => setCandidatesReady(true));
+  }, [editing]);
 
-  useEffect(() => {
-    if (!contestantId) return;
-    setLoading(true);
-    api
-      .get(`/party/contestants/${contestantId}`)
-      .then((row: Contestant) => {
-        setDisplayName(row.displayName);
-        setAffiliation(row.affiliation);
-        setPartyName(row.partyName);
-        setSymbol(row.symbol || "");
-        setBallotNumber(String(row.ballotNumber));
-        setCandidateProfileId(row.candidateProfileId || "");
-        setSelectedContest(row.contestId);
-        setLocked(row.locked);
-      })
-      .catch((err: Error) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [contestantId]);
+  const ownAlreadyListed = rows.some((row) => row.affiliation === "OWN_PARTY");
+  const ownOptions = candidates.filter((row) => row.assignedContest?.id === contestId && !rows.some((item) => item.candidateProfileId === row.id));
+  const frozen = rosterStatus === "LOCKED" || Boolean(contestant?.locked);
+  const reason = frozen ? "Results are already recorded." : "";
+  const fieldsLocked = frozen || liveConfirm;
 
-  useEffect(() => {
-    if (!selectedContest) {
-      setRosterState("");
-      return;
+  function validationError() {
+    if (frozen) return "Results are already recorded.";
+    if (!editing && !contestId) return "Choose an election and a constituency.";
+    if (!editing && affiliation === "OWN_PARTY") {
+      if (ownAlreadyListed) return "Your candidate is already on this list.";
+      if (!candidateProfileId) return "Choose the candidate account assigned to this constituency.";
     }
-    let live = true;
-    api
-      .get(`/party/contestants/roster?contestId=${encodeURIComponent(selectedContest)}`)
-      .then((data: RosterReview) => {
-        if (live) setRosterState(data.status);
-      })
-      .catch(() => {
-        if (live) setRosterState("");
-      });
-    return () => {
-      live = false;
-    };
-  }, [selectedContest]);
-
-  const ownOptions = candidates.filter((row) => row.assignedContest?.id === selectedContest);
-  const frozen = locked || rosterState === "LOCKED" || rosterState === "PUBLISHED";
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setError("");
-    setFieldError("");
-    if (!displayName.trim()) {
-      setFieldError("Full name is required.");
-      return;
-    }
-    if (!contestantId && !selectedContest) {
-      setFieldError("Select an election and constituency.");
-      return;
-    }
-    if (!contestantId && affiliation === "OWN_PARTY" && !candidateProfileId) {
-      setFieldError("Select an existing candidate account for this constituency.");
-      return;
-    }
-    if (affiliation === "OPPOSING_PARTY" && !partyName.trim()) {
-      setFieldError("Political party name is required for an opposing contestant.");
-      return;
-    }
-    if (contestantId && !confirmed) {
-      setFieldError("Confirm the edit before saving.");
-      return;
-    }
+    const own = ownOptions.find((row) => row.id === candidateProfileId);
+    const name = !editing && affiliation === "OWN_PARTY" ? own?.user.fullName || "" : displayName.trim();
+    if (!name) return "Full name is required.";
+    if (affiliation === "OPPOSING_PARTY" && !partyName.trim()) return "Party name is required.";
     const ballot = ballotNumber.trim() ? Number(ballotNumber) : undefined;
-    if (ballotNumber.trim() && (!Number.isInteger(ballot) || (ballot || 0) < 1)) {
-      setFieldError("Ballot order must be a positive whole number.");
+    if (ballotNumber.trim() && (!Number.isInteger(ballot) || (ballot || 0) < 1)) return "Ballot number must be a positive whole number.";
+    if (editing && !ballot) return "Ballot number must be a positive whole number.";
+    return "";
+  }
+
+  async function persist() {
+    const problem = validationError();
+    if (problem) {
+      setLiveConfirm(false);
+      setError(problem);
       return;
     }
+    const own = ownOptions.find((row) => row.id === candidateProfileId);
+    const name = !editing && affiliation === "OWN_PARTY" ? own?.user.fullName || "" : displayName.trim();
+    const ballot = ballotNumber.trim() ? Number(ballotNumber) : undefined;
+    const live = rosterStatus === "PUBLISHED";
     setSubmitting(true);
+    setError("");
     try {
-      if (contestantId) {
-        await api.patch(`/party/contestants/${contestantId}`, {
-          displayName: displayName.trim(),
-          ...(affiliation === "OPPOSING_PARTY" ? { partyName: partyName.trim() } : {}),
-          symbol: symbol.trim(),
-          ...(ballot ? { ballotNumber: ballot } : {}),
-        });
-        notify("Contestant updated.");
-      } else {
-        const own = ownOptions.find((row) => row.id === candidateProfileId);
+      const result = await onCommit(async () => {
+        if (editing && contestantId) {
+          await api.patch(`/party/contestants/${contestantId}`, {
+            displayName: name,
+            ...(affiliation === "OPPOSING_PARTY" ? { partyName: partyName.trim() } : {}),
+            symbol: symbol.trim(),
+            ballotNumber: ballot,
+          });
+          return;
+        }
         await api.post("/party/contestants", {
-          contestId: selectedContest,
-          displayName: affiliation === "OWN_PARTY" ? own?.user.fullName || displayName.trim() : displayName.trim(),
+          contestId,
+          displayName: name,
           affiliation,
           ...(affiliation === "OPPOSING_PARTY" ? { partyName: partyName.trim() } : {}),
           ...(symbol.trim() ? { symbol: symbol.trim() } : {}),
           ...(ballot ? { ballotNumber: ballot } : {}),
           ...(affiliation === "OWN_PARTY" ? { candidateProfileId } : {}),
         });
-        notify(affiliation === "OWN_PARTY" ? "Existing candidate added to the roster." : "Roster entry created. No login account was created.");
-      }
-      onSaved();
+      });
+      if (result.status === "LOCKED") notify("List updated. Results are already recorded, so it is locked.");
+      else if (live && editing) notify("List updated. Agents are using this list.");
+      else if (live) notify(affiliation === "OWN_PARTY" ? "Your candidate is on the list. Agents are using this list." : "Added to the list. Agents are using this list.");
+      else if (editing) notify("Contestant updated.");
+      else notify(affiliation === "OWN_PARTY" ? "Your candidate is on the list." : "Added to the list. No login was created.");
+      await onSaved();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save contestant.");
+      setLiveConfirm(false);
+      setError(err instanceof Error ? err.message : "Could not save.");
     } finally {
       setSubmitting(false);
     }
   }
 
-  if (loading) return <p>Loading contestant…</p>;
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    const problem = validationError();
+    if (problem) {
+      setError(problem);
+      return;
+    }
+    setError("");
+    if (rosterStatus === "PUBLISHED") {
+      setLiveConfirm(true);
+      return;
+    }
+    await persist();
+  }
 
   return (
-    <form className="form-grid contestant-form" onSubmit={submit}>
-      {!contestantId ? (
-        <label className="full">
-          <span>Constituency / Halqa</span>
-          <select aria-label="Form constituency" value={selectedContest} onChange={(event) => setSelectedContest(event.target.value)} required>
-            <option value="">Select a halqa</option>
-            {contests.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.constituency.code} · {row.constituency.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : null}
-      <label>
-        <span>Affiliation type</span>
-        <select
-          aria-label="Affiliation type"
-          value={affiliation}
-          disabled={Boolean(contestantId)}
-          onChange={(event) => setAffiliation(event.target.value as Affiliation)}
-        >
-          <option value="OWN_PARTY">Own Party Candidate</option>
-          <option value="OPPOSING_PARTY">Opposing Party Candidate</option>
-          <option value="INDEPENDENT">Independent</option>
-        </select>
-      </label>
-      {affiliation === "OWN_PARTY" && !contestantId ? (
+    <Drawer title={editing ? "Edit contestant" : "Add contestant"} closeLabel={editing ? "Close edit" : "Close add contestant"} onClose={onClose}>
+      <form className="agent-drawer-form ballot-form" onSubmit={submit} noValidate>
+        {editing && !contestant ? <p>Loading contestant…</p> : null}
+        {!editing && !contestId ? <p>Choose an election and a constituency first.</p> : null}
         <label>
-          <span>Existing candidate account</span>
-          <select aria-label="Existing candidate" value={candidateProfileId} onChange={(event) => {
-            const id = event.target.value;
-            setCandidateProfileId(id);
-            const match = ownOptions.find((row) => row.id === id);
-            if (match) setDisplayName(match.user.fullName);
-          }} required>
-            <option value="">Select an assigned candidate</option>
-            {ownOptions.map((row) => (
-              <option key={row.id} value={row.id}>{row.user.fullName}</option>
-            ))}
-          </select>
+          <span>Type</span>
+          {editing ? (
+            <input value={typeLabel(affiliation)} readOnly disabled />
+          ) : (
+            <select aria-label="Type" value={affiliation} onChange={(event) => setAffiliation(event.target.value as Affiliation)} disabled={fieldsLocked}>
+              <option value="OPPOSING_PARTY">Other party</option>
+              <option value="INDEPENDENT">Independent</option>
+              <option value="OWN_PARTY">Your candidate</option>
+            </select>
+          )}
         </label>
-      ) : null}
-      <label>
-        <span>Full name</span>
-        <input aria-label="Full name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} required disabled={frozen} />
-      </label>
-      {affiliation === "OPPOSING_PARTY" ? (
+        {!editing && affiliation === "OWN_PARTY" ? (
+          ownAlreadyListed ? (
+            <p>Your candidate is already on this list.</p>
+          ) : (
+            <label>
+              <span>Candidate account</span>
+              <select
+                aria-label="Candidate account"
+                value={candidateProfileId}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  setCandidateProfileId(id);
+                  const match = ownOptions.find((row) => row.id === id);
+                  setDisplayName(match?.user.fullName || "");
+                }}
+                required
+                disabled={fieldsLocked}
+              >
+                <option value="">Choose the assigned candidate</option>
+                {ownOptions.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.user.fullName}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )
+        ) : null}
+        {editing || affiliation !== "OWN_PARTY" ? (
+          <label>
+            <span>Full name</span>
+            <input aria-label="Full name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} disabled={fieldsLocked} required />
+          </label>
+        ) : affiliation === "OWN_PARTY" && displayName ? (
+          <label>
+            <span>Full name</span>
+            <input aria-label="Full name" value={displayName} readOnly disabled />
+          </label>
+        ) : null}
+        {affiliation === "OPPOSING_PARTY" ? (
+          <label>
+            <span>Party name</span>
+            <input aria-label="Party name" value={partyName} onChange={(event) => setPartyName(event.target.value)} disabled={fieldsLocked} required />
+          </label>
+        ) : null}
         <label>
-          <span>Political party name</span>
-          <input aria-label="Political party name" value={partyName} onChange={(event) => setPartyName(event.target.value)} required disabled={frozen} />
+          <span>Symbol</span>
+          <input aria-label="Symbol" value={symbol} onChange={(event) => setSymbol(event.target.value)} placeholder="Optional" disabled={fieldsLocked} />
         </label>
-      ) : (
         <label>
-          <span>Political affiliation</span>
-          <input value={affiliation === "INDEPENDENT" ? "Independent" : partyName || "Your party"} disabled readOnly />
+          <span>Ballot number</span>
+          <input
+            aria-label="Ballot number"
+            inputMode="numeric"
+            value={ballotNumber}
+            onChange={(event) => setBallotNumber(event.target.value)}
+            placeholder="Optional"
+            disabled={fieldsLocked}
+          />
+          {editing ? null : <small>Left blank, the next number is used.</small>}
         </label>
-      )}
-      <label>
-        <span>Election symbol</span>
-        <input aria-label="Election symbol" value={symbol} onChange={(event) => setSymbol(event.target.value)} placeholder="Optional until verified" disabled={frozen} />
-      </label>
-      <label>
-        <span>Ballot / Form-45 order</span>
-        <input aria-label="Ballot order" inputMode="numeric" value={ballotNumber} onChange={(event) => setBallotNumber(event.target.value)} placeholder="Assigned if left blank" disabled={frozen} />
-      </label>
-      {affiliation === "INDEPENDENT" ? <p className="contestant-note">Independent contestants are separate roster records. This does not create a login.</p> : null}
-      {affiliation !== "OWN_PARTY" && !contestantId ? <p className="contestant-note">Opposing and independent contestants are roster entries only. No username or password is created.</p> : null}
-      {locked || rosterState === "LOCKED" ? <p className="form-error">This roster is locked because accepted results reference it. Identity, affiliation, and ballot order stay unchanged.</p> : null}
-      {rosterState === "PUBLISHED" && !locked ? <p className="form-error">This roster is published. Return it to draft before changing contestants.</p> : null}
-      {contestantId && !frozen ? (
-        <label className="full contestant-check">
-          <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
-          I confirm these roster changes.
-        </label>
-      ) : null}
-      {fieldError ? <p className="form-error">{fieldError}</p> : null}
-      {error ? <p className="form-error">{error}</p> : null}
-      <div className="sa-head-actions">
-        <button className="button primary" type="submit" disabled={submitting || frozen}>
-          {submitting ? "Saving…" : contestantId ? "Save contestant" : "Add contestant"}
-        </button>
-      </div>
-    </form>
+        {!editing && affiliation !== "OWN_PARTY" ? (
+          <p>Other parties and independents are names only. They do not get a login.</p>
+        ) : null}
+        {!editing && affiliation === "OWN_PARTY" && !ownAlreadyListed && candidatesReady && ownOptions.length === 0 ? (
+          <p>No candidate account is assigned to this constituency.</p>
+        ) : null}
+        {reason ? <p className="form-error">{reason}</p> : null}
+        {error ? <p className="form-error">{error}</p> : null}
+        {liveConfirm ? (
+          <>
+            <p>{LIVE_UPDATE}</p>
+            <div className="ballot-drawer-actions">
+              <button type="button" className="button secondary" onClick={() => setLiveConfirm(false)} disabled={submitting}>
+                Cancel
+              </button>
+              <button type="button" className="button primary" onClick={() => void persist()} disabled={submitting}>
+                {submitting ? "Updating…" : "Confirm"}
+              </button>
+            </div>
+          </>
+        ) : (
+          <div className="ballot-drawer-actions">
+            <button className="button primary" type="submit" disabled={submitting || frozen || (!editing && !contestId) || (!editing && affiliation === "OWN_PARTY" && ownAlreadyListed)}>
+              {submitting ? "Saving…" : editing ? "Save" : "Add contestant"}
+            </button>
+          </div>
+        )}
+      </form>
+    </Drawer>
   );
 }
 
-type RosterReview = {
-  status: "DRAFT" | "PUBLISHED" | "LOCKED";
-  version: number;
-  electionTitle: string;
-  constituencyCode: string;
-  constituencyName: string;
-  total: number;
-  ownCandidate: { displayName: string } | null;
-  opposing: { id: string; displayName: string; partyName: string }[];
-  independents: { id: string; displayName: string }[];
-  issues: string[];
-  officiallyVerified: boolean;
-  publisher: string | null;
-  publishedAt: string | null;
-};
-
-function rosterBadge(status: RosterReview["status"]) {
-  if (status === "LOCKED") return { label: "Locked", tone: "amber" };
-  if (status === "PUBLISHED") return { label: "Published", tone: "green" };
-  return { label: "Draft", tone: "gray" };
-}
-
-function RosterPublishPanel({
+function PublishDrawer({
   contestId,
-  rows,
+  review,
   notify,
-  onChanged,
-  onStatus,
+  onClose,
+  onPublished,
 }: {
   contestId: string;
-  rows: Contestant[];
+  review: RosterReview;
   notify: (message: string) => void;
-  onChanged: () => void;
-  onStatus: (status: string) => void;
+  onClose: () => void;
+  onPublished: () => Promise<void> | void;
 }) {
-  const [review, setReview] = useState<RosterReview | null>(null);
   const [confirmed, setConfirmed] = useState(false);
-  const [sourceKind, setSourceKind] = useState<"NONE" | "FORM_33" | "OTHER">("NONE");
+  const [sourceKind, setSourceKind] = useState<SourceKind>("NONE");
   const [sourceReference, setSourceReference] = useState("");
   const [completeness, setCompleteness] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  async function loadReview() {
-    setBusy(true);
-    setError("");
-    try {
-      const data = await api.get(`/party/contestants/roster?contestId=${encodeURIComponent(contestId)}`);
-      setReview(data);
-      onStatus(data.status);
-      setConfirmed(false);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not review the roster.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  const needsReference = sourceKind !== "NONE" && !sourceReference.trim();
+  const needsCheck = sourceKind === "FORM_33" && !completeness;
+  const blocked = review.issues.length > 0 || !confirmed || needsReference || needsCheck;
 
   async function publish() {
     setBusy(true);
@@ -691,136 +1012,89 @@ function RosterPublishPanel({
         contestId,
         confirmed,
         sourceKind,
-        sourceReference,
-        completenessAcknowledged: completeness,
+        sourceReference: sourceKind === "NONE" ? "" : sourceReference.trim(),
+        completenessAcknowledged: sourceKind === "FORM_33" ? completeness : false,
       });
-      setReview(data);
-      onStatus(data.status);
-      notify(data.status === "LOCKED" ? "Roster published and locked because results already reference it." : "Contestant list published.");
-      onChanged();
+      notify(data.status === "LOCKED" ? "List published. Results are already recorded, so it is locked." : "List published. Agents can enter votes.");
+      await onPublished();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not publish the roster.");
+      setError(err instanceof Error ? err.message : "Could not publish this list.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function revise() {
-    setBusy(true);
-    setError("");
-    try {
-      await api.post("/party/contestants/roster/revise", { contestId });
-      onStatus("DRAFT");
-      notify("Roster returned to draft.");
-      onChanged();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not return the roster to draft.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  useEffect(() => {
-    loadReview();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [contestId, rows.length]);
-
-  const badge = review ? rosterBadge(review.status) : null;
   return (
-    <section className="contestant-summary-wrap" aria-labelledby="roster-publish-title">
-      <h2 id="roster-publish-title" className="contestant-summary-title">Roster summary</h2>
-      {!review ? (
-        <p>{busy ? "Loading roster summary…" : "Roster summary is not available yet."}</p>
-      ) : (
-        <>
-          <div className="contestant-summary">
-            <article><span>Total contestants</span><strong>{review.total}</strong></article>
-            <article><span>Own candidate</span><strong>{review.ownCandidate?.displayName || "Not linked"}</strong></article>
-            <article><span>Opposing contestants</span><strong>{review.opposing.length}</strong></article>
-            <article><span>Independent contestants</span><strong>{review.independents.length}</strong></article>
-            <article><span>Roster status</span><strong><SetupBadge tone={badge?.tone === "green" ? "green" : badge?.tone === "amber" ? "amber" : "gray"}>{badge?.label}</SetupBadge></strong></article>
-            <article><span>Roster version</span><strong>{review.version}</strong></article>
-          </div>
-          <details className="contestant-details">
-            <summary>Publication and verification</summary>
-            <dl className="contestant-review">
-              <div><dt>Official verification</dt><dd>{review.officiallyVerified ? "Officially Verified" : "Not officially verified"}</dd></div>
-              <div>
-                <dt>Publication</dt>
-                <dd>
-                  {review.status === "DRAFT"
-                    ? "Not published"
-                    : `Published${review.publisher ? ` by ${review.publisher}` : ""}${review.publishedAt ? ` · ${new Date(review.publishedAt).toLocaleString()}` : ""}`}
-                </dd>
-              </div>
-              {review.status === "LOCKED" ? (
-                <div><dt>Referenced by results</dt><dd>Accepted results reference this roster. Identity and ballot order stay fixed.</dd></div>
-              ) : null}
-            </dl>
-          {review.issues.length ? (
-            <ul className="form-error">
-              {review.issues.map((issue) => <li key={issue}>{issue}</li>)}
-            </ul>
-          ) : review.status === "DRAFT" ? (
-            <>
-              <label>
-                Authoritative list source
-                <select aria-label="Roster source" value={sourceKind} onChange={(event) => setSourceKind(event.target.value as "NONE" | "FORM_33" | "OTHER")}>
-                  <option value="NONE">No external list recorded</option>
-                  <option value="FORM_33">ECP Form-33</option>
-                  <option value="OTHER">Other authoritative list</option>
-                </select>
-              </label>
-              {sourceKind !== "NONE" ? (
-                <label>
-                  Source reference
-                  <input aria-label="Source reference" value={sourceReference} onChange={(event) => setSourceReference(event.target.value)} />
-                </label>
-              ) : null}
-              {sourceKind === "FORM_33" ? (
-                <label className="contestant-check">
-                  <input type="checkbox" checked={completeness} onChange={(event) => setCompleteness(event.target.checked)} />
-                  I checked this roster against the Form-33 list. This does not mark it officially verified.
-                </label>
-              ) : null}
-              <label className="contestant-check">
-                <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
-                I have reviewed this contestant list and want to publish it.
-              </label>
-              <button type="button" className="button primary" disabled={!confirmed || busy} onClick={publish}>
-                {busy ? "Publishing…" : "Publish Contestant List"}
-              </button>
-            </>
+    <Drawer title="Publish list" closeLabel="Close publish" onClose={onClose}>
+      <div className="ballot-drawer-body">
+        <p>Agents can enter votes after you publish.</p>
+        {review.issues.length ? (
+          <ul className="ballot-issues">
+            {review.issues.map((issue) => (
+              <li key={issue}>{issue}</li>
+            ))}
+          </ul>
+        ) : null}
+        <label className="ballot-check">
+          <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
+          I have reviewed this list.
+        </label>
+        <details className="ballot-source">
+          <summary>Where did these names come from?</summary>
+          <label>
+            <span>Source</span>
+            <select aria-label="Where these names came from" value={sourceKind} onChange={(event) => setSourceKind(event.target.value as SourceKind)}>
+              <option value="NONE">Not recorded</option>
+              <option value="FORM_33">ECP Form-33</option>
+              <option value="OTHER">Another list</option>
+            </select>
+          </label>
+          {sourceKind !== "NONE" ? (
+            <label>
+              <span>Reference</span>
+              <input aria-label="Source reference" value={sourceReference} onChange={(event) => setSourceReference(event.target.value)} />
+            </label>
           ) : null}
-          {review.status === "PUBLISHED" ? (
-            <button type="button" className="button secondary" onClick={revise} disabled={busy}>Return to draft</button>
+          {sourceKind === "FORM_33" ? (
+            <label className="ballot-check">
+              <input type="checkbox" checked={completeness} onChange={(event) => setCompleteness(event.target.checked)} />
+              I checked these names against that list.
+            </label>
           ) : null}
-          </details>
-        </>
-      )}
-      {error ? <p className="form-error">{error}</p> : null}
-    </section>
+          <p>This is only a note. It does not officially verify the list.</p>
+        </details>
+        {error ? <p className="form-error">{error}</p> : null}
+        <div className="ballot-drawer-actions">
+          <button type="button" className="button primary" disabled={blocked || busy} onClick={publish}>
+            {busy ? "Publishing…" : "Publish list"}
+          </button>
+        </div>
+      </div>
+    </Drawer>
   );
 }
 
-function ContestantImport({ contestId, notify }: { contestId: string; notify: (message: string) => void }) {
+function ContestantImport({
+  contestId,
+  rosterStatus,
+  notify,
+  onCommit,
+  onClose,
+  onSaved,
+}: {
+  contestId: string;
+  rosterStatus: RosterReview["status"] | "";
+  notify: (message: string) => void;
+  onCommit: (mutate: () => Promise<void>) => Promise<CommitResult>;
+  onClose: () => void;
+  onSaved: () => Promise<void> | void;
+}) {
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [history, setHistory] = useState<ImportHistory[]>([]);
   const [busy, setBusy] = useState(false);
+  const [liveConfirm, setLiveConfirm] = useState(false);
   const [error, setError] = useState("");
-  const [rosterStatus, setRosterStatus] = useState("");
-
-  useEffect(() => {
-    if (!contestId) {
-      setRosterStatus("");
-      return;
-    }
-    api
-      .get(`/party/contestants/roster?contestId=${encodeURIComponent(contestId)}`)
-      .then((data: RosterReview) => setRosterStatus(data.status))
-      .catch(() => setRosterStatus(""));
-  }, [contestId]);
 
   useEffect(() => {
     if (!contestId) {
@@ -829,7 +1103,7 @@ function ContestantImport({ contestId, notify }: { contestId: string; notify: (m
     }
     api
       .get(`/party/contestants/imports?contestId=${encodeURIComponent(contestId)}`)
-      .then((rows) => setHistory(Array.isArray(rows) ? rows : []))
+      .then((data) => setHistory(Array.isArray(data) ? data : []))
       .catch(() => setHistory([]));
   }, [contestId, preview]);
 
@@ -846,7 +1120,7 @@ function ContestantImport({ contestId, notify }: { contestId: string; notify: (m
   async function upload(event: FormEvent) {
     event.preventDefault();
     if (!contestId || !file) {
-      setError("Select a constituency and a CSV or XLSX file.");
+      setError("Choose a constituency and a CSV or XLSX file.");
       return;
     }
     setBusy(true);
@@ -855,108 +1129,135 @@ function ContestantImport({ contestId, notify }: { contestId: string; notify: (m
       const form = new FormData();
       form.set("contestId", contestId);
       form.set("file", file);
-      const result = await api.upload("/party/contestants/import-preview", form);
-      setPreview(result);
+      setPreview(await api.upload("/party/contestants/import-preview", form));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not validate the file.");
+      setError(err instanceof Error ? err.message : "Could not read that file.");
     } finally {
       setBusy(false);
     }
   }
 
-  async function confirmImport() {
+  function askImport() {
     if (!preview) return;
+    setError("");
+    if (rosterStatus === "PUBLISHED") {
+      setLiveConfirm(true);
+      return;
+    }
+    void runImport();
+  }
+
+  async function runImport() {
+    if (!preview) return;
+    const live = rosterStatus === "PUBLISHED";
     setBusy(true);
     setError("");
     try {
-      const result = await api.post(`/party/contestants/imports/${preview.id}/confirm`, {}, {
-        "Idempotency-Key": preview.id,
+      let imported: { replayed?: boolean; created?: number } = {};
+      const result = await onCommit(async () => {
+        imported = await api.post(`/party/contestants/imports/${preview.id}/confirm`, {}, { "Idempotency-Key": preview.id });
       });
-      notify(result.replayed ? "This import was already confirmed." : `Imported ${result.created} contestants.`);
+      if (result.status === "LOCKED") notify("List updated. Results are already recorded, so it is locked.");
+      else if (live) notify(imported.replayed ? "This import was already confirmed. Agents are using this list." : `Imported ${imported.created} contestants. Agents are using this list.`);
+      else notify(imported.replayed ? "This import was already confirmed." : `Imported ${imported.created} contestants.`);
+      setLiveConfirm(false);
       setPreview(null);
       setFile(null);
+      await onSaved();
     } catch (err) {
+      setLiveConfirm(false);
       setError(err instanceof Error ? err.message : "Could not confirm the import.");
     } finally {
       setBusy(false);
     }
   }
 
-  if (rosterStatus && rosterStatus !== "DRAFT") {
-    return (
-      <p className="form-error">
-        {rosterStatus === "LOCKED"
-          ? "This roster is locked because accepted results reference it. Import is not available."
-          : "Return the published roster to draft before importing contestants."}
-      </p>
-    );
-  }
-
   return (
-    <div className="contestant-import">
-      <form className="form-grid" onSubmit={upload}>
-        <div className="sa-head-actions">
-          <button type="button" className="button secondary" onClick={downloadTemplate}>Download XLSX template</button>
-        </div>
-        <label className="full">
-          <span>CSV or XLSX</span>
-          <input
-            aria-label="Contestant file"
-            type="file"
-            accept=".csv,.xlsx"
-            onChange={(event) => {
-              setFile(event.target.files?.[0] || null);
-              setPreview(null);
-            }}
-          />
-        </label>
-        <button className="button primary" type="submit" disabled={busy || !contestId}>
-          {busy ? "Validating…" : "Validate and preview"}
-        </button>
-      </form>
-      {error ? <p className="form-error">{error}</p> : null}
-      {preview ? (
-        <>
-          <p>{preview.valid ? `${preview.rowCount} rows are ready to import.` : `${preview.errorCount} rows need correction.`}</p>
-          <div className="ops-table-wrap">
-            <table className="ops-table">
-              <thead>
-                <tr>
-                  <th>Row</th>
-                  <th>Name</th>
-                  <th>Affiliation</th>
-                  <th>Order</th>
-                  <th>Validation</th>
-                </tr>
-              </thead>
-              <tbody>
-                {preview.rows.map((row) => (
-                  <tr key={row.row}>
-                    <td>{row.row}</td>
-                    <td>{row.displayName}</td>
-                    <td>{row.partyName || "—"}</td>
-                    <td>{row.ballotNumber ?? "—"}</td>
-                    <td>{row.errors.length ? row.errors.join(" ") : "Ready"}</td>
+    <Drawer title="Import contestants" closeLabel="Close import" onClose={onClose}>
+      <div className="ballot-drawer-body">
+        {!contestId ? <p>Choose an election and a constituency first.</p> : null}
+        {rosterStatus === "LOCKED" ? (
+          <p>Results are in · this list cannot be changed.</p>
+        ) : contestId ? (
+          <form onSubmit={upload}>
+            <button type="button" className="button secondary" onClick={downloadTemplate}>
+              Download template
+            </button>
+            <label>
+              <span>CSV or XLSX</span>
+              <input
+                aria-label="Contestant file"
+                type="file"
+                accept=".csv,.xlsx"
+                onChange={(event) => {
+                  setFile(event.target.files?.[0] || null);
+                  setPreview(null);
+                  setLiveConfirm(false);
+                }}
+              />
+            </label>
+            <button className="button primary" type="submit" disabled={busy || !file}>
+              {busy ? "Checking…" : "Preview"}
+            </button>
+          </form>
+        ) : null}
+        {error ? <p className="form-error">{error}</p> : null}
+        {preview ? (
+          <>
+            <p>{preview.valid ? `${preview.rowCount} rows are ready.` : `${preview.errorCount} rows need a correction.`}</p>
+            <div className="ballot-table-wrap">
+              <table className="ballot-table">
+                <thead>
+                  <tr>
+                    <th>Row</th>
+                    <th>Name</th>
+                    <th>Party</th>
+                    <th>Order</th>
+                    <th>Check</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <button type="button" className="button primary" disabled={!preview.valid || busy} onClick={confirmImport}>
-            Confirm import
-          </button>
-        </>
-      ) : null}
-      <h3>Import history</h3>
-      {history.length === 0 ? <p>No imports recorded for this constituency.</p> : (
-        <ul className="contestant-history">
-          {history.map((row) => (
-            <li key={row.id}>
-              {row.fileName} · {row.status === "CONFIRMED" ? "Confirmed" : "Previewed"} · {row.rowCount} rows · {row.errorCount} errors · {new Date(row.createdAt).toLocaleString()}
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+                </thead>
+                <tbody>
+                  {preview.rows.map((row) => (
+                    <tr key={row.row}>
+                      <td>{row.row}</td>
+                      <td>{row.displayName}</td>
+                      <td>{row.partyName || "—"}</td>
+                      <td>{row.ballotNumber ?? "—"}</td>
+                      <td>{row.errors.length ? row.errors.join(" ") : "Ready"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {liveConfirm ? (
+              <>
+                <p>{LIVE_UPDATE}</p>
+                <div className="ballot-drawer-actions">
+                  <button type="button" className="button secondary" onClick={() => setLiveConfirm(false)} disabled={busy}>
+                    Cancel
+                  </button>
+                  <button type="button" className="button primary" disabled={busy} onClick={() => void runImport()}>
+                    {busy ? "Updating…" : "Confirm"}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <button type="button" className="button primary" disabled={!preview.valid || busy} onClick={askImport}>
+                Confirm import
+              </button>
+            )}
+          </>
+        ) : null}
+        {history.length ? (
+          <ul className="ballot-history">
+            {history.map((row) => (
+              <li key={row.id}>
+                {row.fileName} · {row.status === "CONFIRMED" ? "Confirmed" : "Previewed"} · {row.rowCount} rows
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
+    </Drawer>
   );
 }

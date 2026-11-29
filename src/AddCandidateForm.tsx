@@ -11,7 +11,21 @@ type ContestOption = {
 
 const AUTHORIZED = new Set(["SCHEDULED", "POLLING_ACTIVE"]);
 
-export function AddCandidateForm({ notify }: { notify: (msg: string) => void }) {
+function seatLabel(seat: { code: string; name: string }) {
+  const name = seat.name?.trim();
+  if (name) return name;
+  return seat.code?.trim() || "Constituency";
+}
+
+export function AddCandidateForm({
+  notify,
+  variant = "page",
+  onCreated,
+}: {
+  notify: (msg: string) => void;
+  variant?: "page" | "drawer";
+  onCreated?: () => void;
+}) {
   const user = authStorage.getUser();
   const partyName = user?.organizationName || "Your party";
   const [fullName, setFullName] = useState("");
@@ -26,7 +40,7 @@ export function AddCandidateForm({ notify }: { notify: (msg: string) => void }) 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState("");
-  const [success, setSuccess] = useState<{ username: string; status: string; message: string } | null>(null);
+  const [success, setSuccess] = useState<{ status: string; message: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -80,13 +94,16 @@ export function AddCandidateForm({ notify }: { notify: (msg: string) => void }) 
       grouped.set(row.constituency.id, list);
     }
     return [...grouped.values()].flatMap((rows) =>
-      rows.length === 1
-        ? [{ id: rows[0].id, constituencyId: rows[0].constituency.id, label: `${rows[0].constituency.code} · ${rows[0].constituency.name}` }]
-        : rows.map((row) => ({
-            id: row.id,
-            constituencyId: row.constituency.id,
-            label: `${row.constituency.code} · ${row.constituency.name} · ${row.contestTitle}`,
-          })),
+      rows.map((row) => {
+        const seat = seatLabel(row.constituency);
+        const title = row.contestTitle?.trim();
+        const needsTitle = rows.length > 1 && title && title !== seat;
+        return {
+          id: row.id,
+          constituencyId: row.constituency.id,
+          label: needsTitle ? `${seat} · ${title}` : seat,
+        };
+      }),
     );
   }, [contests]);
 
@@ -95,7 +112,7 @@ export function AddCandidateForm({ notify }: { notify: (msg: string) => void }) 
     if (!email.trim()) return "Email is required.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Enter a valid email address.";
     if (!electionId) return "Select an election.";
-    if (!contestId) return "Select a constituency/contest.";
+    if (!contestId) return "Select a constituency.";
     return "";
   }
 
@@ -116,16 +133,19 @@ export function AddCandidateForm({ notify }: { notify: (msg: string) => void }) 
         constituencyId: contestLabel.find((row) => row.id === contestId)?.constituencyId,
         contestId,
       });
-      setSuccess({
-        username: res.candidate?.username || "",
-        status: res.candidate?.status || "",
-        message: res.message || "Candidate saved.",
-      });
       notify(res.message || "Candidate saved.");
       setFullName("");
       setEmail("");
       setPhone("");
       setContestId("");
+      if (variant === "drawer") {
+        onCreated?.();
+        return;
+      }
+      setSuccess({
+        status: res.candidate?.status || "",
+        message: res.message || "Candidate saved.",
+      });
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Could not create candidate.";
       setError(message);
@@ -135,8 +155,83 @@ export function AddCandidateForm({ notify }: { notify: (msg: string) => void }) 
     }
   }
 
+  const fields = (
+    <>
+      <label>
+        <span>Full name</span>
+        <input required value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
+      </label>
+      <label>
+        <span>Email</span>
+        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+      </label>
+      <label>
+        <span>Phone (optional)</span>
+        <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+      </label>
+      <label>
+        <span>Election</span>
+        <select required value={electionId} onChange={(e) => setElectionId(e.target.value)} disabled={loadingOptions}>
+          <option value="">{loadingOptions ? "Loading elections…" : "Select election"}</option>
+          {elections.map((row) => (
+            <option key={row.id} value={row.id}>
+              {row.title}
+            </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span>Constituency</span>
+        <select
+          required
+          value={contestId}
+          onChange={(e) => setContestId(e.target.value)}
+          disabled={!electionId || loadingContests}
+        >
+          <option value="">
+            {!electionId ? "Select an election first" : loadingContests ? "Loading constituencies…" : "Select constituency"}
+          </option>
+          {contestLabel.map((row) => (
+            <option key={row.id} value={row.id}>
+              {row.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {fieldError ? (
+        <p className="form-note" role="alert">
+          {fieldError}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="form-note" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {success && variant === "page" ? (
+        <p className="form-note" role="status">
+          {success.message} Account setup:{" "}
+          <strong>{success.status === "INVITED" ? "Pending setup" : success.status || "Saved"}</strong>.
+        </p>
+      ) : null}
+      <div className="sa-modal-footer">
+        <button className="button primary" type="submit" disabled={submitting || loadingOptions}>
+          {submitting ? "Saving…" : "Add Candidate"}
+        </button>
+      </div>
+    </>
+  );
+
+  if (variant === "drawer") {
+    return (
+      <form className="agent-drawer-form" onSubmit={onSubmit} noValidate>
+        {fields}
+      </form>
+    );
+  }
+
   return (
-    <section className="sa-portal ops-panel">
+    <section className="sa-portal ops-panel add-candidate-form">
       <div className="sa-portal-head">
         <div>
           <h2>Add Candidate</h2>
@@ -152,61 +247,7 @@ export function AddCandidateForm({ notify }: { notify: (msg: string) => void }) 
         </div>
       </div>
       <form className="form-grid" style={{ padding: "1rem 1.25rem 1.5rem" }} onSubmit={onSubmit} noValidate>
-        <label>
-          <span>Full name</span>
-          <input required value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
-        </label>
-        <label>
-          <span>Email</span>
-          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-        </label>
-        <label>
-          <span>Phone (optional)</span>
-          <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
-        </label>
-        <label>
-          <span>Election</span>
-          <select required value={electionId} onChange={(e) => setElectionId(e.target.value)} disabled={loadingOptions}>
-            <option value="">{loadingOptions ? "Loading elections…" : "Select election"}</option>
-            {elections.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          <span>Constituency</span>
-          <select
-            required
-            value={contestId}
-            onChange={(e) => setContestId(e.target.value)}
-            disabled={!electionId || loadingContests}
-          >
-            <option value="">
-              {!electionId ? "Select an election first" : loadingContests ? "Loading constituencies…" : "Select constituency"}
-            </option>
-            {contestLabel.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.label}
-              </option>
-            ))}
-          </select>
-        </label>
-        {fieldError ? <p role="alert">{fieldError}</p> : null}
-        {error ? <p role="alert">{error}</p> : null}
-        {success ? (
-          <p role="status">
-            {success.message} Username: <strong>{success.username || "—"}</strong>. Account setup:{" "}
-            <strong>{success.status === "INVITED" ? "Pending setup" : success.status}</strong>. The temporary
-            password was emailed to the candidate and is not displayed.
-          </p>
-        ) : null}
-        <div className="sa-modal-footer">
-          <button className="button primary" type="submit" disabled={submitting || loadingOptions}>
-            {submitting ? "Saving…" : "Add Candidate"}
-          </button>
-        </div>
+        {fields}
       </form>
     </section>
   );

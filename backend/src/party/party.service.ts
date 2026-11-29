@@ -146,10 +146,10 @@ export class PartyService {
     const [contest] = matches;
 
       const existingUser = await tx.user.findFirst({
-        where: { OR: [{ email: request.email }, { phone: request.phone }] },
+        where: { email: request.email },
       });
       if (existingUser) {
-        throw new ConflictException('An account with this email or phone number already exists.');
+        throw new ConflictException('An account with this email already exists.');
       }
 
       const conflictingAssignment = await tx.candidateProfile.findFirst({
@@ -345,17 +345,17 @@ export class PartyService {
       throw new BadRequestException('Contest is not available for candidate invitation.');
     }
     const existingUser = await this.prisma.user.findFirst({
-      where: { OR: [{ email: dto.email }, { phone: dto.phone }] },
+      where: { email: dto.email },
     });
-    if (existingUser) throw new ConflictException('An account with this email or phone number already exists.');
+    if (existingUser) throw new ConflictException('An account with this email already exists.');
     const openInvite = await this.prisma.candidateInvitation.findFirst({
       where: {
         usedAt: null,
         expiresAt: { gt: new Date() },
-        OR: [{ email: dto.email }, { phone: dto.phone }],
+        email: dto.email,
       },
     });
-    if (openInvite) throw new ConflictException('An unused candidate invitation already exists for this email or phone.');
+    if (openInvite) throw new ConflictException('An unused candidate invitation already exists for this email.');
     const conflictingAssignment = await this.prisma.candidateProfile.findFirst({
       where: {
         organizationId,
@@ -494,7 +494,7 @@ export class PartyService {
           const { contest } = await this.resolveAuthorizedContest(tx, dto);
           await this.assertNoActiveContestConflict(tx, organizationId, contest.id);
 
-          const existing = await this.findUserByEmailOrPhone(tx, email, phone);
+          const existing = await this.findUserByEmail(tx, email);
           if (existing) {
             this.assertEligibleExistingCandidate(existing, organizationId);
             const assigned = await this.assignProfileToContest(tx, {
@@ -724,7 +724,7 @@ export class PartyService {
                 where: { id: dto.userId },
                 include: { candidateProfile: true },
               })
-            : await this.findUserByEmailOrPhone(tx, email!, null);
+            : await this.findUserByEmail(tx, email!);
           if (!existing) throw new NotFoundException('Eligible candidate was not found in this party.');
           this.assertEligibleExistingCandidate(existing, organizationId);
           return this.assignProfileToContest(tx, {
@@ -896,15 +896,11 @@ export class PartyService {
     return { election, contest };
   }
 
-  private async findUserByEmailOrPhone(tx: Prisma.TransactionClient, email: string, phone: string | null) {
-    const rows = await tx.user.findMany({
-      where: { OR: [{ email }, ...(phone ? [{ phone }] : [])] },
+  private async findUserByEmail(tx: Prisma.TransactionClient, email: string) {
+    return tx.user.findUnique({
+      where: { email },
       include: { candidateProfile: true },
     });
-    if (rows.length > 1) {
-      throw new ConflictException('Email and phone refer to different existing accounts.');
-    }
-    return rows[0] || null;
   }
 
   private assertEligibleExistingCandidate(

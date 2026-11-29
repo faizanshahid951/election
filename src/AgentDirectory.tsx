@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { api, authStorage } from "./api";
+import { AddAgentForm } from "./AddAgentForm";
 import { EmptyState } from "./ui";
 
 type AgentRow = {
@@ -45,6 +46,15 @@ function setupStatus(status: string) {
   return { label: status.replace(/_/g, " "), tone: "gray" };
 }
 
+function initials(name: string) {
+  const letters = name
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || "");
+  return letters.join("") || "?";
+}
+
 function formatTime(value?: string | null) {
   if (!value) return "—";
   const date = new Date(value);
@@ -73,9 +83,8 @@ export function AgentDirectory({
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<AgentRow | null>(null);
   const [resendId, setResendId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [assignStationId, setAssignStationId] = useState("");
-  const [mode, setMode] = useState<"assign" | "move" | "">("");
 
   const load = async () => {
     try {
@@ -91,8 +100,17 @@ export function AgentDirectory({
   };
 
   useEffect(() => {
-    load();
+    void load();
   }, []);
+
+  useEffect(() => {
+    if (!adding) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setAdding(false);
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [adding]);
 
   useEffect(() => {
     if (!canCreate || !contestId) return;
@@ -170,8 +188,6 @@ export function AgentDirectory({
       setBusy(true);
       await action();
       notify(success);
-      setMode("");
-      setAssignStationId("");
       await load();
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : "Assignment could not be updated.");
@@ -183,6 +199,25 @@ export function AgentDirectory({
   function openDetails(row: AgentRow) {
     setSelected(row);
     navigate(`${detailBase}/${row.user?.id || row.id}`);
+  }
+
+  function saveStation(row: AgentRow, stationId: string) {
+    if (!stationId || stationId === row.pollingStation?.id) return;
+    const body = { stationId, userId: row.user.id };
+    const assigned = Boolean(row.pollingStation) && !row.id.startsWith("unassigned:");
+    void runAssignment(async () => {
+      if (assigned) await api.patch(`${assignmentBase}/assignments/${row.id}`, body);
+      else await api.post(`${assignmentBase}/assignments`, body);
+    }, assigned ? "Station updated." : "Agent assigned.");
+  }
+
+  function removeStation(row: AgentRow) {
+    if (row.id.startsWith("unassigned:")) return;
+    if (!window.confirm(`Remove ${row.user?.fullName || "this agent"} from this polling station?`)) return;
+    void runAssignment(
+      () => api.file(`${assignmentBase}/assignments/${row.id}`, { method: "DELETE" }).then(() => undefined),
+      "Agent removed.",
+    );
   }
 
   const selectedHistory = history.filter((row) => {
@@ -213,21 +248,20 @@ export function AgentDirectory({
       <div className="sa-portal-head">
         <div>
           <h2>{canCreate ? "Polling Agents" : "Agent directory"}</h2>
-          <p>
-            Polling agents for {user?.organizationName || "your party"}
-            {canCreate
-              ? ". Assignments stay inside your authorized contest. Credentials are emailed, not displayed."
-              : ". View-only for Party Admin. Candidates add agents."}
-          </p>
+          {canCreate ? null : (
+            <p>Polling agents for {user?.organizationName || "your party"}. View-only for Party Admin. Candidates add agents.</p>
+          )}
         </div>
         <div className="sa-head-actions">
-          <button type="button" className="button secondary" onClick={load} disabled={loading}>
-            {loading ? "Refreshing…" : "Refresh"}
-          </button>
+          {canCreate ? null : (
+            <button type="button" className="button secondary" onClick={load} disabled={loading}>
+              {loading ? "Refreshing…" : "Refresh"}
+            </button>
+          )}
           {canCreate ? (
-            <Link className="button primary" to="/candidate/agents/create">
+            <button type="button" className="button primary" onClick={() => setAdding(true)}>
               Add Agent
-            </Link>
+            </button>
           ) : null}
         </div>
       </div>
@@ -261,26 +295,44 @@ export function AgentDirectory({
       </div>
 
       {error && <p role="alert">{error}</p>}
-      {loading ? <p role="status">Loading records…</p> : null}
 
       <div className="ops-table-wrap sa-table-wrap">
         <table className="ops-table sa-table">
           <thead>
             <tr>
-              <th>Agent Name</th>
-              <th>Email / Contact</th>
-              <th>Assigned Polling Station</th>
-              <th>Constituency / Halqa</th>
-              <th>Account Status</th>
-              <th>Reporting Status</th>
-              <th>Last Submission</th>
-              <th>Actions</th>
+              {canCreate ? (
+                <>
+                  <th>Agent</th>
+                  <th>Station</th>
+                  <th></th>
+                </>
+              ) : (
+                <>
+                  <th>Agent Name</th>
+                  <th>Email / Contact</th>
+                  <th>Assigned Polling Station</th>
+                  <th>Constituency / Halqa</th>
+                  <th>Account Status</th>
+                  <th>Reporting Status</th>
+                  <th>Last Submission</th>
+                  <th>Actions</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody>
+            {loading ? (
+              <tr>
+                <td className="agent-list-loader-cell" colSpan={canCreate ? 3 : 8}>
+                  <div className="agent-list-loader" role="status" aria-label="Loading agents">
+                    <span className="agent-list-spinner" />
+                  </div>
+                </td>
+              </tr>
+            ) : null}
             {!loading && pageRows.length === 0 && (
               <tr>
-                <td colSpan={8}>
+                <td colSpan={canCreate ? 3 : 8}>
                   <EmptyState
                     title={error ? "Could not load agents" : "No matching agents"}
                     body={canCreate ? "Add an agent or adjust search and filters." : "No agents assigned in this party yet."}
@@ -293,6 +345,65 @@ export function AgentDirectory({
               const reported = row.reportingStatus === "reported";
               return (
                 <tr key={row.id} className={selected?.id === row.id ? "is-selected" : undefined}>
+                  {canCreate ? (
+                    <>
+                      <td>
+                        <div className="agent-who">
+                          <span className="agent-avatar" aria-hidden="true">{initials(row.user?.fullName || "")}</span>
+                          <span>
+                            <button type="button" className="agent-name-button" onClick={() => openDetails(row)}>
+                              {row.user?.fullName}
+                            </button>
+                            <span className="sa-cell-meta">{row.user?.email}</span>
+                            {row.user?.status && row.user.status !== "ACTIVE" ? (
+                              <span className={`agent-state ${status.tone}`}>{status.label}</span>
+                            ) : null}
+                          </span>
+                        </div>
+                      </td>
+                      <td>
+                        <select
+                          className="agent-station-select"
+                          aria-label={`Station for ${row.user?.fullName || "agent"}`}
+                          value={row.pollingStation?.id || ""}
+                          disabled={busy || !stations.length}
+                          onChange={(event) => saveStation(row, event.target.value)}
+                        >
+                          {row.pollingStation ? null : <option value="">Assign station</option>}
+                          {row.pollingStation && !stations.some((station) => station.id === row.pollingStation?.id) ? (
+                            <option value={row.pollingStation.id}>
+                              {row.pollingStation.stationNumber} · {row.pollingStation.name}
+                            </option>
+                          ) : null}
+                          {stations.map((station) => (
+                            <option key={station.id} value={station.id}>
+                              {station.stationNumber} · {station.name}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td>
+                        <div className="sa-decision">
+                          {row.user?.status === "INVITED" ? (
+                            <button
+                              type="button"
+                              className="agent-text-action"
+                              disabled={resendId === row.user.id}
+                              onClick={() => resendCredentials(row)}
+                            >
+                              {resendId === row.user.id ? "Sending…" : "Resend"}
+                            </button>
+                          ) : null}
+                          {row.pollingStation && !row.id.startsWith("unassigned:") ? (
+                            <button type="button" className="agent-text-action" disabled={busy} onClick={() => removeStation(row)}>
+                              Remove
+                            </button>
+                          ) : null}
+                        </div>
+                      </td>
+                    </>
+                  ) : (
+                    <>
                   <td>
                     <strong>{row.user?.fullName}</strong>
                   </td>
@@ -320,112 +431,61 @@ export function AgentDirectory({
                       <button type="button" className="button secondary small" onClick={() => openDetails(row)}>
                         Details
                       </button>
-                      {canCreate && row.pollingStation ? (
-                        <>
-                          <button
-                            type="button"
-                            className="button secondary small"
-                            onClick={() => {
-                              setSelected(row);
-                              setMode("move");
-                              setAssignStationId("");
-                            }}
-                          >
-                            Move
-                          </button>
-                          <button
-                            type="button"
-                            className="button secondary small"
-                            disabled={busy || row.id.startsWith("unassigned:")}
-                            onClick={() =>
-                              runAssignment(
-                                () => api.file(`${assignmentBase}/assignments/${row.id}`, { method: "DELETE" }).then(() => undefined),
-                                "Agent unassigned.",
-                              )
-                            }
-                          >
-                            Unassign
-                          </button>
-                        </>
-                      ) : null}
-                      {canCreate ? (
-                        <button
-                          type="button"
-                          className="button secondary small"
-                          onClick={() => {
-                            setSelected(row);
-                            setMode("assign");
-                            setAssignStationId("");
-                          }}
-                        >
-                          Assign
-                        </button>
-                      ) : null}
-                      {canCreate && row.user?.status === "INVITED" ? (
-                        <button
-                          type="button"
-                          className="button secondary small"
-                          disabled={resendId === row.user.id}
-                          onClick={() => resendCredentials(row)}
-                        >
-                          {resendId === row.user.id ? "Sending…" : "Resend credentials"}
-                        </button>
-                      ) : null}
                     </div>
                   </td>
+                    </>
+                  )}
                 </tr>
               );
             })}
           </tbody>
         </table>
       </div>
-      {canCreate ? pager : null}
+      {canCreate && totalPages > 1 ? pager : null}
 
-      {canCreate && selected && mode ? (
-        <div className="ops-panel">
-          <div className="ops-panel-head">
-            <h3>{mode === "move" ? "Move agent" : "Assign agent"}</h3>
-            <button type="button" className="button secondary" onClick={() => setMode("")}>
+      {canCreate && selected ? (
+        <section className="agent-history">
+          <div className="agent-history-head">
+            <h2>{selected.user?.fullName}</h2>
+            <button
+              type="button"
+              className="agent-text-action"
+              onClick={() => {
+                setSelected(null);
+                navigate(detailBase);
+              }}
+            >
               Close
             </button>
           </div>
-          <p>
-            {selected.user?.fullName}. Station changes use your authorized contest only and are written to the audit log.
-          </p>
-          <label>
-            Polling station
-            <select value={assignStationId} onChange={(e) => setAssignStationId(e.target.value)}>
-              <option value="">Select station</option>
-              {stations.map((station) => (
-                <option key={station.id} value={station.id}>
-                  {station.stationNumber} · {station.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div className="sa-head-actions" style={{ padding: "12px 0" }}>
-            <button
-              type="button"
-              className="button primary"
-              disabled={busy || !assignStationId}
-              onClick={() =>
-                runAssignment(async () => {
-                  const body = { stationId: assignStationId, userId: selected.user.id };
-                  if (mode === "move" && selected.pollingStation && !selected.id.startsWith("unassigned:")) {
-                    await api.patch(`${assignmentBase}/assignments/${selected.id}`, body);
-                  } else {
-                    await api.post(`${assignmentBase}/assignments`, body);
-                  }
-                }, mode === "move" ? "Agent moved." : "Agent assigned.")
-              }
-            >
-              {busy ? "Saving…" : "Save assignment"}
-            </button>
-          </div>
-        </div>
+          {selectedHistory.length === 0 ? (
+            <p>No submissions yet.</p>
+          ) : (
+            <table>
+              <thead>
+                <tr>
+                  <th>Station</th>
+                  <th>Added</th>
+                  <th>Total</th>
+                  <th>When</th>
+                </tr>
+              </thead>
+              <tbody>
+                {selectedHistory.map((row, index) => (
+                  <tr key={row.submissionId || `${row.submittedAt}-${index}`}>
+                    <td>{row.pollingStation || "—"}</td>
+                    <td>{row.votesAdded ?? "—"}</td>
+                    <td>{row.stationTotal ?? "—"}</td>
+                    <td>{formatTime(row.submittedAt)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </section>
       ) : null}
 
-      {selected && (
+      {!canCreate && selected ? (
         <div className="ops-panel">
           <div className="ops-panel-head">
             <h2>{selected.user?.fullName}</h2>
@@ -434,7 +494,6 @@ export function AgentDirectory({
               className="button secondary"
               onClick={() => {
                 setSelected(null);
-                setMode("");
                 navigate(detailBase);
               }}
             >
@@ -474,46 +533,31 @@ export function AgentDirectory({
               <dd>{formatTime(selected.lastSubmittedAt)}</dd>
             </div>
           </dl>
-          {canCreate ? (
-            <>
-              <h3>Accepted vote submission history</h3>
-              {selectedHistory.length === 0 ? (
-                <EmptyState
-                  title="No accepted submissions"
-                  body="Accepted party-reported increments for this agent will appear here. Vote totals cannot be edited."
-                />
-              ) : (
-                <div className="sa-table-wrap">
-                  <table className="sa-table">
-                    <thead>
-                      <tr>
-                        <th>Polling Station</th>
-                        <th>New Votes Added</th>
-                        <th>Updated Station Total</th>
-                        <th>Submitted</th>
-                        <th>Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedHistory.map((row, index) => (
-                        <tr key={row.submissionId || `${row.submittedAt}-${index}`}>
-                          <td>{row.pollingStation || "—"}</td>
-                          <td>{row.votesAdded ?? "—"}</td>
-                          <td>{row.stationTotal ?? "—"}</td>
-                          <td>{formatTime(row.submittedAt)}</td>
-                          <td>{row.status || "Accepted"}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </>
-          ) : null}
         </div>
-      )}
+      ) : null}
 
       {canCreate ? null : pager}
+      {adding ? (
+        <div className="agent-drawer-layer">
+          <button type="button" className="agent-drawer-scrim" aria-label="Close add agent" onClick={() => setAdding(false)} />
+          <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-agent-title">
+            <header className="agent-drawer-head">
+              <h2 id="add-agent-title">Add Agent</h2>
+              <button type="button" className="agent-text-action" onClick={() => setAdding(false)}>
+                Close
+              </button>
+            </header>
+            <AddAgentForm
+              variant="drawer"
+              notify={notify}
+              onCreated={() => {
+                setAdding(false);
+                void load();
+              }}
+            />
+          </aside>
+        </div>
+      ) : null}
     </section>
   );
 }

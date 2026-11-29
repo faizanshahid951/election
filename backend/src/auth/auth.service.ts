@@ -54,15 +54,19 @@ export class AuthService {
     const identifier = emailOrPhone.trim();
     const identifierLower = identifier.toLowerCase();
 
-    const user = await this.prisma.user.findFirst({
-      where: {
-        OR: [{ email: identifierLower }, { phone: identifier }, { username: identifierLower }],
-      },
-      include: {
-        organization: true,
-        candidateProfile: true,
-      },
+    const accountInclude = { organization: true, candidateProfile: true } as const;
+    let user = await this.prisma.user.findFirst({
+      where: { OR: [{ email: identifierLower }, { username: identifierLower }] },
+      include: accountInclude,
     });
+    if (!user && identifier) {
+      const phoneMatches = await this.prisma.user.findMany({
+        where: { phone: identifier },
+        include: accountInclude,
+        take: 2,
+      });
+      if (phoneMatches.length === 1) user = phoneMatches[0];
+    }
 
     if (!user) {
       const pendingMessage = await this.pendingAccessMessage(identifierLower);
@@ -430,9 +434,9 @@ export class AuthService {
       throw new BadRequestException('The inviting party is not active.');
     }
     const existingUser = await this.prisma.user.findFirst({
-      where: { OR: [{ email: invitation.email }, { phone: invitation.phone }] },
+      where: { email: invitation.email },
     });
-    if (existingUser) throw new ConflictException('An account with this email or phone number already exists.');
+    if (existingUser) throw new ConflictException('An account with this email already exists.');
     const passwordHash = await argon2.hash(dto.password);
     return this.prisma.$transaction(async (tx) => {
       const claimed = await tx.candidateInvitation.updateMany({

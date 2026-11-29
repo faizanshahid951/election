@@ -75,6 +75,7 @@ type ComparisonStation = {
   voteDifference?: number | null;
   contestants?: ComparisonContestant[];
   finalResultStatus?: string;
+  status?: string | null;
 };
 
 type VoteLine = {
@@ -111,13 +112,6 @@ function form45Label(partyStatus?: string, reviewStatus?: string) {
   return "Form-45 Pending";
 }
 
-function form45Tone(label: string) {
-  if (label === "Verified") return "green";
-  if (label === "Reconciliation Required") return "red";
-  if (label === "Form-45 Uploaded" || label === "Verification Pending") return "amber";
-  return "gray";
-}
-
 function eventLabel(kind?: string) {
   if (kind === "INCREMENT") return "Addition";
   if (kind === "CORRECTION") return "Correction";
@@ -129,6 +123,28 @@ function eventLabel(kind?: string) {
 function affiliation(value?: string | null, partyName?: string | null) {
   if (value === "INDEPENDENT") return "Independent";
   return partyName || "Party";
+}
+
+function countingText(label?: string) {
+  if (label === "Counting Completed") return "Completed";
+  if (label === "Counting In Progress") return "In progress";
+  return "Not started";
+}
+
+function form45Text(label: string) {
+  if (label === "Form-45 Pending") return "Not attached";
+  if (label === "Form-45 Uploaded") return "Uploaded";
+  return label;
+}
+
+function standingKind(status?: string | null) {
+  if (!status) return "";
+  if (status.startsWith("Leading")) return "leading";
+  if (status.startsWith("Trailing")) return "trailing";
+  if (status.startsWith("Tied")) return "tied";
+  if (/discrep|disput/i.test(status)) return "disputed";
+  if (status.startsWith("Not")) return "unreported";
+  return "reported";
 }
 
 export function CandidateResults({ stationId }: { stationId?: string }) {
@@ -268,38 +284,44 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
     }
   }
 
+  const ownVotes = station?.votes ?? comparison?.ownVotes ?? null;
+  const reported = Boolean(station?.submittedAt || comparison?.submittedAt);
+  const assignedName = comparison?.assignedAgent || (!reported && station?.agentName && station.agentName !== "—" ? station.agentName : "");
+  const sameAgent = Boolean(assignedName && lastAgent && assignedName === lastAgent);
+  const standing = standingKind(comparison?.status);
+  const standingLabel = comparison?.status?.split("·")[0]?.trim() || "";
+  const maxContestantVotes = Math.max(1, ...orderedLines.map((row) => row.votes || 0));
+
   return (
     <section className="cand-results">
-      <header className="cand-results-head">
-        <div>
-          <h1>{stationId ? "Polling station result" : "Election Results"}</h1>
-          <p>{party?.label || "Party-Reported Votes (Partial)"}</p>
-        </div>
-        {stationId ? (
-          <Link className="button secondary" to="/candidate/results">
-            Back
-          </Link>
-        ) : null}
-      </header>
+      {!stationId ? (
+        <>
+          <header className="cand-results-head">
+            <div>
+              <h1>Election Results</h1>
+              <p>{party?.label || "Party-Reported Votes (Partial)"}</p>
+            </div>
+          </header>
+          {contests.length > 1 ? (
+            <label className="cand-results-select">
+              Election / Halqa
+              <select value={contestId} onChange={(event) => setContestId(event.target.value)}>
+                {contests.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.constituency.election.title} · {row.constituency.code} · {row.constituency.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p className="cand-results-context">
+              {party?.election || selectedContest?.constituency.election.title || "Election"} · {party?.halqa || (selectedContest ? `${selectedContest.constituency.code} · ${selectedContest.constituency.name}` : "Halqa")}
+            </p>
+          )}
+        </>
+      ) : null}
 
-      {contests.length > 1 ? (
-        <label className="cand-results-select">
-          Election / Halqa
-          <select value={contestId} onChange={(event) => setContestId(event.target.value)}>
-            {contests.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.constituency.election.title} · {row.constituency.code} · {row.constituency.name}
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : (
-        <p className="cand-results-context">
-          {party?.election || selectedContest?.constituency.election.title || "Election"} · {party?.halqa || (selectedContest ? `${selectedContest.constituency.code} · ${selectedContest.constituency.name}` : "Halqa")}
-        </p>
-      )}
-
-      {loading ? <p className="cand-results-status" role="status">Loading authorized results…</p> : null}
+      {loading ? <p className="cand-results-status" role="status">Loading…</p> : null}
       {error ? (
         <div className="cand-results-status is-error" role="alert">
           <p>{error}</p>
@@ -331,9 +353,6 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
               <strong>{form45Uploaded}</strong>
             </article>
           </div>
-          <p className="cand-results-note">
-            Stations reported means a latest accepted party report exists. Counting completed is a separate station status. An uploaded Form-45 is not official certification.
-          </p>
           <div className="cand-results-toolbar">
             <input
               aria-label="Search polling stations"
@@ -350,7 +369,6 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
                 <thead>
                   <tr>
                     <th>Polling Station</th>
-                    <th>Constituency / Halqa</th>
                     <th>Own Candidate Reported Votes</th>
                     <th>Last Reported By</th>
                     <th>Counting Status</th>
@@ -365,7 +383,6 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
                         <strong>{row.stationNumber}</strong>
                         <span>{row.name}</span>
                       </td>
-                      <td>{row.halqa || party?.halqa || "—"}</td>
                       <td className="cand-results-num">{row.votes ?? "—"}</td>
                       <td>{row.submittedAt ? row.agentName || "—" : "—"}</td>
                       <td>
@@ -383,156 +400,111 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
               </table>
             </div>
           )}
-          <div className="cand-results-pager">
-            <button type="button" className="button secondary" disabled={page === 0} onClick={() => setPage((current) => current - 1)}>
-              Previous
-            </button>
-            <span>
-              Page {page + 1} of {pages}
-            </span>
-            <button type="button" className="button secondary" disabled={page + 1 >= pages} onClick={() => setPage((current) => current + 1)}>
-              Next
-            </button>
-          </div>
+          {pages > 1 ? (
+            <div className="cand-results-pager">
+              <button type="button" className="button secondary" disabled={page === 0} onClick={() => setPage((current) => current - 1)}>
+                Previous
+              </button>
+              <span>
+                Page {page + 1} of {pages}
+              </span>
+              <button type="button" className="button secondary" disabled={page + 1 >= pages} onClick={() => setPage((current) => current + 1)}>
+                Next
+              </button>
+            </div>
+          ) : null}
         </>
       ) : null}
 
       {!loading && !error && stationId ? (
         station ? (
-          <section className="cand-results-detail" aria-labelledby="station-result-title">
-            <h2 id="station-result-title">
-              {station.stationNumber} · {station.name}
-            </h2>
-            <dl className="cand-results-facts">
+          <article className="station-sheet" aria-labelledby="station-result-title">
+            <header className="station-sheet-head">
               <div>
-                <dt>Election</dt>
-                <dd>{party?.election || "—"}</dd>
+                <h1 id="station-result-title">{station.stationNumber}</h1>
+                <p>{station.name}</p>
+                {standing && standing !== "unreported" ? <span className={`cand-standing is-${standing}`}>{standingLabel}</span> : null}
               </div>
-              <div>
-                <dt>Constituency / Halqa</dt>
-                <dd>{station.halqa || party?.halqa || "—"}</dd>
-              </div>
-              <div>
-                <dt>Polling station</dt>
-                <dd>
-                  {station.stationNumber} · {station.name}
-                </dd>
-              </div>
-              <div>
-                <dt>Latest reporting agent</dt>
-                <dd>{lastAgent || "Not identified"}</dd>
-              </div>
-              <div>
-                <dt>Counting status</dt>
-                <dd>
-                  <span className={`ops-badge ${countingTone(station.countingStatusLabel)}`}>{station.countingStatusLabel || "Not Started"}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Form-45 evidence</dt>
-                <dd>
-                  <span className={`ops-badge ${form45Tone(form45)}`}>{form45}</span>
-                </dd>
-              </div>
-              <div>
-                <dt>Last accepted submission</dt>
-                <dd>{formatTime(station.submittedAt)}</dd>
-              </div>
-              {comparison?.assignedAgent ? (
-                <div>
-                  <dt>Assigned agent</dt>
-                  <dd>{comparison.assignedAgent}</dd>
+              <Link className="button secondary" to="/candidate/results">Back</Link>
+            </header>
+            <div className="station-sheet-status">
+              {reported && ownVotes !== null ? (
+                <div className="station-sheet-votes">
+                  <strong>{ownVotes}</strong>
+                  <span>Your votes</span>
                 </div>
-              ) : null}
-            </dl>
-            <p className="cand-results-note">
-              The latest reporting agent is the person on the newest accepted submission. Earlier votes stay with the agents who submitted them.
-            </p>
-            {comparison && comparison.ownVotes !== null && comparison.ownVotes !== undefined ? (
-              <p className="cand-results-note">
-                Station comparison: your candidate {comparison.ownVotes}, highest opponent {comparison.highestOpponentVotes ?? "—"}, difference {comparison.voteDifference ?? "—"}. This is not an official result.
-              </p>
-            ) : null}
-
-            <h3>Contestant votes</h3>
-            <p className="cand-results-note">Latest accepted cumulative lines for this station. Earlier additions are not added on top of these figures.</p>
+              ) : (
+                <p className="station-sheet-empty">No report yet</p>
+              )}
+              <ul className="station-sheet-meta">
+                <li>
+                  <span>Counting</span>
+                  <b>{countingText(station.countingStatusLabel)}</b>
+                </li>
+                <li>
+                  <span>Agent</span>
+                  <b>{assignedName || lastAgent || "Unassigned"}</b>
+                </li>
+                {lastAgent && assignedName && !sameAgent ? (
+                  <li>
+                    <span>Reported by</span>
+                    <b>{lastAgent}</b>
+                  </li>
+                ) : null}
+                <li>
+                  <span>Form-45</span>
+                  <b>{form45Text(form45)}</b>
+                </li>
+                {reported ? (
+                  <li>
+                    <span>Reported</span>
+                    <b>{formatTime(station.submittedAt || comparison?.submittedAt)}</b>
+                  </li>
+                ) : null}
+              </ul>
+            </div>
             {orderedLines.length ? (
-              <div className="cand-results-table-wrap">
-                <table className="cand-results-table">
-                  <thead>
-                    <tr>
-                      <th>Ballot Order</th>
-                      <th>Contestant Name</th>
-                      <th>Party / Independent</th>
-                      <th>Cumulative Votes</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {orderedLines.map((row) => (
-                      <tr key={row.id}>
-                        <td>{row.ballot ?? "—"}</td>
-                        <td>{row.name}{row.own ? " · Your candidate" : ""}</td>
-                        <td>{row.party}</td>
-                        <td className="cand-results-num">{row.votes}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <EmptyState title="No contestant lines" body="An accepted station submission with contestant vote lines is not available yet." />
-            )}
-            {!contestants.length && lines.length ? (
-              <p className="cand-results-note">These lines are the vote entries stored on the latest accepted submission. A full published-roster comparison was not returned for this station.</p>
+              <section>
+                <h2>Contestants</h2>
+                {orderedLines.map((row) => (
+                  <div className={`cand-contestant ${row.own ? "is-own" : ""}`} key={row.id}>
+                    <strong>{row.name}</strong>
+                    <span>{row.party}</span>
+                    <b>{row.votes}</b>
+                    <i style={{ width: `${Math.round((row.votes / maxContestantVotes) * 100)}%` }} />
+                  </div>
+                ))}
+              </section>
             ) : null}
-
-            <h3>Submission history</h3>
-            <p className="cand-results-note">Each row is one accepted report. Newly added votes are that report’s own-candidate addition, not a second copy of the station total.</p>
             {history.length ? (
-              <div className="cand-results-table-wrap">
-                <table className="cand-results-table">
-                  <thead>
-                    <tr>
-                      <th>Reporting Agent</th>
-                      <th>Submission time</th>
-                      <th>Newly added votes</th>
-                      <th>Result version</th>
-                      <th>Type</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {history.map((row) => (
-                      <tr key={row.submissionId || `${row.submittedAt}-${row.agentName}`}>
-                        <td>{row.agentName || "—"}</td>
-                        <td>{formatTime(row.submittedAt)}</td>
-                        <td className="cand-results-num">{row.votesAdded ?? "—"}</td>
-                        <td>{row.version ?? "—"}</td>
-                        <td>{eventLabel(row.voteEventKind)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <EmptyState title="No submissions" body="Accepted party reports for this station will appear here." />
-            )}
-
+              <section>
+                <h2>Reports</h2>
+                <ul className="station-history">
+                  {history.map((row) => (
+                    <li key={row.submissionId || `${row.submittedAt}-${row.agentName}`}>
+                      <strong>{row.agentName || "—"}</strong>
+                      <span>{formatTime(row.submittedAt)}</span>
+                      <b>{row.votesAdded ?? "—"}</b>
+                      <em>{eventLabel(row.voteEventKind)}</em>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
             {evidenceError ? <p className="cand-results-status is-error" role="alert">{evidenceError}</p> : null}
             {evidence.length ? (
               <div className="cand-results-evidence">
                 {evidence.map((file, index) => (
                   <button key={file.id} type="button" className="button secondary" onClick={() => openEvidence(file.submissionId || station.submissionId || "", file.id)}>
-                    View Form-45 {evidence.length > 1 ? index + 1 : ""} · {formatTime(file.createdAt)}
+                    View Form-45{evidence.length > 1 ? ` ${index + 1}` : ""}
                   </button>
                 ))}
               </div>
-            ) : (
-              <p className="cand-results-note">No Form-45 file is attached. Upload status is not verification.</p>
-            )}
+            ) : null}
             {evidenceUrl ? (
               <div className="role-results-viewer" role="dialog" aria-label="Form-45 evidence">
                 <div className="role-results-viewer-bar">
-                  <strong>Form-45 evidence</strong>
+                  <strong>Form-45</strong>
                   <button
                     type="button"
                     className="button secondary"
@@ -544,12 +516,12 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
                     Close
                   </button>
                 </div>
-                <img src={evidenceUrl} alt="Form-45 evidence" />
+                <img src={evidenceUrl} alt="Form-45" />
               </div>
             ) : null}
-          </section>
+          </article>
         ) : (
-          <EmptyState title="Station not available" body="This polling station is not in the authorized results for your contest." />
+          <EmptyState title="Station not available" body="This polling station is not in your contest." />
         )
       ) : null}
     </section>

@@ -428,10 +428,16 @@ export class RegistryService {
     const current = await tx.constituency.findUniqueOrThrow({ where: { id } });
     const election = await tx.election.findUniqueOrThrow({ where: { id: current.electionId } });
     this.editable(election.status);
-    return tx.constituency.update({
-      where: { id },
-      data: { ...input, ...(input.code && { code: input.code.trim().toUpperCase() }) },
-    });
+    if (input.assembly && input.assembly !== assemblyForElection[election.type])
+      throw new BadRequestException("Assembly must match the selected election type.");
+    const data: Prisma.ConstituencyUpdateInput = {};
+    if (input.code !== undefined) data.code = input.code.trim().toUpperCase();
+    if (input.name !== undefined) data.name = input.name.trim();
+    if (input.assembly !== undefined) data.assembly = input.assembly;
+    if (input.province !== undefined) data.province = input.province;
+    if (input.district !== undefined) data.district = input.district.trim();
+    if (input.registeredVoters !== undefined) data.registeredVoters = input.registeredVoters;
+    return tx.constituency.update({ where: { id }, data });
   }
   private async lockContest(tx: Tx, constituencyId: string) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`election-contest:${constituencyId}`}))`;
@@ -508,11 +514,11 @@ export class RegistryService {
         include: { constituency: { include: { election: true } } },
       });
       if (
-        !["SCHEDULED"].includes(contest.constituency.election.status) ||
+        !["SCHEDULED", "POLLING_ACTIVE"].includes(contest.constituency.election.status) ||
         profile.user.status !== "ACTIVE"
       )
         throw new BadRequestException(
-          "Assignment requires an active candidate and scheduled election.",
+          "Assignment requires an active candidate and an open election.",
         );
       if (profile.assignedContest?.id === contest.id) return profile;
       if (

@@ -68,7 +68,12 @@ export class StationsService {
       include: { constituency: { include: { election: true } } },
     });
     if (!c) throw new NotFoundException("Contest unavailable.");
-    if (write && (c.constituency.election.status === "ARCHIVED" || u.role === "POLLING_AGENT"))
+    if (
+      write &&
+      (c.constituency.election.status === "ARCHIVED" ||
+        c.constituency.election.status === "POLLING_CONCLUDED" ||
+        u.role === "POLLING_AGENT")
+    )
       throw new ForbiddenException("Contest is read-only.");
     return c;
   }

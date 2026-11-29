@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { api, authStorage } from "./api";
-import { DetailGrid, DetailLayout, DetailSection, EmptyState, SetupBadge, SetupPager } from "./ui";
+import { AddCandidateForm } from "./AddCandidateForm";
+import { EmptyState, SetupBadge, SetupPager } from "./ui";
 
 type PartyCandidate = {
   id: string;
@@ -49,14 +50,25 @@ function setupStatus(status: string) {
 
 function reportingLabel(status?: string) {
   if (status === "reported") return { label: "Reported", tone: "green" as const };
-  if (status === "pending") return { label: "Not reported", tone: "amber" as const };
-  return { label: "Not reported", tone: "gray" as const };
+  return { label: "Not reported", tone: status === "pending" ? ("amber" as const) : ("gray" as const) };
 }
 
 function halqaLabel(row: PartyCandidate) {
   const seat = row.assignedContest?.constituency;
-  if (!seat) return "—";
-  return `${seat.code} · ${seat.name}`;
+  const name = seat?.name?.trim();
+  if (name) return name;
+  return seat?.code?.trim() || "No halqa";
+}
+
+function stationLabel(station?: { stationNumber?: string; name?: string } | null) {
+  const name = station?.name?.trim();
+  const number = station?.stationNumber?.trim();
+  if (name && number && name !== number) return `${number} · ${name}`;
+  return name || number || "No station";
+}
+
+function contactLabel(user?: { email?: string; phone?: string | null }) {
+  return [user?.email, user?.phone].filter(Boolean).join(" · ") || "No contact";
 }
 
 export function PartyCandidateDirectory({
@@ -76,10 +88,12 @@ export function PartyCandidateDirectory({
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<PartyCandidate | null>(null);
+  const [adding, setAdding] = useState(false);
   const [resendId, setResendId] = useState<string | null>(null);
   const [agents, setAgents] = useState<AgentAssignment[]>([]);
   const [agentsError, setAgentsError] = useState("");
   const [agentsLoading, setAgentsLoading] = useState(false);
+  const routeSelection = useRef(selectedId);
 
   const load = async () => {
     try {
@@ -99,13 +113,15 @@ export function PartyCandidateDirectory({
   }, []);
 
   useEffect(() => {
-    if (!selectedId) {
-      setSelected(null);
+    const previous = routeSelection.current;
+    routeSelection.current = selectedId;
+    if (selectedId) {
+      if (!rows.length) return;
+      const match = rows.find((row) => row.id === selectedId || row.user.id === selectedId) || null;
+      setSelected(match);
       return;
     }
-    if (!rows.length) return;
-    const match = rows.find((row) => row.id === selectedId || row.user.id === selectedId);
-    setSelected(match || null);
+    if (previous) setSelected(null);
   }, [selectedId, rows]);
 
   useEffect(() => {
@@ -138,6 +154,33 @@ export function PartyCandidateDirectory({
     };
   }, [selected]);
 
+  useEffect(() => {
+    setSelected((current) => {
+      if (!current) return current;
+      return rows.find((row) => row.id === current.id) || current;
+    });
+  }, [rows]);
+
+  const detailOpen = Boolean(selected || selectedId);
+  const closeDetails = useCallback(() => {
+    setSelected(null);
+    if (selectedId) navigate("/party-admin/candidates");
+  }, [navigate, selectedId]);
+
+  useEffect(() => {
+    if (!adding && !detailOpen) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      if (adding) {
+        setAdding(false);
+        return;
+      }
+      closeDetails();
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [adding, closeDetails, detailOpen]);
+
   const elections = useMemo(() => {
     const map = new Map<string, string>();
     for (const row of rows) {
@@ -155,11 +198,10 @@ export function PartyCandidateDirectory({
       if (!q) return true;
       const hay = [
         row.user.fullName,
-        row.user.username,
         row.user.email,
-        row.assignedContest?.contestTitle,
+        row.user.phone,
+        row.assignedContest?.constituency.name,
         row.assignedContest?.constituency.code,
-        row.assignedContest?.constituency.election.title,
       ]
         .filter(Boolean)
         .join(" ")
@@ -174,7 +216,20 @@ export function PartyCandidateDirectory({
   function applySearch(value: string) {
     setSearch(value);
     setPage(1);
+  }
+
+  function openAdd() {
     setSelected(null);
+    setAdding(true);
+    if (selectedId) navigate("/party-admin/candidates");
+  }
+
+  function openDetails(row: PartyCandidate) {
+    setAdding(false);
+    setSelected(row);
+    if (selectedId && selectedId !== row.id && selectedId !== row.user.id) {
+      navigate(`/party-admin/candidates/${row.id}`);
+    }
   }
 
   async function resendCredentials(row: PartyCandidate) {
@@ -190,121 +245,43 @@ export function PartyCandidateDirectory({
     }
   }
 
-  function openDetails(row: PartyCandidate) {
-    setSelected(row);
-    navigate(`/party-admin/candidates/${row.id}`);
-  }
-
-  if (selectedId) {
-    const status = selected ? setupStatus(selected.user.status) : null;
-    return (
-      <DetailLayout
-        title={selected?.user.fullName || "Candidate"}
-        subtitle={selected ? halqaLabel(selected) : undefined}
-        onBack={() => navigate("/party-admin/candidates")}
-        badge={status ? <SetupBadge tone={status.tone}>{status.label}</SetupBadge> : undefined}
-        actions={
-          selected?.user.status === "INVITED" ? (
-            <button type="button" className="button secondary" disabled={resendId === selected.user.id} onClick={() => resendCredentials(selected)}>
-              {resendId === selected.user.id ? "Sending…" : "Resend credentials"}
-            </button>
-          ) : null
-        }
-      >
-        {loading ? <p role="status">Loading candidate…</p> : null}
-        {error ? <p role="alert">{error}</p> : null}
-        {!loading && !selected ? <p>This candidate could not be found.</p> : null}
-        {selected ? (
-          <>
-            <DetailSection title="Candidate">
-              <DetailGrid
-                items={[
-                  { label: "Candidate name", value: selected.user.fullName },
-                  { label: "Username", value: selected.user.username || "—" },
-                  { label: "Email", value: selected.user.email },
-                  { label: "Phone", value: selected.user.phone || "—" },
-                  { label: "Account status", value: status?.label || "—" },
-                  { label: "Election", value: selected.assignedContest?.constituency.election.title || "Unassigned" },
-                  { label: "Constituency / Halqa", value: halqaLabel(selected) },
-                ]}
-              />
-            </DetailSection>
-            <DetailSection title="Assigned Polling Agents">
-              {agentsLoading ? <p role="status">Loading assigned agents…</p> : null}
-              {agentsError ? <p role="alert">{agentsError}</p> : null}
-              {!agentsLoading && !agentsError && agents.length === 0 ? (
-                <EmptyState title="No assigned polling agents" body="This candidate has no assigned polling agents. Assignment stays with the candidate." />
-              ) : null}
-              {agents.length ? (
-                <div className="setup-table-wrap">
-                  <table className="setup-table">
-                    <thead>
-                      <tr>
-                        <th>Agent Name</th>
-                        <th>Contact / Email</th>
-                        <th>Assigned Polling Station</th>
-                        <th>Constituency / Halqa</th>
-                        <th>Account Status</th>
-                        <th>Reporting Status</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {agents.map((agent) => {
-                        const account = setupStatus(agent.user?.status || "ACTIVE");
-                        const reporting = reportingLabel(agent.reportingStatus);
-                        const station = agent.pollingStation
-                          ? `${agent.pollingStation.stationNumber || "—"} · ${agent.pollingStation.name || "—"}`
-                          : "Unassigned";
-                        const seat = agent.halqa
-                          || (agent.contest?.constituency
-                            ? `${agent.contest.constituency.code} · ${agent.contest.constituency.name}`
-                            : halqaLabel(selected));
-                        return (
-                          <tr key={agent.id}>
-                            <td>{agent.user?.fullName || "—"}</td>
-                            <td>{[agent.user?.email, agent.user?.phone].filter(Boolean).join(" · ") || "—"}</td>
-                            <td><span className="setup-clip" title={station}>{station}</span></td>
-                            <td><span className="setup-clip" title={seat}>{seat}</span></td>
-                            <td><SetupBadge tone={account.tone}>{account.label}</SetupBadge></td>
-                            <td><SetupBadge tone={reporting.tone}>{reporting.label}</SetupBadge></td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              ) : null}
-            </DetailSection>
-          </>
-        ) : null}
-      </DetailLayout>
-    );
-  }
+  const status = selected ? setupStatus(selected.user.status) : null;
+  const username = selected?.user.username?.trim();
+  const showUsername = Boolean(username && username.toLowerCase() !== selected?.user.email.trim().toLowerCase());
+  const namedSeat = Boolean(selected?.assignedContest?.constituency.name?.trim());
+  const electionTitle = selected?.assignedContest?.constituency.election.title;
 
   return (
-    <section className="setup-page">
-      <div className="setup-heading">
+    <section className="party-candidate-board" aria-labelledby="party-candidates-title">
+      <div className="party-candidate-head">
         <div>
-          <h1>Candidates</h1>
+          <h1 id="party-candidates-title">Candidates</h1>
           <p>Candidates for {partyName}.</p>
         </div>
-        <div className="setup-actions">
+        <div className="party-candidate-actions">
           <button type="button" className="button secondary" onClick={load} disabled={loading}>
             {loading ? "Refreshing…" : "Refresh"}
           </button>
-          <Link className="button primary" to="/party-admin/candidates/create">
+          <button type="button" className="button primary" onClick={openAdd}>
             Add Candidate
-          </Link>
+          </button>
         </div>
       </div>
-      <div className="setup-toolbar">
+      <div className="party-candidate-toolbar">
         <input
           aria-label="Search candidates"
-          placeholder="Search name, username, or constituency"
+          placeholder="Search name, email, or halqa"
           value={search}
           onChange={(e) => applySearch(e.target.value)}
         />
-        <select aria-label="Filter by election" value={electionId} onChange={(e) => { setElectionId(e.target.value); setPage(1); }}>
+        <select
+          aria-label="Filter by election"
+          value={electionId}
+          onChange={(e) => {
+            setElectionId(e.target.value);
+            setPage(1);
+          }}
+        >
           <option value="">All elections</option>
           {elections.map(([id, title]) => (
             <option key={id} value={id}>
@@ -312,7 +289,14 @@ export function PartyCandidateDirectory({
             </option>
           ))}
         </select>
-        <select aria-label="Filter by status" value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }}>
+        <select
+          aria-label="Filter by status"
+          value={statusFilter}
+          onChange={(e) => {
+            setStatusFilter(e.target.value);
+            setPage(1);
+          }}
+        >
           <option value="">All statuses</option>
           <option value="INVITED">Pending setup</option>
           <option value="PENDING_APPROVAL">Pending approval</option>
@@ -321,62 +305,157 @@ export function PartyCandidateDirectory({
           <option value="DEACTIVATED">Deactivated</option>
         </select>
       </div>
-      {error && <p role="alert">{error}</p>}
-      {loading ? <p role="status">Loading records…</p> : null}
-      <div className="setup-table-wrap">
-        <table className="setup-table">
-          <thead>
-            <tr>
-              <th>Candidate Name</th>
-              <th>Username</th>
-              <th>Election</th>
-              <th>Constituency / Halqa</th>
-              <th>Account Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {!loading && pageRows.length === 0 && (
-              <tr>
-                <td colSpan={6}>
-                  <EmptyState
-                    title={error ? "Could not load candidates" : "No matching candidates"}
-                    body="Add a candidate or adjust search and filters."
-                  />
-                </td>
-              </tr>
-            )}
+      {error ? <p role="alert">{error}</p> : null}
+      {loading ? <p role="status">Loading candidates…</p> : null}
+      {!loading && pageRows.length === 0 ? (
+        <EmptyState
+          title={error ? "Could not load candidates" : "No matching candidates"}
+          body="Add a candidate or change the search and filters."
+        />
+      ) : null}
+      {pageRows.length ? (
+        <>
+          <div className="party-candidate-cols" aria-hidden="true">
+            <span>Candidate</span>
+            <span>Halqa</span>
+            <span>Status</span>
+            <span />
+          </div>
+          <ul className="party-candidate-list">
             {pageRows.map((row) => {
-              const status = setupStatus(row.user.status);
+              const rowStatus = setupStatus(row.user.status);
               return (
-                <tr key={row.id}>
-                  <td>
+                <li key={row.id}>
+                  <div>
                     <strong>{row.user.fullName}</strong>
-                    <div className="sa-cell-meta">{row.user.email}</div>
-                  </td>
-                  <td>{row.user.username || "—"}</td>
-                  <td><span className="setup-clip" title={row.assignedContest?.constituency.election.title}>{row.assignedContest?.constituency.election.title || "Unassigned"}</span></td>
-                  <td><span className="setup-clip" title={halqaLabel(row)}>{halqaLabel(row)}</span></td>
-                  <td>
-                    <SetupBadge tone={status.tone}>{status.label}</SetupBadge>
-                  </td>
-                  <td>
-                    <button type="button" className="button secondary small" onClick={() => openDetails(row)}>
-                      View Details
-                    </button>
-                  </td>
-                </tr>
+                    <span>{row.user.email}</span>
+                  </div>
+                  <div className="party-candidate-halqa">{halqaLabel(row)}</div>
+                  <div className="party-candidate-status">
+                    <SetupBadge tone={rowStatus.tone}>{rowStatus.label}</SetupBadge>
+                  </div>
+                  <button type="button" className="button secondary" onClick={() => openDetails(row)}>
+                    View Details
+                  </button>
+                </li>
               );
             })}
-          </tbody>
-        </table>
-      </div>
-      <SetupPager
-        page={page}
-        pages={totalPages}
-        total={filtered.length}
-        onPage={(next) => setPage(next)}
-      />
+          </ul>
+        </>
+      ) : null}
+      <SetupPager page={page} pages={totalPages} total={filtered.length} onPage={(next) => setPage(next)} />
+
+      {adding ? (
+        <div className="agent-drawer-layer">
+          <button type="button" className="agent-drawer-scrim" aria-label="Close add candidate" onClick={() => setAdding(false)} />
+          <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-candidate-title">
+            <header className="agent-drawer-head">
+              <h2 id="add-candidate-title">Add Candidate</h2>
+              <button type="button" className="button secondary" onClick={() => setAdding(false)}>
+                Close
+              </button>
+            </header>
+            <AddCandidateForm
+              variant="drawer"
+              notify={notify}
+              onCreated={() => {
+                setAdding(false);
+                void load();
+              }}
+            />
+          </aside>
+        </div>
+      ) : null}
+
+      {detailOpen && !adding ? (
+        <div className="agent-drawer-layer">
+          <button type="button" className="agent-drawer-scrim" aria-label="Close candidate details" onClick={closeDetails} />
+          <aside className="agent-drawer candidate-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="candidate-detail-title">
+            <header className="agent-drawer-head">
+              <h2 id="candidate-detail-title">{selected?.user.fullName || "Candidate"}</h2>
+              <button type="button" className="button secondary" onClick={closeDetails}>
+                Close
+              </button>
+            </header>
+            <div className="candidate-detail-body">
+              {loading && !selected ? <p role="status">Loading candidate…</p> : null}
+              {error && !selected ? <p role="alert">{error}</p> : null}
+              {!loading && !selected ? <p>This candidate could not be found.</p> : null}
+              {selected && status ? (
+                <>
+                  <dl>
+                    <div>
+                      <dt>Email</dt>
+                      <dd>{selected.user.email}</dd>
+                    </div>
+                    <div>
+                      <dt>Phone</dt>
+                      <dd>{selected.user.phone || "No phone"}</dd>
+                    </div>
+                    <div>
+                      <dt>Status</dt>
+                      <dd>
+                        <SetupBadge tone={status.tone}>{status.label}</SetupBadge>
+                      </dd>
+                    </div>
+                    <div>
+                      <dt>Halqa</dt>
+                      <dd>{halqaLabel(selected)}</dd>
+                    </div>
+                    {showUsername ? (
+                      <div>
+                        <dt>Username</dt>
+                        <dd>{username}</dd>
+                      </div>
+                    ) : null}
+                    {!namedSeat && electionTitle ? (
+                      <div>
+                        <dt>Election</dt>
+                        <dd>{electionTitle}</dd>
+                      </div>
+                    ) : null}
+                  </dl>
+                  {selected.user.status === "INVITED" ? (
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={resendId === selected.user.id}
+                      onClick={() => resendCredentials(selected)}
+                    >
+                      {resendId === selected.user.id ? "Sending…" : "Resend credentials"}
+                    </button>
+                  ) : null}
+                  <h3>Assigned agents</h3>
+                  {agentsLoading ? <p role="status">Loading assigned agents…</p> : null}
+                  {agentsError ? <p role="alert">{agentsError}</p> : null}
+                  {!agentsLoading && !agentsError && agents.length === 0 ? (
+                    <p className="candidate-detail-empty">No assigned agents. Assignment stays with the candidate.</p>
+                  ) : null}
+                  {agents.length ? (
+                    <ul className="candidate-detail-agents">
+                      {agents.map((agent) => {
+                        const account = setupStatus(agent.user?.status || "ACTIVE");
+                        const reporting = reportingLabel(agent.reportingStatus);
+                        return (
+                          <li key={agent.id}>
+                            <strong>{agent.user?.fullName || "Agent"}</strong>
+                            <p>{contactLabel(agent.user)}</p>
+                            <p>{stationLabel(agent.pollingStation)}</p>
+                            <p>
+                              <SetupBadge tone={account.tone}>{account.label}</SetupBadge>
+                              <SetupBadge tone={reporting.tone}>{reporting.label}</SetupBadge>
+                            </p>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  ) : null}
+                </>
+              ) : null}
+            </div>
+          </aside>
+        </div>
+      ) : null}
     </section>
   );
 }

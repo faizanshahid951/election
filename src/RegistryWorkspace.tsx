@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, authStorage } from "./api";
-import { DetailGrid, DetailLayout, DetailSection, EmptyState, SetupBadge, SetupPager } from "./ui";
+import { EmptyState, SetupBadge, SetupPager } from "./ui";
 import { useShell } from "./AppShell";
 import { rolePrefix } from "./routing";
 
@@ -51,7 +51,6 @@ const typeLabels: Record<(typeof types)[number], string> = {
   PROVINCIAL_ASSEMBLY: "Provincial Assembly",
   LOCAL_GOVERNMENT: "Local Government",
 };
-const states = ["DRAFT", "SCHEDULED", "POLLING_ACTIVE", "POLLING_CONCLUDED", "ARCHIVED"];
 const assemblies = [
   ["National Assembly", "NATIONAL_ASSEMBLY"],
   ["Provincial Assembly", "PROVINCIAL_ASSEMBLY"],
@@ -66,19 +65,28 @@ const provinces = [
   "Gilgit-Baltistan",
   "AJK",
 ];
-const pretty = (s: string) => s.replace(/_/g, " ").toLowerCase();
-const statusLabels: Record<string, string> = {
-  DRAFT: "Draft",
-  SCHEDULED: "Scheduled",
-  POLLING_ACTIVE: "Polling Active",
-  POLLING_CONCLUDED: "Polling Concluded",
-  ARCHIVED: "Archived",
-};
-function statusLabel(value: string) {
-  return statusLabels[value] || value.replace(/_/g, " ");
+function wordStatus(value: string) {
+  if (value === "DRAFT") return "Draft";
+  if (value === "SCHEDULED" || value === "POLLING_ACTIVE") return "Open";
+  if (value === "POLLING_CONCLUDED" || value === "ARCHIVED") return "Closed";
+  return value.replace(/_/g, " ");
+}
+function moveAction(status: string): { label: "Open" | "Close"; next: string } | null {
+  if (status === "DRAFT") return { label: "Open", next: "SCHEDULED" };
+  if (status === "SCHEDULED" || status === "POLLING_ACTIVE") return { label: "Close", next: "ARCHIVED" };
+  return null;
+}
+function closedElection(status?: string) {
+  return status === "POLLING_CONCLUDED" || status === "ARCHIVED";
 }
 function typeLabel(value: string) {
   return typeLabels[value as keyof typeof typeLabels] || value.replace(/_/g, " ");
+}
+function shortType(value: string) {
+  if (value === "NATIONAL_ASSEMBLY") return "National";
+  if (value === "PROVINCIAL_ASSEMBLY") return "Provincial";
+  if (value === "LOCAL_GOVERNMENT") return "Local";
+  return typeLabel(value);
 }
 function compactDate(iso: string) {
   const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
@@ -87,8 +95,8 @@ function compactDate(iso: string) {
   return `${day} ${months[month - 1]} ${year}`;
 }
 function statusTone(value: string): "green" | "amber" | "gray" {
-  if (value === "POLLING_ACTIVE") return "green";
-  if (value === "SCHEDULED" || value === "DRAFT") return "amber";
+  if (value === "DRAFT") return "amber";
+  if (value === "SCHEDULED" || value === "POLLING_ACTIVE") return "green";
   return "gray";
 }
 function name(row: Row) {
@@ -98,10 +106,9 @@ function name(row: Row) {
 function details(row: Row): Record<string, string | number> {
   if ("title" in row)
     return {
-      Type: pretty(row.type),
-      Date: row.date.slice(0, 10),
-      Status: pretty(row.status),
-      Dataset: row.isSynthetic ? "Demonstration" : "Reference",
+      Type: typeLabel(row.type),
+      Date: compactDate(row.date),
+      Status: wordStatus(row.status),
     };
   if ("code" in row)
     return {
@@ -197,13 +204,12 @@ function Editor({
   );
 }
 
-function ElectionFormModal({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
+function ElectionFormDrawer({ onClose, onCreated }: { onClose: () => void; onCreated: () => void }) {
   const { notify } = useShell();
   const titleRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
   const [type, setType] = useState<(typeof types)[number]>(types[0]);
-  const [isSynthetic, setIsSynthetic] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -236,7 +242,6 @@ function ElectionFormModal({ onClose, onCreated }: { onClose: () => void; onCrea
         title: title.trim(),
         date,
         type,
-        ...(isSynthetic ? { isSynthetic: true } : {}),
       });
       notify("Election created.");
       onCreated();
@@ -247,165 +252,141 @@ function ElectionFormModal({ onClose, onCreated }: { onClose: () => void; onCrea
   }
 
   return (
-    <div className="election-modal-backdrop">
-      <form
-        className="election-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="new-election-title"
-        noValidate
-        onSubmit={save}
-      >
-        <header className="election-modal-head">
+    <div className="agent-drawer-layer">
+      <button type="button" className="agent-drawer-scrim" aria-label="Close" onClick={onClose} disabled={busy} />
+      <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="new-election-title">
+        <header className="agent-drawer-head">
           <h2 id="new-election-title">New election</h2>
-          <p>Create an election in the registry. This does not change existing elections.</p>
-        </header>
-        <div className="election-modal-body">
-          <div className="election-form-grid">
-            <label htmlFor="election-title">
-              Election title
-              <input
-                id="election-title"
-                ref={titleRef}
-                name="title"
-                value={title}
-                placeholder="Enter the election title"
-                required
-                aria-invalid={Boolean(fieldErrors.title)}
-                aria-describedby={fieldErrors.title ? "election-title-error" : undefined}
-                onChange={(event) => setTitle(event.target.value)}
-              />
-              {fieldErrors.title ? <span id="election-title-error">{fieldErrors.title}</span> : null}
-            </label>
-            <div className="election-form-row">
-              <label htmlFor="election-date">
-                Election date
-                <input
-                  id="election-date"
-                  name="date"
-                  type="date"
-                  value={date}
-                  required
-                  aria-invalid={Boolean(fieldErrors.date)}
-                  aria-describedby={fieldErrors.date ? "election-date-error" : undefined}
-                  onChange={(event) => setDate(event.target.value)}
-                />
-                {fieldErrors.date ? <span id="election-date-error">{fieldErrors.date}</span> : null}
-              </label>
-              <label htmlFor="election-type">
-                Election type
-                <select
-                  id="election-type"
-                  name="type"
-                  value={type}
-                  required
-                  aria-invalid={Boolean(fieldErrors.type)}
-                  onChange={(event) => setType(event.target.value as (typeof types)[number])}
-                >
-                  {types.map((item) => (
-                    <option key={item} value={item}>
-                      {typeLabels[item]}
-                    </option>
-                  ))}
-                </select>
-                {fieldErrors.type ? <span>{fieldErrors.type}</span> : null}
-              </label>
-            </div>
-            <label className="election-check" htmlFor="election-demo">
-              <input
-                id="election-demo"
-                name="isSynthetic"
-                type="checkbox"
-                checked={isSynthetic}
-                onChange={(event) => setIsSynthetic(event.target.checked)}
-              />
-              <span>
-                <strong>Demonstration election</strong>
-                <small>Use this for testing and demonstration. It stays separate from reference elections.</small>
-              </span>
-            </label>
-          </div>
-          {error ? <p className="election-modal-error" role="alert">{error}</p> : null}
-        </div>
-        <footer className="election-modal-foot">
           <button type="button" className="button secondary" onClick={onClose} disabled={busy}>
-            Cancel
+            Close
           </button>
-          <button type="submit" className="button primary" disabled={busy}>
-            {busy ? "Saving…" : "Save"}
-          </button>
-        </footer>
-      </form>
+        </header>
+        <form className="agent-drawer-form election-drawer-form" noValidate onSubmit={save}>
+          <label htmlFor="election-title">
+            Title
+            <input
+              id="election-title"
+              ref={titleRef}
+              name="title"
+              value={title}
+              placeholder="Enter the election title"
+              required
+              aria-invalid={Boolean(fieldErrors.title)}
+              aria-describedby={fieldErrors.title ? "election-title-error" : undefined}
+              onChange={(event) => setTitle(event.target.value)}
+            />
+            {fieldErrors.title ? <span className="field-error" id="election-title-error">{fieldErrors.title}</span> : null}
+          </label>
+          <label htmlFor="election-date">
+            Date
+            <input
+              id="election-date"
+              name="date"
+              type="date"
+              value={date}
+              required
+              aria-invalid={Boolean(fieldErrors.date)}
+              aria-describedby={fieldErrors.date ? "election-date-error" : undefined}
+              onChange={(event) => setDate(event.target.value)}
+            />
+            {fieldErrors.date ? <span className="field-error" id="election-date-error">{fieldErrors.date}</span> : null}
+          </label>
+          <label htmlFor="election-type">
+            Type
+            <select
+              id="election-type"
+              name="type"
+              value={type}
+              required
+              aria-invalid={Boolean(fieldErrors.type)}
+              onChange={(event) => setType(event.target.value as (typeof types)[number])}
+            >
+              {types.map((item) => (
+                <option key={item} value={item}>
+                  {typeLabels[item]}
+                </option>
+              ))}
+            </select>
+            {fieldErrors.type ? <span className="field-error">{fieldErrors.type}</span> : null}
+          </label>
+          {error ? <p className="field-error" role="alert">{error}</p> : null}
+          <div className="election-drawer-actions">
+            <button type="submit" className="button primary" disabled={busy}>
+              {busy ? "Saving…" : "Save"}
+            </button>
+          </div>
+        </form>
+      </aside>
     </div>
   );
 }
 
+function isElectionArea(value: Area): boolean {
+  return value === "elections";
+}
 function portalBase(role?: string) {
   if (role === "SUPER_ADMIN" || role === "PARTY_ADMIN" || role === "CANDIDATE" || role === "POLLING_AGENT")
     return rolePrefix(role);
   return "";
 }
 
+function assemblyForType(type?: string) {
+  return assemblies.find(([, value]) => value === type)?.[0] || "";
+}
+
 export function ConstituencyCreatePage() {
   const navigate = useNavigate();
+  const directory = portalBase(authStorage.getUser()?.role) + "/constituencies";
+  useEffect(() => {
+    navigate(directory, { replace: true, state: { createConstituency: true } });
+  }, [directory, navigate]);
+  return null;
+}
+
+function ConstituencyCreateDrawer({
+  elections,
+  onClose,
+  onCreated,
+}: {
+  elections: Election[];
+  onClose: () => void;
+  onCreated: (code: string) => void;
+}) {
   const { notify } = useShell();
   const electionRef = useRef<HTMLSelectElement>(null);
-  const [elections, setElections] = useState<Election[]>([]);
-  const [loadError, setLoadError] = useState("");
   const [electionId, setElectionId] = useState("");
   const [code, setCode] = useState("");
   const [seatName, setSeatName] = useState("");
-  const [assembly, setAssembly] = useState("");
   const [province, setProvince] = useState("");
   const [district, setDistrict] = useState("");
-  const [registeredVoters, setRegisteredVoters] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const directory = portalBase(authStorage.getUser()?.role) + "/constituencies";
-
-  useEffect(() => {
-    let live = true;
-    options<Election>("elections")
-      .then((rows) => {
-        if (live) setElections(rows.filter((row) => row.status !== "ARCHIVED"));
-      })
-      .catch((e) => {
-        if (live) setLoadError(e instanceof Error ? e.message : "Could not load elections.");
-      });
-    return () => {
-      live = false;
-    };
-  }, []);
 
   useEffect(() => {
     electionRef.current?.focus();
   }, []);
 
-  function chooseElection(id: string) {
-    setElectionId(id);
-    const election = elections.find((row) => row.id === id);
-    const match = assemblies.find(([, type]) => type === election?.type);
-    setAssembly(match ? match[0] : "");
-  }
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !busy) onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [busy, onClose]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     const election = elections.find((row) => row.id === electionId);
-    const expected = assemblies.find(([, type]) => type === election?.type)?.[0];
-    const voters = registeredVoters.trim();
+    const assembly = assemblyForType(election?.type);
     const problems: Record<string, string> = {};
     if (!electionId) problems.electionId = "Election is required.";
+    else if (!assembly) problems.electionId = "Assembly could not be set from this election.";
     if (!code.trim()) problems.code = "Constituency code is required.";
     if (!seatName.trim()) problems.name = "Constituency name is required.";
-    if (!assembly) problems.assembly = "Assembly is required.";
-    else if (expected && assembly !== expected)
-      problems.assembly = "Assembly must match the selected election type.";
-    if (!province) problems.province = "Province or territory is required.";
+    if (!province) problems.province = "Province is required.";
     if (!district.trim()) problems.district = "District is required.";
-    if (voters && (!/^\d+$/.test(voters) || Number(voters) < 0))
-      problems.registeredVoters = "Registered voters must be a whole number of zero or more.";
     setFieldErrors(problems);
     setError("");
     if (Object.keys(problems).length) return;
@@ -419,10 +400,9 @@ export function ConstituencyCreatePage() {
         assembly,
         province,
         district: district.trim(),
-        ...(voters ? { registeredVoters: Number(voters) } : {}),
       });
       notify("Constituency created.");
-      navigate(directory, { state: { search: storedCode } });
+      onCreated(storedCode);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Could not create this constituency.");
       setBusy(false);
@@ -430,138 +410,93 @@ export function ConstituencyCreatePage() {
   }
 
   return (
-    <section className="constituency-create">
-      <form className="election-modal constituency-create-card" noValidate onSubmit={save}>
-        <header className="election-modal-head">
-          <h1>Create New Constituency</h1>
-          <p>
-            Add a constituency to an existing election. Its election contest is created automatically as
-            the election title and constituency code.
-          </p>
+    <div className="agent-drawer-layer">
+      <button type="button" className="agent-drawer-scrim" aria-label="Close" onClick={onClose} disabled={busy} />
+      <aside className="agent-drawer constituency-drawer" role="dialog" aria-modal="true" aria-labelledby="new-constituency-title">
+        <header className="agent-drawer-head">
+          <h2 id="new-constituency-title">New constituency</h2>
+          <button type="button" className="button secondary" onClick={onClose} disabled={busy}>
+            Close
+          </button>
         </header>
-        <div className="election-modal-body">
-          <div className="election-form-grid">
-            <label>
-              Election *
-              <select
-                ref={electionRef}
-                required
-                value={electionId}
-                aria-invalid={Boolean(fieldErrors.electionId)}
-                onChange={(event) => chooseElection(event.target.value)}
-              >
-                <option value="">Select an election</option>
-                {elections.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.title} · {typeLabels[row.type as (typeof types)[number]] || pretty(row.type)}
-                  </option>
-                ))}
-              </select>
-              {fieldErrors.electionId ? <span>{fieldErrors.electionId}</span> : null}
-            </label>
-            <div className="election-form-row">
-              <label>
-                Constituency code *
-                <input
-                  required
-                  value={code}
-                  placeholder="NA-999"
-                  aria-invalid={Boolean(fieldErrors.code)}
-                  onChange={(event) => setCode(event.target.value)}
-                />
-                {fieldErrors.code ? <span>{fieldErrors.code}</span> : null}
-              </label>
-              <label>
-                Constituency name *
-                <input
-                  required
-                  value={seatName}
-                  placeholder="Enter the full constituency name"
-                  aria-invalid={Boolean(fieldErrors.name)}
-                  onChange={(event) => setSeatName(event.target.value)}
-                />
-                {fieldErrors.name ? <span>{fieldErrors.name}</span> : null}
-              </label>
-            </div>
-            <div className="election-form-row">
-              <label>
-                Assembly *
-                <select
-                  required
-                  value={assembly}
-                  aria-invalid={Boolean(fieldErrors.assembly)}
-                  onChange={(event) => setAssembly(event.target.value)}
-                >
-                  <option value="">Select an assembly</option>
-                  {assemblies.map(([label]) => (
-                    <option key={label} value={label}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                {fieldErrors.assembly ? <span>{fieldErrors.assembly}</span> : null}
-              </label>
-              <label>
-                Province or territory *
-                <select
-                  required
-                  value={province}
-                  aria-invalid={Boolean(fieldErrors.province)}
-                  onChange={(event) => setProvince(event.target.value)}
-                >
-                  <option value="">Select a province or territory</option>
-                  {provinces.map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-                {fieldErrors.province ? <span>{fieldErrors.province}</span> : null}
-              </label>
-            </div>
-            <div className="election-form-row">
-              <label>
-                District *
-                <input
-                  required
-                  value={district}
-                  placeholder="Enter the district"
-                  aria-invalid={Boolean(fieldErrors.district)}
-                  onChange={(event) => setDistrict(event.target.value)}
-                />
-                {fieldErrors.district ? <span>{fieldErrors.district}</span> : null}
-              </label>
-              <label>
-                Registered voters
-                <input
-                  inputMode="numeric"
-                  value={registeredVoters}
-                  placeholder="Optional"
-                  aria-invalid={Boolean(fieldErrors.registeredVoters)}
-                  onChange={(event) => setRegisteredVoters(event.target.value)}
-                />
-                {fieldErrors.registeredVoters ? <span>{fieldErrors.registeredVoters}</span> : null}
-              </label>
-            </div>
+        <form className="agent-drawer-form election-drawer-form" noValidate onSubmit={save}>
+          <label>
+            Election
+            <select
+              ref={electionRef}
+              required
+              value={electionId}
+              aria-invalid={Boolean(fieldErrors.electionId)}
+              onChange={(event) => setElectionId(event.target.value)}
+            >
+              <option value="">Select an election</option>
+              {elections.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {row.title}
+                </option>
+              ))}
+            </select>
+            {fieldErrors.electionId ? <span className="field-error">{fieldErrors.electionId}</span> : null}
+          </label>
+          <label>
+            Code
+            <input
+              required
+              value={code}
+              placeholder="NA-999"
+              aria-invalid={Boolean(fieldErrors.code)}
+              onChange={(event) => setCode(event.target.value)}
+            />
+            {fieldErrors.code ? <span className="field-error">{fieldErrors.code}</span> : null}
+          </label>
+          <label>
+            Name
+            <input
+              required
+              value={seatName}
+              placeholder="Enter the full constituency name"
+              aria-invalid={Boolean(fieldErrors.name)}
+              onChange={(event) => setSeatName(event.target.value)}
+            />
+            {fieldErrors.name ? <span className="field-error">{fieldErrors.name}</span> : null}
+          </label>
+          <label>
+            Province
+            <select
+              required
+              value={province}
+              aria-invalid={Boolean(fieldErrors.province)}
+              onChange={(event) => setProvince(event.target.value)}
+            >
+              <option value="">Select a province</option>
+              {provinces.map((item) => (
+                <option key={item} value={item}>
+                  {item}
+                </option>
+              ))}
+            </select>
+            {fieldErrors.province ? <span className="field-error">{fieldErrors.province}</span> : null}
+          </label>
+          <label>
+            District
+            <input
+              required
+              value={district}
+              placeholder="Enter the district"
+              aria-invalid={Boolean(fieldErrors.district)}
+              onChange={(event) => setDistrict(event.target.value)}
+            />
+            {fieldErrors.district ? <span className="field-error">{fieldErrors.district}</span> : null}
+          </label>
+          {error ? <p className="field-error" role="alert">{error}</p> : null}
+          <div className="election-drawer-actions">
+            <button type="submit" className="button primary" disabled={busy}>
+              {busy ? "Saving…" : "Save"}
+            </button>
           </div>
-          {loadError ? <p className="election-modal-error" role="alert">{loadError}</p> : null}
-          {error ? <p className="election-modal-error" role="alert">{error}</p> : null}
-        </div>
-        <footer className="election-modal-foot">
-          <button
-            type="button"
-            className="button secondary"
-            disabled={busy}
-            onClick={() => navigate(directory)}
-          >
-            Cancel
-          </button>
-          <button type="submit" className="button primary" disabled={busy}>
-            {busy ? "Creating…" : "Create Constituency"}
-          </button>
-        </footer>
-      </form>
-    </section>
+        </form>
+      </aside>
+    </div>
   );
 }
 
@@ -582,7 +517,16 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
   const [error, setError] = useState(""),
     [loading, setLoading] = useState(true),
     [selected, setSelected] = useState<Row | null>(null);
-  const [editing, setEditing] = useState(false),
+  const [editing, setEditing] = useState(
+      () =>
+        initial === "elections" &&
+        Boolean((location.state as { createElection?: boolean } | null)?.createElection),
+    ),
+    [creating, setCreating] = useState(
+      () =>
+        initial === "constituencies" &&
+        Boolean((location.state as { createConstituency?: boolean } | null)?.createConstituency),
+    ),
     [elections, setElections] = useState<Election[]>([]);
   const [detail, setDetail] = useState<Election | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -704,8 +648,31 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
   }
   function saved() {
     setEditing(false);
+    setCreating(false);
     setSelected(null);
     reload((v) => v + 1);
+  }
+  function closeElectionForm() {
+    setEditing(false);
+    if ((location.state as { createElection?: boolean } | null)?.createElection) {
+      navigate(portalBase(role) + "/elections", { replace: true, state: null });
+    }
+  }
+  function closeCreate() {
+    setCreating(false);
+    if ((location.state as { createConstituency?: boolean } | null)?.createConstituency) {
+      navigate(portalBase(role) + "/constituencies", { replace: true, state: null });
+    }
+  }
+  function createdSeat(code: string) {
+    setCreating(false);
+    setEditing(false);
+    setPage(1);
+    setFilters((current) => ({ ...current, search: code }));
+    reload((v) => v + 1);
+    if ((location.state as { createConstituency?: boolean } | null)?.createConstituency) {
+      navigate(portalBase(role) + "/constituencies", { replace: true, state: { search: code } });
+    }
   }
   async function status(row: Election, next: string) {
     try {
@@ -717,65 +684,165 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
       else setError(message);
     }
   }
+  useEffect(() => {
+    const state = location.state as { createElection?: boolean; createConstituency?: boolean } | null;
+    if (area === "elections" && state?.createElection) setEditing(true);
+    if (area === "constituencies" && state?.createConstituency) setCreating(true);
+  }, [area, location.state]);
+  useEffect(() => {
+    if (area !== "elections" || !showingElection || editing) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      navigate(portalBase(role) + "/elections");
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [area, editing, navigate, role, showingElection]);
+  if (isElectionArea(area)) {
+    const electionRows = rows.filter((row): row is Election => "title" in row);
+    const typeSource = elections.length ? elections : electionRows;
+    const typeVaries = new Set(typeSource.map((row) => row.type)).size > 1;
+    const closeElection = () => navigate(portalBase(role) + "/elections");
+    return (
+      <>
+        <section className="party-election-board" aria-labelledby="party-elections-title">
+          <div className="party-election-head">
+            <h1 id="party-elections-title">Elections</h1>
+            {admin ? (
+              <button
+                type="button"
+                className="button primary"
+                onClick={() => {
+                  setSelected(null);
+                  if (showingElection) {
+                    navigate(portalBase(role) + "/elections", { state: { createElection: true } });
+                    return;
+                  }
+                  setEditing(true);
+                }}
+              >
+                New Election
+              </button>
+            ) : null}
+          </div>
+          <div className="party-election-toolbar">
+            <input
+              aria-label="Search Elections"
+              placeholder="Search Elections"
+              value={filters.search || ""}
+              onChange={(e) => filter("search", e.target.value)}
+            />
+          </div>
+          {error ? <p role="alert">{error}</p> : null}
+          {loading ? <p role="status">Loading records…</p> : null}
+          {!loading && electionRows.length === 0 ? (
+            <EmptyState
+              title={error ? "Could not load elections" : "No matching records"}
+              body={admin ? "Adjust the search or add a new election." : "No authorized elections match this search."}
+            />
+          ) : null}
+          {electionRows.length ? (
+            <>
+              <div className="party-election-cols" aria-hidden="true">
+                <span>Election name</span>
+                <span>Date</span>
+                <span>Status</span>
+                <span />
+              </div>
+              <ul className="party-election-list">
+                {electionRows.map((row) => (
+                  <li key={row.id}>
+                    <div>
+                      <strong>{row.title}</strong>
+                      {typeVaries ? <span>{shortType(row.type)}</span> : null}
+                    </div>
+                    <div className="party-election-date">{compactDate(row.date)}</div>
+                    <div className="party-election-status">
+                      <SetupBadge tone={statusTone(row.status)}>{wordStatus(row.status)}</SetupBadge>
+                    </div>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => {
+                        const base = portalBase(role);
+                        if (base) navigate(base + "/elections/" + row.id);
+                      }}
+                    >
+                      View Details
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </>
+          ) : null}
+          <SetupPager
+            page={page}
+            pages={Math.max(1, Math.ceil(total / 20))}
+            total={total}
+            onPage={(next) => {
+              setPage(next);
+              setSelected(null);
+            }}
+          />
+        </section>
+        {showingElection ? (
+          <ElectionDetail
+            loading={detailLoading}
+            error={detailError}
+            election={detail}
+            admin={admin}
+            onBack={closeElection}
+            onStatus={(next) => detail && status(detail, next)}
+          />
+        ) : null}
+        {editing ? (
+          <ElectionFormDrawer
+            onClose={closeElectionForm}
+            onCreated={() => {
+              saved();
+              if ((location.state as { createElection?: boolean } | null)?.createElection) {
+                navigate(portalBase(role) + "/elections", { replace: true, state: null });
+              }
+            }}
+          />
+        ) : null}
+      </>
+    );
+  }
   return (
     <>
-      {!showingElection && !showingSeat && (
       <div className="ops-page-title">
         <div>
-          <h1>{showingElection ? "Election details" : labels[area]}</h1>
+          <h1>{labels[area]}</h1>
         </div>
         <div className="ops-title-actions">
-          {admin && (area === "elections" || area === "constituencies") && !showingElection && (
+          {admin && area === "constituencies" && (
             <button
               className="button primary"
               onClick={() => {
-                if (area === "constituencies") {
-                  navigate(portalBase(role) + "/constituencies/new");
+                setEditing(false);
+                if (showingSeat) {
+                  navigate(portalBase(role) + "/constituencies", { state: { createConstituency: true } });
                   return;
                 }
-                setSelected(null);
-                setEditing(true);
+                setCreating(true);
               }}
             >
-              {area === "elections" ? "New Election" : "New Constituency"}
+              New Constituency
             </button>
           )}
         </div>
       </div>
-      )}
-      {showingElection && (
-        <ElectionDetail
-          loading={detailLoading}
-          error={detailError}
-          election={detail}
-          admin={admin}
-          onBack={() => navigate(portalBase(role) + "/elections")}
-          onStatus={(next) => detail && status(detail, next)}
-        />
-      )}
-      {editing && area === "elections" && (
-        <ElectionFormModal onClose={() => setEditing(false)} onCreated={saved} />
-      )}
-      {showingSeat && (
-        <ConstituencyDetail
-          loading={seatLoading}
-          error={seatError}
-          seat={seat}
-          editing={editing}
-          onBack={() => navigate(portalBase(role) + "/constituencies")}
-          onEdit={() => setEditing(true)}
-        />
-      )}
-      {editing && area === "constituencies" && (selected || seat) && (
+      {editing && area === "constituencies" && selected && !showingSeat && (
         <Editor
-          key={(seat || selected)?.id || area}
+          key={selected.id}
           area={area}
-          row={seat || selected}
+          row={selected}
           onSave={saved}
           onClose={() => setEditing(false)}
         />
       )}
-      {!showingElection && !showingSeat && <section className={electionTable ? "setup-panel" : "ops-panel"}>
+      <section className={electionTable ? "setup-panel" : "ops-panel"}>
         {electionTable ? (
           <div className="setup-toolbar">
             <input
@@ -872,12 +939,10 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                     </>
                   ) : (
                     <>
-                      <th>Constituency Code</th>
-                      <th>Constituency Name</th>
+                      <th>Code</th>
+                      <th>Name</th>
                       <th>Election</th>
                       <th>Province</th>
-                      <th>District</th>
-                      <th>Registered Voters</th>
                       <th>Actions</th>
                     </>
                   )}
@@ -886,7 +951,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
               <tbody>
                 {!loading && !rows.length ? (
                   <tr>
-                    <td colSpan={area === "elections" ? 5 : 7}>
+                    <td colSpan={area === "elections" ? 5 : 5}>
                       <EmptyState title="No matching records" body={admin ? "Adjust the search or filters, or add a new record." : "No authorized elections match this search."} />
                     </td>
                   </tr>
@@ -897,11 +962,10 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                         <>
                           <td>
                             <strong className="setup-clip" title={row.title}>{row.title}</strong>
-                            {row.isSynthetic ? <span className="setup-flag">Demonstration</span> : null}
                           </td>
                           <td>{typeLabel(row.type)}</td>
                           <td>{compactDate(row.date)}</td>
-                          <td><SetupBadge tone={statusTone(row.status)}>{statusLabel(row.status)}</SetupBadge></td>
+                          <td><SetupBadge tone={statusTone(row.status)}>{wordStatus(row.status)}</SetupBadge></td>
                         </>
                       ) : (
                         <>
@@ -909,8 +973,6 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                           <td><span className="setup-clip" title={row.name}>{row.name}</span></td>
                           <td><span className="setup-clip" title={row.election.title}>{row.election.title}</span></td>
                           <td>{row.province}</td>
-                          <td><span className="setup-clip" title={row.district}>{row.district}</span></td>
-                          <td>{row.registeredVoters.toLocaleString()}</td>
                         </>
                       )}
                       <td>
@@ -924,6 +986,8 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                               return;
                             }
                             if (admin && area === "constituencies" && "code" in row) {
+                              setCreating(false);
+                              setEditing(false);
                               navigate(portalBase(role) + "/constituencies/" + row.id);
                               return;
                             }
@@ -989,40 +1053,19 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                   <dd>{v}</dd>
                 </div>
               ))}
-              {admin && "code" in selected ? (
-                <div>
-                  <dt>Election contests</dt>
-                  <dd>
-                    {!selected.contests?.length
-                      ? "Not created"
-                      : selected.contests.map((contest) => (
-                          <span key={contest.id} className="setup-clip" title={contest.contestTitle}>
-                            {contest.contestTitle}
-                          </span>
-                        ))}
-                  </dd>
-                </div>
-              ) : null}
             </dl>
-            {admin && (area === "elections" || area === "constituencies") && (
+            {admin && "code" in selected && !closedElection(selected.election.status) && (
               <button className="button secondary" onClick={() => setEditing(true)}>
-                Update {singular[area]}
+                Update
               </button>
             )}
-            {admin && "status" in selected && selected.status !== "ARCHIVED" && (
-              <>
-                {selected.status !== "POLLING_CONCLUDED" && (
-                  <button
-                    className="button primary"
-                    onClick={() => status(selected, states[states.indexOf(selected.status) + 1])}
-                  >
-                    Move to {statusLabel(states[states.indexOf(selected.status) + 1])}
-                  </button>
-                )}
-                <button className="button secondary" onClick={() => status(selected, "ARCHIVED")}>
-                  Archive election
-                </button>
-              </>
+            {admin && "status" in selected && moveAction(selected.status) && (
+              <button
+                className="button primary"
+                onClick={() => status(selected, moveAction(selected.status)!.next)}
+              >
+                {moveAction(selected.status)!.label}
+              </button>
             )}
           </div>
         )}
@@ -1063,7 +1106,25 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
           </button>
         </div>
         )}
-      </section>}
+      </section>
+      {showingSeat && (
+        <ConstituencyDetail
+          loading={seatLoading}
+          error={seatError}
+          seat={seat}
+          editing={editing}
+          onBack={() => navigate(portalBase(role) + "/constituencies")}
+          onEdit={() => setEditing(true)}
+          onSaved={saved}
+        />
+      )}
+      {creating && (
+        <ConstituencyCreateDrawer
+          elections={elections.filter((row) => !closedElection(row.status))}
+          onClose={closeCreate}
+          onCreated={createdSeat}
+        />
+      )}
     </>
   );
 }
@@ -1085,86 +1146,67 @@ function ElectionDetail({
 }) {
   const unavailable = error === "You cannot view this election.";
   return (
-    <DetailLayout
-      title={election?.title || "Election"}
-      subtitle={election ? typeLabel(election.type) : undefined}
-      onBack={onBack}
-      badge={election ? <SetupBadge tone={statusTone(election.status)}>{statusLabel(election.status)}</SetupBadge> : undefined}
-      actions={
-        admin && election && election.status !== "ARCHIVED" ? (
-          <>
-            {election.status !== "POLLING_CONCLUDED" ? (
-              <button type="button" className="button primary" onClick={() => onStatus(states[states.indexOf(election.status) + 1])}>
-                Move to {statusLabel(states[states.indexOf(election.status) + 1])}
-              </button>
-            ) : null}
-            <button type="button" className="button secondary" onClick={() => onStatus("ARCHIVED")}>
-              Archive election
-            </button>
-          </>
-        ) : null
-      }
-    >
-      {loading ? <p role="status">Loading election…</p> : null}
-      {error ? <p role="alert">{unavailable ? "You cannot view this election." : error}</p> : null}
-      {!loading && !error && !election ? <p>This election could not be found.</p> : null}
-      {election ? (
-        <>
-          <DetailSection title="Election">
-            <DetailGrid
-              items={[
-                { label: "Election name", value: election.title },
-                { label: "Election type", value: typeLabel(election.type) },
-                { label: "Election date", value: compactDate(election.date) },
-                { label: "Status", value: statusLabel(election.status) },
-                { label: "Dataset", value: election.isSynthetic ? "Demonstration" : "Reference" },
-              ]}
-            />
-          </DetailSection>
-          <DetailSection title="Constituencies">
-            {election.constituencies?.length ? (
-              <div className="setup-table-wrap">
-                <table className="setup-table">
-                  <thead>
-                    <tr>
-                      <th>Code</th>
-                      <th>Name</th>
-                      <th>Assembly</th>
-                      <th>Province</th>
-                      <th>District</th>
-                      <th>Registered voters</th>
-                      <th>Contests</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {election.constituencies.map((item) => (
-                      <tr key={item.id}>
-                        <td>{item.code}</td>
-                        <td><span className="setup-clip" title={item.name}>{item.name}</span></td>
-                        <td>{item.assembly}</td>
-                        <td>{item.province}</td>
-                        <td><span className="setup-clip" title={item.district}>{item.district}</span></td>
-                        <td>{item.registeredVoters.toLocaleString()}</td>
-                        <td>{contestLabel(item.contests)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : (
-              <p>No constituencies are recorded for this election.</p>
-            )}
-          </DetailSection>
-        </>
-      ) : null}
-    </DetailLayout>
+    <div className="agent-drawer-layer">
+      <button type="button" className="agent-drawer-scrim" aria-label="Close election details" onClick={onBack} />
+      <aside className="agent-drawer election-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="election-detail-title">
+        <header className="agent-drawer-head">
+          <h2 id="election-detail-title">{election?.title || "Election"}</h2>
+          <button type="button" className="button secondary" onClick={onBack}>
+            Close
+          </button>
+        </header>
+        <div className="election-detail-body">
+          {loading ? <p role="status">Loading election…</p> : null}
+          {error ? <p role="alert">{unavailable ? "You cannot view this election." : error}</p> : null}
+          {!loading && !error && !election ? <p>This election could not be found.</p> : null}
+          {election ? (
+            <>
+              <dl>
+                <div>
+                  <dt>Date</dt>
+                  <dd>{compactDate(election.date)}</dd>
+                </div>
+                <div>
+                  <dt>Type</dt>
+                  <dd>{typeLabel(election.type)}</dd>
+                </div>
+                <div>
+                  <dt>Status</dt>
+                  <dd>
+                    <SetupBadge tone={statusTone(election.status)}>{wordStatus(election.status)}</SetupBadge>
+                  </dd>
+                </div>
+              </dl>
+              {admin && moveAction(election.status) ? (
+                <div className="election-detail-actions">
+                  <button
+                    type="button"
+                    className="button primary"
+                    onClick={() => {
+                      const action = moveAction(election.status);
+                      if (action) onStatus(action.next);
+                    }}
+                  >
+                    {moveAction(election.status)?.label}
+                  </button>
+                </div>
+              ) : null}
+              <h3>Constituencies</h3>
+              {election.constituencies?.length ? (
+                <ul className="election-name-list">
+                  {election.constituencies.map((item) => (
+                    <li key={item.id}>{item.name}</li>
+                  ))}
+                </ul>
+              ) : (
+                <p>No constituencies are recorded for this election.</p>
+              )}
+            </>
+          ) : null}
+        </div>
+      </aside>
+    </div>
   );
-}
-
-function contestLabel(contests?: { contestTitle: string }[]) {
-  if (!contests?.length) return "Not created";
-  if (contests.length === 1) return contests[0].contestTitle;
-  return `${contests.length} contests`;
 }
 
 function ConstituencyDetail({
@@ -1174,6 +1216,7 @@ function ConstituencyDetail({
   editing,
   onBack,
   onEdit,
+  onSaved,
 }: {
   loading: boolean;
   error: string;
@@ -1181,55 +1224,171 @@ function ConstituencyDetail({
   editing: boolean;
   onBack: () => void;
   onEdit: () => void;
+  onSaved: () => void;
 }) {
+  const { notify } = useShell();
+  const mounted = useRef(true);
+  const [formError, setFormError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
   const unavailable = error === "You cannot view this constituency.";
+  const closed = closedElection(seat?.election.status);
+  const canUpdate = Boolean(seat) && !closed;
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onBack();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onBack]);
+
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!seat || busy) return;
+    const data = Object.fromEntries(new FormData(event.currentTarget));
+    const code = String(data.code || "");
+    const seatName = String(data.name || "");
+    const province = String(data.province || "");
+    const district = String(data.district || "");
+    const voters = String(data.registeredVoters || "").trim();
+    const problems: Record<string, string> = {};
+    if (!code.trim()) problems.code = "Constituency code is required.";
+    if (!seatName.trim()) problems.name = "Constituency name is required.";
+    if (!province) problems.province = "Province is required.";
+    if (!district.trim()) problems.district = "District is required.";
+    if (!/^\d+$/.test(voters)) problems.registeredVoters = "Registered voters must be a whole number of zero or more.";
+    setFieldErrors(problems);
+    setFormError("");
+    if (Object.keys(problems).length) return;
+    setBusy(true);
+    try {
+      await api.patch("/constituencies/" + seat.id, {
+        code: code.trim().toUpperCase(),
+        name: seatName.trim(),
+        province,
+        district: district.trim(),
+        registeredVoters: Number(voters),
+      });
+      if (!mounted.current) return;
+      notify("Constituency updated.");
+      onSaved();
+      onBack();
+    } catch (err) {
+      if (!mounted.current) return;
+      const message = err instanceof Error ? err.message : "Could not update this constituency.";
+      setFormError(message || "Could not update this constituency.");
+    } finally {
+      if (mounted.current) setBusy(false);
+    }
+  }
+
   return (
-    <DetailLayout
-      title={seat ? `${seat.code} · ${seat.name}` : "Constituency"}
-      subtitle={seat?.election.title}
-      onBack={onBack}
-      actions={
-        seat && !editing ? (
-          <button type="button" className="button secondary" onClick={onEdit}>
-            Update constituency
+    <div className="agent-drawer-layer">
+      <button type="button" className="agent-drawer-scrim" aria-label="Close constituency details" onClick={onBack} />
+      <aside className="agent-drawer constituency-drawer" role="dialog" aria-modal="true" aria-labelledby="constituency-detail-title">
+        <header className="agent-drawer-head">
+          <h2 id="constituency-detail-title">Constituency</h2>
+          <button type="button" className="button secondary" onClick={onBack}>
+            Close
           </button>
-        ) : null
-      }
-    >
-      {loading ? <p role="status">Loading constituency…</p> : null}
-      {error ? <p role="alert">{unavailable ? "You cannot view this constituency." : error}</p> : null}
-      {!loading && !error && !seat ? <p>This constituency could not be found.</p> : null}
-      {seat && !editing ? (
-        <>
-          <DetailSection title="Constituency">
-            <DetailGrid
-              items={[
-                { label: "Code", value: seat.code },
-                { label: "Name", value: seat.name },
-                { label: "Election", value: seat.election.title },
-                { label: "Assembly", value: seat.assembly },
-                { label: "Province", value: seat.province },
-                { label: "District", value: seat.district },
-                { label: "Registered voters", value: seat.registeredVoters.toLocaleString() },
-              ]}
-            />
-          </DetailSection>
-          <DetailSection title="Election contests">
-            {seat.contests?.length ? (
-              <ul className="detail-list">
-                {seat.contests.map((contest, index) => (
-                  <li key={contest.id}>
-                    <span>Contest {index + 1}</span>
-                    <strong className="setup-clip" title={contest.contestTitle}>{contest.contestTitle}</strong>
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>Not created</p>
-            )}
-          </DetailSection>
-        </>
-      ) : null}
-    </DetailLayout>
+        </header>
+        <div className="election-detail-body">
+          {loading ? <p role="status">Loading constituency…</p> : null}
+          {error ? <p role="alert">{unavailable ? "You cannot view this constituency." : error}</p> : null}
+          {!loading && !error && !seat ? <p>This constituency could not be found.</p> : null}
+          {seat && editing && canUpdate ? (
+            <form className="agent-drawer-form election-drawer-form" noValidate onSubmit={save}>
+              <label>
+                Code
+                <input name="code" required defaultValue={seat.code} aria-invalid={Boolean(fieldErrors.code)} />
+                {fieldErrors.code ? <span className="field-error">{fieldErrors.code}</span> : null}
+              </label>
+              <label>
+                Name
+                <input name="name" required defaultValue={seat.name} aria-invalid={Boolean(fieldErrors.name)} />
+                {fieldErrors.name ? <span className="field-error">{fieldErrors.name}</span> : null}
+              </label>
+              <p className="form-note">Election: {seat.election.title}</p>
+              <label>
+                Province
+                <select name="province" required defaultValue={seat.province} aria-invalid={Boolean(fieldErrors.province)}>
+                  {provinces.map((item) => (
+                    <option key={item} value={item}>{item}</option>
+                  ))}
+                </select>
+                {fieldErrors.province ? <span className="field-error">{fieldErrors.province}</span> : null}
+              </label>
+              <label>
+                District
+                <input name="district" required defaultValue={seat.district} aria-invalid={Boolean(fieldErrors.district)} />
+                {fieldErrors.district ? <span className="field-error">{fieldErrors.district}</span> : null}
+              </label>
+              <label>
+                Registered voters
+                <input
+                  name="registeredVoters"
+                  inputMode="numeric"
+                  required
+                  defaultValue={String(seat.registeredVoters)}
+                  aria-invalid={Boolean(fieldErrors.registeredVoters)}
+                />
+                {fieldErrors.registeredVoters ? <span className="field-error">{fieldErrors.registeredVoters}</span> : null}
+              </label>
+              {formError ? <p className="field-error" role="alert">{formError}</p> : null}
+              <div className="election-drawer-actions">
+                <button type="submit" className="button primary" disabled={busy}>
+                  {busy ? "Saving…" : "Save"}
+                </button>
+              </div>
+            </form>
+          ) : null}
+          {seat && (!editing || !canUpdate) ? (
+            <>
+              <dl>
+                <div>
+                  <dt>Code</dt>
+                  <dd>{seat.code}</dd>
+                </div>
+                <div>
+                  <dt>Name</dt>
+                  <dd>{seat.name}</dd>
+                </div>
+                <div>
+                  <dt>Election</dt>
+                  <dd>{seat.election.title}</dd>
+                </div>
+                <div>
+                  <dt>Province</dt>
+                  <dd>{seat.province}</dd>
+                </div>
+                <div>
+                  <dt>District</dt>
+                  <dd>{seat.district}</dd>
+                </div>
+                <div>
+                  <dt>Registered voters</dt>
+                  <dd>{seat.registeredVoters.toLocaleString()}</dd>
+                </div>
+              </dl>
+              {canUpdate ? (
+                <div className="election-detail-actions">
+                  <button type="button" className="button secondary" onClick={onEdit}>
+                    Update
+                  </button>
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </div>
+      </aside>
+    </div>
   );
 }

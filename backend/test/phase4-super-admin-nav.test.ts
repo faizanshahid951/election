@@ -60,8 +60,8 @@ async function main() {
   const partyNav = routing.split('PARTY_ADMIN: [')[1].split('CANDIDATE:')[0];
   const partyLabels = [...partyNav.matchAll(/label: "([^"]+)"/g)].map((match) => match[1]);
   record(
-    'Party Admin sidebar keeps workspace, results, verification, and activity',
-    partyLabels.join('|') === 'Overview|Elections|Candidates|Election Contestants|Polling Stations|Results|Verification|Activity Log',
+    'Party Admin sidebar keeps workspace and activity without results or verification',
+    partyLabels.join('|') === 'Overview|Elections|Candidates|Ballot list|Polling Stations|Activity Log',
     partyLabels.join(', '),
   );
   const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
@@ -79,9 +79,14 @@ async function main() {
   const overview = fs.readFileSync(path.join(root, 'src/OverviewDashboard.tsx'), 'utf8');
   record('Overview no longer renders result coverage or the seat map', !overview.includes('SeatCommandMap') && !overview.includes('Reporting coverage') && !overview.includes('Org. votes'));
   record(
-    'Overview shows four setup cards and recent activity',
-    ['Political Parties', 'Elections', 'Constituencies', 'Polling Stations', 'Recent Activity', 'View full log'].every((label) => overview.includes(label)) &&
-      overview.includes('/super-admin/activity-log') &&
+    'Overview shows four setup cards and unfinished setup counts',
+    ['Political Parties', 'Elections', 'Constituencies', 'Polling Stations', 'Draft elections', 'Parties with invited admins', 'Constituencies without stations'].every((label) => overview.includes(label)) &&
+      overview.includes('/super-admin/parties') &&
+      overview.includes('/super-admin/elections') &&
+      overview.includes('/super-admin/constituencies') &&
+      overview.includes('/super-admin/stations') &&
+      !overview.includes('Recent Activity') &&
+      !overview.includes('OverviewScene') &&
       !overview.includes('Create Party') &&
       !overview.includes('System health') &&
       !overview.includes('Recent administration'),

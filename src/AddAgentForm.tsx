@@ -4,7 +4,15 @@ import { api, authStorage } from "./api";
 
 type StationOption = { id: string; stationNumber: string; name: string };
 
-export function AddAgentForm({ notify }: { notify: (msg: string) => void }) {
+export function AddAgentForm({
+  notify,
+  variant = "page",
+  onCreated,
+}: {
+  notify: (msg: string) => void;
+  variant?: "page" | "drawer";
+  onCreated?: () => void;
+}) {
   const user = authStorage.getUser();
   const partyName = user?.organizationName || "Your party";
   const contestId = user?.candidateProfile?.assignedContestId || "";
@@ -78,6 +86,7 @@ export function AddAgentForm({ notify }: { notify: (msg: string) => void }) {
       setFullName("");
       setEmail("");
       setPhone("");
+      onCreated?.();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Could not create agent.";
       setError(message);
@@ -87,15 +96,67 @@ export function AddAgentForm({ notify }: { notify: (msg: string) => void }) {
     }
   }
 
+  const fields = (
+    <>
+      <label>
+        <span>Full name</span>
+        <input required value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
+      </label>
+      <label>
+        <span>Email</span>
+        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+      </label>
+      <label>
+        <span>Phone (optional)</span>
+        <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+      </label>
+      <label>
+        <span>Polling station</span>
+        <select
+          required
+          value={pollingStationId}
+          onChange={(e) => setPollingStationId(e.target.value)}
+          disabled={loadingStations || !stations.length}
+        >
+          <option value="">{loadingStations ? "Loading stations…" : "Select station"}</option>
+          {stations.map((row) => (
+            <option key={row.id} value={row.id}>
+              {row.stationNumber} · {row.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      {fieldError ? <p className="form-note" role="alert">{fieldError}</p> : null}
+      {error ? <p className="form-note" role="alert">{error}</p> : null}
+      {success && variant === "page" ? (
+        <p className="form-note" role="status">
+          {success.message} Username: <strong>{success.username || "—"}</strong>. Account setup:{" "}
+          <strong>{success.status === "INVITED" ? "Pending setup" : success.status}</strong>. The temporary password
+          was emailed to the agent and is not displayed.
+        </p>
+      ) : null}
+      <div className="sa-modal-footer">
+        <button className="button primary" type="submit" disabled={submitting || loadingStations || !contestId}>
+          {submitting ? "Saving…" : "Add Agent"}
+        </button>
+      </div>
+    </>
+  );
+
+  if (variant === "drawer") {
+    return (
+      <form className="agent-drawer-form" onSubmit={onSubmit} noValidate>
+        {fields}
+      </form>
+    );
+  }
+
   return (
-    <section className="sa-portal ops-panel">
+    <section className="sa-portal ops-panel add-agent-form">
       <div className="sa-portal-head">
         <div>
           <h2>Add Agent</h2>
-          <p>
-            Create a polling agent for {partyName}. Party and constituency come from your signed-in account. A welcome
-            email with a one-time temporary password is sent — credentials are not shown here.
-          </p>
+          <p>{[partyName, contestTitle].filter(Boolean).join(" · ")}</p>
         </div>
         <div className="sa-head-actions">
           <Link className="button secondary" to="/candidate/agents">
@@ -103,53 +164,8 @@ export function AddAgentForm({ notify }: { notify: (msg: string) => void }) {
           </Link>
         </div>
       </div>
-      <form className="form-grid" style={{ padding: "1rem 1.25rem 1.5rem" }} onSubmit={onSubmit} noValidate>
-        <label>
-          <span>Full name</span>
-          <input required value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
-        </label>
-        <label>
-          <span>Email</span>
-          <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-        </label>
-        <label>
-          <span>Phone (optional)</span>
-          <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
-        </label>
-        <label>
-          <span>Constituency / contest</span>
-          <input value={contestTitle || contestId || "Not assigned"} disabled readOnly />
-        </label>
-        <label>
-          <span>Polling station</span>
-          <select
-            required
-            value={pollingStationId}
-            onChange={(e) => setPollingStationId(e.target.value)}
-            disabled={loadingStations || !stations.length}
-          >
-            <option value="">{loadingStations ? "Loading stations…" : "Select station"}</option>
-            {stations.map((row) => (
-              <option key={row.id} value={row.id}>
-                {row.stationNumber} · {row.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        {fieldError ? <p role="alert">{fieldError}</p> : null}
-        {error ? <p role="alert">{error}</p> : null}
-        {success ? (
-          <p role="status">
-            {success.message} Username: <strong>{success.username || "—"}</strong>. Account setup:{" "}
-            <strong>{success.status === "INVITED" ? "Pending setup" : success.status}</strong>. The temporary password
-            was emailed to the agent and is not displayed.
-          </p>
-        ) : null}
-        <div className="sa-modal-footer">
-          <button className="button primary" type="submit" disabled={submitting || loadingStations || !contestId}>
-            {submitting ? "Saving…" : "Add Agent"}
-          </button>
-        </div>
+      <form className="form-grid" onSubmit={onSubmit} noValidate>
+        {fields}
       </form>
     </section>
   );

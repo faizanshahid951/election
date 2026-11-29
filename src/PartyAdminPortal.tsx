@@ -1,44 +1,9 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { api, authStorage } from "./api";
 import { AddCandidateForm } from "./AddCandidateForm";
 import { AgentDirectory } from "./AgentDirectory";
 import { watchContests } from "./liveResults";
-import { PartyReportedStationsTable } from "./PartyReportedStationsTable";
-
-type PartyReportedRow = {
-  contestId: string;
-  halqa: string;
-  candidateName: string;
-  election: string;
-  reportedVotes: number;
-  stationsReported: number;
-  totalStations: number;
-  reportingPercent: number;
-  lastUpdated: string | null;
-};
-
-type StationRow = {
-  pollingStationId: string;
-  stationNumber?: string;
-  name?: string;
-  reportingStatus?: string;
-  votes: number | null;
-  photoStatus?: string;
-  form45EvidenceStatus?: string;
-  countingStatus?: string;
-  countingStatusLabel?: string;
-  submittedAt?: string | null;
-  agentName?: string;
-  candidateName?: string;
-  halqa?: string;
-  submissionStatus?: string;
-};
-
-function formatTime(value?: string | null) {
-  if (!value) return "Not reported";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
-}
+import { PartyHalqaMap, type ComparisonRow, type PartyRow } from "./PartyHalqaMap";
 
 interface PartyAdminPortalProps {
   notify: (msg: string) => void;
@@ -49,24 +14,12 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [contestSelection, setContestSelection] = useState<Record<string,string>>({});
   const [loading, setLoading] = useState(false);
-  const [dashboard, setDashboard] = useState<{ label: string; rows: PartyReportedRow[] } | null>(null);
+  const [comparisonRows, setComparisonRows] = useState<ComparisonRow[] | null>(null);
+  const [partyRows, setPartyRows] = useState<PartyRow[] | null>(null);
   const [dashboardError, setDashboardError] = useState("");
-  const [details, setDetails] = useState<{
-    contestId: string;
-    candidateName: string;
-    halqa: string;
-    election: string;
-    label: string;
-    totalPartyReportedVotes: number;
-    stationsReported: number;
-    totalStations: number;
-    stationsPending: number;
-    lastReportedAt: string | null;
-    stations: StationRow[];
-  } | null>(null);
-  const [detailsError, setDetailsError] = useState("");
   const [activationLink, setActivationLink] = useState("");
   const user = authStorage.getUser();
+  const contestKey = [...new Set([...(comparisonRows || []).map((row) => row.contestId), ...(partyRows || []).map((row) => row.contestId)])].sort().join(",");
 
   const fetchPending = async () => {
     try {
@@ -88,21 +41,24 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
   useEffect(() => {
     if (mode !== "dashboard") return;
     let cancelled = false;
-    const load = () =>
-      api
-        .get("/results/party-reported/party")
-        .then((data) => {
+    const load = () => {
+      Promise.all([
+        api.get("/results/comparison/constituencies"),
+        api.get("/results/party-reported/party"),
+      ])
+        .then(([comparison, party]) => {
           if (cancelled) return;
-          setDashboard(data);
+          setComparisonRows(Array.isArray(comparison?.rows) ? comparison.rows : []);
+          setPartyRows(Array.isArray(party?.rows) ? party.rows : []);
           setDashboardError("");
         })
-        .catch((err) => {
+        .catch((err: unknown) => {
           if (cancelled) return;
-          setDashboard(null);
-          setDashboardError(err.message || "Authorized results could not be loaded.");
+          setDashboardError(err instanceof Error ? err.message : "Results could not be loaded.");
         });
+    };
     load();
-    const ids = (dashboard?.rows || []).map((row) => row.contestId);
+    const ids = contestKey ? contestKey.split(",") : [];
     const stopWatch = ids.length ? watchContests(ids, load) : undefined;
     const interval = window.setInterval(load, 20000);
     return () => {
@@ -110,18 +66,7 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
       stopWatch?.();
       window.clearInterval(interval);
     };
-  }, [mode, dashboard?.rows?.map((row) => row.contestId).join(",")]);
-
-  useEffect(() => {
-    if (mode !== "dashboard" || !details?.contestId) return;
-    const contestId = details.contestId;
-    const refresh = () =>
-      api
-        .get(`/results/party-reported/contests/${contestId}/stations`)
-        .then(setDetails)
-        .catch(() => undefined);
-    return watchContests([contestId], refresh);
-  }, [mode, details?.contestId]);
+  }, [mode, contestKey]);
 
   const handleApprove = async (requestId: string, contestId: string) => {
     try {
@@ -146,51 +91,36 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
     }
   };
 
-  const title = mode === "dashboard" ? "Overview" : mode === "agents" ? "Agents" : "Candidate requests";
-
-  function refreshDashboard() {
-    setDashboardError("");
-    api
-      .get("/results/party-reported/party")
-      .then((data) => {
-        setDashboard(data);
-        setDashboardError("");
-      })
-      .catch((err) => {
-        setDashboard(null);
-        setDashboardError(err.message || "Authorized results could not be loaded.");
-      });
-  }
-
   if (mode === "create-candidate") {
     return <AddCandidateForm notify={notify} />;
   }
   if (mode === "agents") {
     return <AgentDirectory notify={notify} canCreate={false} />;
   }
+  if (mode === "dashboard") {
+    return (
+      <PartyHalqaMap
+        partyRows={partyRows || []}
+        comparisonRows={comparisonRows || []}
+        error={dashboardError}
+        loading={comparisonRows === null && partyRows === null && !dashboardError}
+      />
+    );
+  }
 
   return (
-    <section className={mode === "dashboard" ? "setup-page" : "ops-panel"}>
-      <div className={mode === "dashboard" ? "setup-heading" : "ops-panel-head"}>
+    <section className="ops-panel">
+      <div className="ops-panel-head">
         <div>
-          <h1>{title}</h1>
-          {mode === "dashboard" ? <p>Authorized party reporting for {user?.organizationName || "your party"}.</p> : null}
-          {mode === "candidate-requests" ? (
-            <p>Approve applicants for {user?.organizationName || "your party"}. After approval they sign in with the password they registered.</p>
-          ) : null}
+          <h1>Candidate requests</h1>
+          <p>Approve applicants for {user?.organizationName || "your party"}. After approval they sign in with the password they registered.</p>
         </div>
-        {mode === "dashboard" ? (
-          <button className="button secondary" onClick={refreshDashboard}>
-            Refresh
-          </button>
-        ) : (
-          <button className="button secondary" onClick={fetchPending} disabled={loading}>
-            {loading ? "Refreshing..." : "Refresh applications"}
-          </button>
-        )}
+        <button className="button secondary" onClick={fetchPending} disabled={loading}>
+          {loading ? "Refreshing..." : "Refresh applications"}
+        </button>
       </div>
 
-      {activationLink && mode !== "dashboard" ? <p style={{ padding: "0 1.25rem" }}>Activation link: <code>{activationLink}</code></p> : null}
+      {activationLink ? <p style={{ padding: "0 1.25rem" }}>Activation link: <code>{activationLink}</code></p> : null}
       {mode === "candidate-requests" && (
       <div className="candidate-directory">
         {pendingRequests.length === 0 ? (
@@ -243,86 +173,6 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
             </article>
           ))
         )}
-      </div>
-      )}
-      {mode === "dashboard" && (
-      <div className="party-reported">
-        <h2>Party-Reported Votes</h2>
-        {dashboard?.label ? <p className="party-reported-note">{dashboard.label}</p> : null}
-        {!dashboard && !dashboardError && <p>Loading authorized results…</p>}
-        {dashboardError ? <p role="alert">{dashboardError}</p> : null}
-        {dashboard ? (
-          <>
-            <div className="setup-table-wrap party-reported-table">
-              <table className="setup-table">
-                <thead>
-                  <tr>
-                    <th>Halqa</th>
-                    <th>Candidate Name</th>
-                    <th>Election</th>
-                    <th>Votes Cast for Candidate</th>
-                    <th>Stations Reported / Total Stations</th>
-                    <th>Reporting Percentage</th>
-                    <th>Last Updated</th>
-                    <th>View Details</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dashboard.rows.map((row) => (
-                    <tr key={row.contestId}>
-                      <td>{row.halqa}</td>
-                      <td>{row.candidateName}</td>
-                      <td>{row.election}</td>
-                      <td>{row.reportedVotes}</td>
-                      <td>
-                        {row.stationsReported} / {row.totalStations}
-                      </td>
-                      <td>{row.reportingPercent}%</td>
-                      <td>{formatTime(row.lastUpdated)}</td>
-                      <td>
-                        <button
-                          type="button"
-                          className="button secondary small"
-                          onClick={async () => {
-                            setDetailsError("");
-                            try {
-                              const data = await api.get(`/results/party-reported/contests/${row.contestId}/stations`);
-                              setDetails(data);
-                            } catch (err: unknown) {
-                              setDetails(null);
-                              setDetailsError(err instanceof Error ? err.message : "Could not load station details.");
-                            }
-                          }}
-                        >
-                          View Details
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {dashboard.rows.length === 0 ? <p>No authorized candidate contests for this party.</p> : null}
-            {detailsError ? <p role="alert">{detailsError}</p> : null}
-            {details ? (
-              <div className="party-reported-details">
-                <h3>
-                  {details.candidateName} · {details.halqa}
-                </h3>
-                <p>
-                  {details.label}. {details.election}. {details.stationsReported} of {details.totalStations} stations
-                  reported. Total party-reported votes {details.totalPartyReportedVotes}. Last updated{" "}
-                  {formatTime(details.lastReportedAt)}.
-                </p>
-                <PartyReportedStationsTable
-                  stations={details.stations}
-                  candidateName={details.candidateName}
-                  halqa={details.halqa}
-                />
-              </div>
-            ) : null}
-          </>
-        ) : null}
       </div>
       )}
     </section>

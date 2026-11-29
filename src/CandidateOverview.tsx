@@ -1,23 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
 import { api, authStorage } from "./api";
 import { watchContests } from "./liveResults";
-
-type StationRow = {
-  pollingStationId: string;
-  stationNumber: string;
-  name: string;
-  halqa: string;
-  votes: number | null;
-  agentName: string;
-  countingStatusLabel: string;
-  form45EvidenceStatus: string;
-  verificationStatus?: string | null;
-  verificationStatusLabel?: string | null;
-  submittedAt: string | null;
-  submissionId: string | null;
-  reportingStatus: "reported" | "pending";
-};
+import { StationDetailDrawer, type StationContestant } from "./StationDetailDrawer";
+import { KIND_LABEL, classify, shareLabel, stationSort, tileVotes, type Standing, type StationRow, type TileKind } from "./stationTiles";
 
 type Dashboard = {
   label: string;
@@ -33,81 +18,61 @@ type Dashboard = {
   stations: StationRow[];
 };
 
-type Standing = {
-  pollingStationId: string;
-  status: string;
+type Coverage = {
   ownVotes: number | null;
-  mismatch: boolean;
-  reportingStatuses?: string[];
-  assignedAgent?: string | null;
+  voteDifference: number | null;
+  ownVoteShare?: string | null;
+  voteShareDifference?: string | null;
+  status?: string;
+  stationsReported?: number;
+  totalStations?: number;
+  highestOpponentContestantId?: string | null;
 };
 
-type ContestantLine = {
-  contestCandidateId: string;
-  name: string;
-  party: string;
-  votes: number | null;
-  ballotNumber?: number | null;
-  symbol?: string | null;
-  isOwn?: boolean;
-};
-
-type TileKind = "leading" | "trailing" | "tied" | "unreported" | "disputed" | "reported";
-
-const KIND_LABEL: Record<TileKind, string> = {
-  leading: "Leading",
-  trailing: "Trailing",
-  tied: "Tied",
-  unreported: "Not reported",
-  disputed: "Disputed",
-  reported: "Reported",
-};
-
-function formatTime(value?: string | null) {
-  if (!value) return "Not available";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+function percentNumber(value?: string | null) {
+  if (value == null || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
 }
 
-function stationSort(left: string, right: string) {
-  return left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
-}
-
-function classify(station: StationRow, standing?: Standing): TileKind {
-  const disputed =
-    station.verificationStatus === "DISPUTED" ||
-    Boolean(standing?.mismatch) ||
-    Boolean(standing?.reportingStatuses?.includes("Discrepancy Flagged"));
-  if (disputed && (station.reportingStatus === "reported" || standing?.ownVotes !== null)) return "disputed";
-  const status = standing?.status || "";
-  if (status.startsWith("Leading")) return "leading";
-  if (status.startsWith("Trailing")) return "trailing";
-  if (status.startsWith("Tied")) return "tied";
-  if (station.reportingStatus === "reported" || station.votes !== null) return "reported";
-  return "unreported";
-}
-
-function tileVotes(station: StationRow, standing: Standing | undefined, kind: TileKind) {
-  if (kind === "unreported") return null;
-  if (station.votes !== null && station.votes !== undefined) return station.votes;
-  if (kind === "leading" || kind === "trailing" || kind === "tied") return standing?.ownVotes ?? null;
-  return null;
+function overallResult(coverage: Coverage | null, standings: Standing[]) {
+  const ownShare = percentNumber(coverage?.ownVoteShare);
+  const margin = percentNumber(coverage?.voteShareDifference);
+  if (!coverage?.stationsReported || ownShare == null || margin == null || coverage.voteDifference == null) return null;
+  const own = Math.round(ownShare);
+  const opponent = Math.round(ownShare - margin);
+  const others = Math.max(0, 100 - own - opponent);
+  const total = coverage.totalStations ?? 0;
+  const unknown = Math.max(0, total - coverage.stationsReported);
+  const opponentId = coverage.highestOpponentContestantId;
+  let opponentName = "Opponent";
+  if (opponentId) {
+    for (const station of standings) {
+      const match = station.contestants?.find((row) => row.contestantId === opponentId && row.displayName);
+      if (match?.displayName) {
+        opponentName = match.displayName;
+        break;
+      }
+    }
+  }
+  const status = coverage.status || "";
+  const tone = status.startsWith("Leading") ? "up" : status.startsWith("Tied") ? "even" : "down";
+  const gapLabel = tone === "up" ? `Ahead by ${Math.abs(coverage.voteDifference)}` : tone === "even" ? "Tied" : `Behind by ${Math.abs(coverage.voteDifference)}`;
+  return { own, opponent, others, opponentName, gapLabel, tone, unknown, total };
 }
 
 export function CandidateOverview() {
   const user = authStorage.getUser();
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [standings, setStandings] = useState<Standing[]>([]);
+  const [coverage, setCoverage] = useState<Coverage | null>(null);
   const [error, setError] = useState("");
   const [stale, setStale] = useState("");
-  const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<"all" | TileKind>("all");
   const [selectedId, setSelectedId] = useState("");
-  const [expanded, setExpanded] = useState(false);
-  const [detail, setDetail] = useState<{ contestants: ContestantLine[]; assignedAgent: string | null; reportingState: string } | null>(null);
+  const [detail, setDetail] = useState<{ contestants: StationContestant[]; assignedAgent: string | null; reportingState: string } | null>(null);
   const [detailError, setDetailError] = useState("");
-  const [refreshKey, setRefreshKey] = useState(0);
   const inflight = useRef(false);
   const queued = useRef(false);
   const hasData = useRef(false);
@@ -124,17 +89,20 @@ export function CandidateOverview() {
         const data = (await api.get("/results/party-reported/candidate")) as Dashboard & { contestCandidateId?: string };
         if (cancelled) return;
         let nextStandings: Standing[] = [];
+        let nextCoverage: Coverage | null = null;
         try {
           const comparison = await api.get(`/results/comparison/contests/${data.contestId}/stations`);
           nextStandings = Array.isArray(comparison?.stations) ? comparison.stations : [];
+          nextCoverage = comparison?.coverage || null;
         } catch {
           nextStandings = [];
+          nextCoverage = null;
         }
         if (cancelled) return;
         hasData.current = true;
         setDashboard(data);
         setStandings(nextStandings);
-        setUpdatedAt(new Date().toISOString());
+        setCoverage(nextCoverage);
         setError("");
         setStale("");
       } catch (err) {
@@ -159,7 +127,16 @@ export function CandidateOverview() {
       stopWatch?.();
       window.clearInterval(interval);
     };
-  }, [user?.candidateProfile?.assignedContestId, refreshKey]);
+  }, [user?.candidateProfile?.assignedContestId]);
+
+  useEffect(() => {
+    if (!selectedId) return;
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setSelectedId("");
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedId]);
 
   const standingById = useMemo(() => new Map(standings.map((row) => [row.pollingStationId, row])), [standings]);
   const stations = useMemo(
@@ -171,17 +148,11 @@ export function CandidateOverview() {
       stations.map((station) => {
         const standing = standingById.get(station.pollingStationId);
         const kind = classify(station, standing);
-        return { station, standing, kind, votes: tileVotes(station, standing, kind) };
+        const share = kind === "leading" || kind === "trailing" || kind === "tied" ? shareLabel(standing?.ownVoteShare) : null;
+        return { station, standing, kind, votes: tileVotes(station, standing, kind), share };
       }),
     [stations, standingById],
   );
-  const counts = useMemo(() => {
-    const tally: Record<TileKind, number> = { leading: 0, trailing: 0, tied: 0, unreported: 0, disputed: 0, reported: 0 };
-    classified.forEach((row) => {
-      tally[row.kind] += 1;
-    });
-    return tally;
-  }, [classified]);
   const visible = classified.filter((row) => {
     const needle = query.trim().toLowerCase();
     const matchesQuery =
@@ -189,9 +160,8 @@ export function CandidateOverview() {
     return matchesQuery && (filter === "all" || row.kind === filter);
   });
   const selected = classified.find((row) => row.station.pollingStationId === selectedId) || null;
-  const countingCompleted = stations.filter((station) => station.countingStatusLabel === "Counting Completed").length;
-  const totalStations = dashboard?.totalPollingStations ?? 0;
-  const coverage = totalStations > 0 ? dashboard?.reportingProgressPercent ?? 0 : 0;
+  const totalStations = coverage?.totalStations ?? dashboard?.totalPollingStations ?? 0;
+  const result = overallResult(coverage, standings);
 
   useEffect(() => {
     if (!selected || !dashboard) {
@@ -204,8 +174,8 @@ export function CandidateOverview() {
       .get(`/results/comparison/contests/${dashboard.contestId}/stations/${selected.station.pollingStationId}`)
       .then(async (data) => {
         if (cancelled) return;
-        let contestants: ContestantLine[] = Array.isArray(data?.contestants)
-          ? data.contestants.map((row: ContestantLine & { contestantId?: string; displayName?: string | null; partyName?: string | null; affiliation?: string | null }) => ({
+        let contestants: StationContestant[] = Array.isArray(data?.contestants)
+          ? data.contestants.map((row: StationContestant & { contestantId?: string; displayName?: string | null; partyName?: string | null; affiliation?: string | null }) => ({
               contestCandidateId: row.contestCandidateId || row.contestantId || row.name,
               name: row.name || row.displayName || "Contestant",
               party: row.party || row.partyName || row.affiliation || "Independent",
@@ -269,35 +239,45 @@ export function CandidateOverview() {
   const maxVotes = Math.max(1, ...(detail?.contestants.map((row) => row.votes || 0) || [1]));
 
   return (
-    <section className={`cand-command ${expanded ? "is-map-expanded" : ""}`}>
-      <header className="cand-command-head">
-        <h1>Overview</h1>
-        <p>
-          <span>{dashboard?.election || "Authorized election"}</span>
-          <span>{dashboard ? `${dashboard.constituency.code} · ${dashboard.constituency.name}` : "Authorized constituency"}</span>
-          <span>Updated {updatedAt ? formatTime(updatedAt) : "—"}</span>
-          <span>{dashboard?.label || "Party-reported, unofficial"}</span>
-        </p>
-      </header>
+    <section className="cand-command" aria-label="Overview">
       {error ? (
         <p className="cand-command-status" role="alert">{error}</p>
       ) : null}
       {stale ? (
         <p className="cand-command-status" role="status">Showing the last successful update. {stale}</p>
       ) : null}
-      <div className="cand-kpis">
-        <article><span>Total Stations</span><strong>{dashboard ? totalStations : "—"}</strong></article>
-        <article><span>Stations Reported</span><strong>{dashboard ? dashboard.stationsReported : "—"}</strong></article>
-        <article><span>Counting Completed</span><strong>{dashboard ? countingCompleted : "—"}</strong></article>
-        <article><span>Stations Pending</span><strong>{dashboard ? dashboard.stationsPending : "—"}</strong></article>
-        <article><span>Candidate Votes</span><strong>{dashboard ? dashboard.totalPartyReportedVotes : "—"}</strong></article>
-        <article><span>Reporting Coverage</span><strong>{dashboard ? `${coverage}%` : "—"}</strong></article>
-      </div>
+      {result ? (
+        <section className="cand-race" aria-label="Overall result">
+          <div className="cand-race-sides">
+            <p>
+              <span>You</span>
+              <strong>{result.own}%</strong>
+            </p>
+            <p className={`cand-race-gap is-${result.tone}`}>
+              <strong>{result.gapLabel}</strong>
+              {result.unknown > 0 ? <span>{result.unknown} of {result.total} unknown</span> : null}
+            </p>
+            <p className="is-opponent">
+              <span>{result.opponentName}</span>
+              <strong>{result.opponent}%</strong>
+            </p>
+          </div>
+          <div className="cand-race-bar" aria-hidden="true">
+            <i className="is-you" style={{ width: `${result.own}%` }} />
+            {result.others > 0 ? <i className="is-others" style={{ width: `${result.others}%` }} /> : null}
+            <i className="is-opponent" style={{ width: `${result.opponent}%` }} />
+          </div>
+          {result.others > 0 ? <p className="cand-race-note">Others {result.others}%</p> : null}
+        </section>
+      ) : totalStations > 0 ? (
+        <section className="cand-race" aria-label="Overall result">
+          <p className="cand-race-note">{totalStations} of {totalStations} stations unknown</p>
+        </section>
+      ) : null}
       <div className="cand-stage">
-      <section className="cand-map" aria-label="Polling Station Command Map">
-        <header>
-          <h2>Polling Station Command Map</h2>
-          <div>
+      <section className="cand-map" aria-label="Polling stations">
+        <header className="cand-board">
+          <div className="cand-tools">
             <input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search station" aria-label="Search stations" />
             <select value={filter} onChange={(event) => setFilter(event.target.value as "all" | TileKind)} aria-label="Filter station status">
               <option value="all">All statuses</option>
@@ -308,9 +288,6 @@ export function CandidateOverview() {
               <option value="unreported">Not reported</option>
               <option value="disputed">Disputed</option>
             </select>
-            <button type="button" onClick={() => setRefreshKey((value) => value + 1)}>Refresh</button>
-            <button type="button" onClick={() => setExpanded((value) => !value)}>{expanded ? "Close map" : "Expand"}</button>
-            <strong>{query.trim() || filter !== "all" ? `${visible.length} of ${stations.length}` : `${stations.length} stations`}</strong>
           </div>
         </header>
         <div className="cand-map-body">
@@ -325,81 +302,35 @@ export function CandidateOverview() {
                   role="listitem"
                   className={`cand-tile is-${row.kind} ${selectedId === row.station.pollingStationId ? "is-selected" : ""}`}
                   aria-pressed={selectedId === row.station.pollingStationId}
-                  aria-label={`${row.station.stationNumber} ${row.station.name}, ${KIND_LABEL[row.kind]}, ${row.votes === null ? "no votes" : `${row.votes} votes`}`}
+                  aria-label={`${row.station.stationNumber} ${row.station.name}, ${KIND_LABEL[row.kind]}, ${row.votes === null ? "no votes" : `${row.votes} votes`}${row.share ? `, ${row.share}` : ""}`}
                   onClick={() => setSelectedId(row.station.pollingStationId)}
                 >
-                  <span>{row.station.stationNumber}</span>
-                  <small>{KIND_LABEL[row.kind]}</small>
+                  <span className="cand-tile-no">{row.station.stationNumber}</span>
+                  <span className="cand-tile-name">{row.station.name}</span>
                   <strong>{row.votes === null ? "—" : row.votes}</strong>
+                  <small>{row.share ? `${KIND_LABEL[row.kind]} · ${row.share}` : KIND_LABEL[row.kind]}</small>
                 </button>
               ))}
             </div>
           )}
-          <aside className="cand-legend" aria-label="Station legend">
-            {(["leading", "trailing", "tied", "unreported", "disputed"] as TileKind[]).map((kind) => (
-              <p key={kind}><i className={`is-${kind}`} />{KIND_LABEL[kind]}<strong>{counts[kind]}</strong></p>
-            ))}
-            {counts.reported > 0 ? <p><i className="is-reported" />Reported<strong>{counts.reported}</strong></p> : null}
-          </aside>
         </div>
       </section>
-      {selected ? (
-        <aside className="cand-drawer" aria-label="Polling station details">
-          <header>
-            <div>
-              <strong>{selected.station.stationNumber}</strong>
-              <span>{selected.station.name}</span>
-            </div>
-            <button type="button" onClick={() => setSelectedId("")} aria-label="Close station details">Close</button>
-          </header>
-          <section>
-            <h3>Station</h3>
-            <p>{dashboard?.constituency.code} · {selected.station.halqa}</p>
-            <p>{KIND_LABEL[selected.kind]}</p>
-            <p>{detail?.reportingState?.startsWith("Leading") || detail?.reportingState?.startsWith("Trailing") || detail?.reportingState?.startsWith("Tied") ? "Comparable reported standing" : "Provisional party-reported result"}</p>
-          </section>
-          <section>
-            <h3>Polling agents</h3>
-            <p>Assigned: {selected.station.submittedAt ? detail?.assignedAgent || "Assigned agent not returned" : selected.station.agentName === "—" ? "Unassigned" : selected.station.agentName}</p>
-            <p>Last reported by: {selected.station.submittedAt ? selected.station.agentName : "—"}</p>
-            <p>Latest accepted report: {formatTime(selected.station.submittedAt)}</p>
-          </section>
-          <section>
-            <h3>Contestants</h3>
-            {detailError ? <p>{detailError}</p> : null}
-            {!detail ? <p>Loading contestants…</p> : null}
-            {detail && detail.contestants.length === 0 ? <p>A complete contestant comparison is not available for this station.</p> : null}
-            {detail?.contestants.map((row) => (
-              <div className={`cand-contestant ${row.isOwn ? "is-own" : ""}`} key={row.contestCandidateId}>
-                <div>
-                  <strong>{row.name}</strong>
-                  <span>{row.party}{row.symbol ? ` · ${row.symbol}` : ""}</span>
-                </div>
-                <b>{row.votes === null ? "—" : row.votes}</b>
-                <i style={{ width: `${Math.round(((row.votes || 0) / maxVotes) * 100)}%` }} />
-              </div>
-            ))}
-          </section>
-          <section>
-            <h3>Reporting status</h3>
-            <p>Numerical report: {selected.station.reportingStatus === "reported" ? "Accepted" : "Pending"}</p>
-            <p>Counting: {selected.station.countingStatusLabel}</p>
-            <p>Form-45: {selected.station.form45EvidenceStatus}</p>
-            <p>Verification: {selected.station.verificationStatusLabel || "Not reviewed"}</p>
-            {selected.kind === "disputed" ? <p>Dispute: this station report is disputed. Vote records are unchanged.</p> : null}
-          </section>
-          <section>
-            <h3>Form-45 evidence</h3>
-            {selected.station.submissionId && selected.station.form45EvidenceStatus !== "Form-45 Pending" ? (
-              <Link to={`/candidate/results/${selected.station.pollingStationId}`}>Open authorized evidence</Link>
-            ) : (
-              <p>Pending upload</p>
-            )}
-          </section>
-          <Link className="button primary" to={`/candidate/results/${selected.station.pollingStationId}`}>View Full Details</Link>
-        </aside>
-      ) : null}
       </div>
+      {selected ? (
+        <div className="cand-drawer-layer">
+          <button type="button" className="cand-drawer-scrim" aria-label="Close station details" onClick={() => setSelectedId("")} />
+          <StationDetailDrawer
+            station={selected.station}
+            kind={selected.kind}
+            assignedAgent={detail?.assignedAgent || null}
+            contestants={detail?.contestants || null}
+            detailError={detailError}
+            maxVotes={maxVotes}
+            onClose={() => setSelectedId("")}
+            detailsTo={`/candidate/results/${selected.station.pollingStationId}`}
+          />
+        </div>
+      ) : null}
     </section>
   );
 }

@@ -21,12 +21,20 @@ export class ResultsAggregationService {
   async commandOverview(user: any) {
     if (user.role === UserRole.SUPER_ADMIN) {
       const activity = await this.setupActivity();
-      const [elections, constituencies, organizations, stations] = await Promise.all([
-        this.prisma.election.count(),
-        this.prisma.constituency.count(),
-        this.prisma.organization.count(),
-        this.prisma.pollingStation.count(),
-      ]);
+      const [elections, constituencies, organizations, stations, draftElections, partiesWithInvitedAdmins, constituenciesWithoutStationLinks] =
+        await Promise.all([
+          this.prisma.election.count(),
+          this.prisma.constituency.count(),
+          this.prisma.organization.count(),
+          this.prisma.pollingStation.count(),
+          this.prisma.election.count({ where: { status: ElectionStatus.DRAFT } }),
+          this.prisma.organization.count({
+            where: { users: { some: { role: UserRole.PARTY_ADMIN, status: AccountStatus.INVITED } } },
+          }),
+          this.prisma.constituency.count({
+            where: { contests: { none: { stationLinks: { some: {} } } } },
+          }),
+        ]);
       const election = await this.prisma.election.findFirst({ orderBy: { date: 'desc' } });
       return {
         kind: 'platform',
@@ -39,6 +47,11 @@ export class ResultsAggregationService {
           { label: 'Constituencies', value: String(constituencies), helper: 'Includes labelled synthetic seats', tone: 'neutral' },
           { label: 'Organizations', value: String(organizations), helper: 'Political parties', tone: 'neutral' },
           { label: 'Polling stations', value: String(stations), helper: 'Shared geographic references', tone: 'neutral' },
+        ],
+        unfinished: [
+          { key: 'draftElections', label: 'Draft elections', value: String(draftElections) },
+          { key: 'partiesWithInvitedAdmins', label: 'Parties with invited admins', value: String(partiesWithInvitedAdmins) },
+          { key: 'constituenciesWithoutStationLinks', label: 'Constituencies without stations', value: String(constituenciesWithoutStationLinks) },
         ],
         contests: [],
         activity,

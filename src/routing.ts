@@ -61,10 +61,8 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { section: "Workspace", label: "Overview", icon: "home", to: "/party-admin/dashboard", end: true },
     { label: "Elections", icon: "elections", to: "/party-admin/elections" },
     { label: "Candidates", icon: "candidates", to: "/party-admin/candidates" },
-    { label: "Election Contestants", icon: "clipboard", to: "/party-admin/contestants" },
+    { label: "Ballot list", icon: "clipboard", to: "/party-admin/contestants" },
     { label: "Polling Stations", icon: "stations", to: "/party-admin/stations" },
-    { section: "Operations", label: "Results", icon: "activity", to: "/party-admin/results" },
-    { label: "Verification", icon: "verification", to: "/party-admin/verification" },
     { section: "Administration", label: "Activity Log", icon: "clipboard", to: "/party-admin/activity-log" },
   ],
   CANDIDATE: [
@@ -117,15 +115,20 @@ export function breadcrumbLabel(pathname: string): { to: string; label: string }
       .find((item) => item.to === acc);
     const extra: Record<string, string> = {
       "/party-admin/candidates/create": "Add Candidate",
+      "/party-admin/contestants/new": "Add contestant",
+      "/party-admin/contestants/import": "Import",
       "/candidate/agents/create": "Add Agent",
       "/super-admin/stations": "Polling Stations",
       "/candidate/profile": "Profile",
       "/super-admin/parties/create": "Add party",
       "/agent/submit-votes": "Submit votes",
     };
+    const stationDetail = acc.startsWith("/candidate/stations/") && /^[0-9a-f-]{36}$/i.test(part);
+    const resultDetail = acc.startsWith("/candidate/results/") && /^[0-9a-f-]{36}$/i.test(part);
+    const contestantEdit = acc.startsWith("/party-admin/contestants/") && /^[0-9a-f-]{36}$/i.test(part);
     crumbs.push({
       to: acc,
-      label: extra[acc] || known?.label || part.replace(/-/g, " "),
+      label: extra[acc] || known?.label || (stationDetail || resultDetail ? "Station" : contestantEdit ? "Edit" : part.replace(/-/g, " ")),
     });
   }
   return crumbs;

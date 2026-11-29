@@ -1,8 +1,13 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
 import { api } from "./api";
 
-export function AddPartyForm({ notify }: { notify: (msg: string) => void }) {
+export function AddPartyForm({
+  notify,
+  onCreated,
+}: {
+  notify: (msg: string) => void;
+  onCreated?: () => void;
+}) {
   const [code, setCode] = useState("");
   const [name, setName] = useState("");
   const [symbol, setSymbol] = useState("");
@@ -12,7 +17,6 @@ export function AddPartyForm({ notify }: { notify: (msg: string) => void }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState("");
-  const [success, setSuccess] = useState<{ username: string; status: string; message: string } | null>(null);
 
   function validate() {
     if (!code.trim()) return "Party code is required.";
@@ -28,7 +32,6 @@ export function AddPartyForm({ notify }: { notify: (msg: string) => void }) {
     const problem = validate();
     setFieldError(problem);
     setError("");
-    setSuccess(null);
     if (problem) return;
     try {
       setSubmitting(true);
@@ -40,18 +43,8 @@ export function AddPartyForm({ notify }: { notify: (msg: string) => void }) {
         adminEmail: adminEmail.trim().toLowerCase(),
         adminPhone: adminPhone.trim() || undefined,
       });
-      setSuccess({
-        username: res.partyAdmin?.username || "",
-        status: res.partyAdmin?.status || "",
-        message: res.message || "Party saved.",
-      });
       notify(res.message || "Party saved.");
-      setCode("");
-      setName("");
-      setSymbol("");
-      setAdminName("");
-      setAdminEmail("");
-      setAdminPhone("");
+      onCreated?.();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Could not create party.";
       setError(message);
@@ -62,61 +55,46 @@ export function AddPartyForm({ notify }: { notify: (msg: string) => void }) {
   }
 
   return (
-    <section className="sa-portal ops-panel">
-      <div className="sa-portal-head">
-        <div>
-          <h2>Add party</h2>
-          <p>
-            Create a political party and its first Party Admin. A welcome email with a one-time temporary password is
-            sent to the admin — credentials are not shown here.
-          </p>
-        </div>
-        <div className="sa-head-actions">
-          <Link className="button secondary" to="/super-admin/parties">
-            Back to directory
-          </Link>
-        </div>
+    <form className="agent-drawer-form" onSubmit={onSubmit} noValidate>
+      <label>
+        <span>Party code</span>
+        <input required value={code} onChange={(e) => setCode(e.target.value)} placeholder="PTI, PMLN, PPP" />
+      </label>
+      <label>
+        <span>Organization name</span>
+        <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Full party name" />
+      </label>
+      <label>
+        <span>Official symbol (optional)</span>
+        <input value={symbol} onChange={(e) => setSymbol(e.target.value)} placeholder="Bat, Tiger, Arrow" />
+      </label>
+      <label>
+        <span>Admin full name</span>
+        <input required value={adminName} onChange={(e) => setAdminName(e.target.value)} autoComplete="name" />
+      </label>
+      <label>
+        <span>Admin email</span>
+        <input type="email" required value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} autoComplete="email" />
+      </label>
+      <label>
+        <span>Admin phone (optional)</span>
+        <input type="tel" value={adminPhone} onChange={(e) => setAdminPhone(e.target.value)} />
+      </label>
+      {fieldError ? (
+        <p className="form-note" role="alert">
+          {fieldError}
+        </p>
+      ) : null}
+      {error ? (
+        <p className="form-note" role="alert">
+          {error}
+        </p>
+      ) : null}
+      <div className="sa-modal-footer">
+        <button className="button primary" type="submit" disabled={submitting}>
+          {submitting ? "Saving…" : "Create party & admin"}
+        </button>
       </div>
-      <form className="form-grid" style={{ padding: "1rem 1.25rem 1.5rem" }} onSubmit={onSubmit} noValidate>
-        <label>
-          <span>Party code</span>
-          <input required value={code} onChange={(e) => setCode(e.target.value)} placeholder="PTI, PMLN, PPP" />
-        </label>
-        <label>
-          <span>Organization name</span>
-          <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Full party name" />
-        </label>
-        <label className="full">
-          <span>Official symbol (optional)</span>
-          <input value={symbol} onChange={(e) => setSymbol(e.target.value)} placeholder="Bat, Tiger, Arrow" />
-        </label>
-        <label>
-          <span>Admin full name</span>
-          <input required value={adminName} onChange={(e) => setAdminName(e.target.value)} autoComplete="name" />
-        </label>
-        <label>
-          <span>Admin email</span>
-          <input type="email" required value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} autoComplete="email" />
-        </label>
-        <label>
-          <span>Admin phone (optional)</span>
-          <input type="tel" value={adminPhone} onChange={(e) => setAdminPhone(e.target.value)} />
-        </label>
-        {fieldError ? <p role="alert">{fieldError}</p> : null}
-        {error ? <p role="alert">{error}</p> : null}
-        {success ? (
-          <p role="status">
-            {success.message} Admin username: <strong>{success.username || "—"}</strong>. Account setup:{" "}
-            <strong>{success.status === "INVITED" ? "Pending setup" : success.status}</strong>. The temporary password
-            was emailed and is not displayed.
-          </p>
-        ) : null}
-        <div className="sa-modal-footer">
-          <button className="button primary" type="submit" disabled={submitting}>
-            {submitting ? "Saving…" : "Create party & admin"}
-          </button>
-        </div>
-      </form>
-    </section>
+    </form>
   );
 }

@@ -271,9 +271,7 @@ export class ResultsService {
     if (!link || assignment.pollingStation.constituencyId !== assignment.contest.constituencyId) {
       throw new BadRequestException('This station is not part of the assigned contest.');
     }
-    if (assignment.contest.constituency.election.status !== ElectionStatus.POLLING_ACTIVE) {
-      throw new BadRequestException('This election is not open for result submission.');
-    }
+    this.assertOpenForResults(assignment.contest.constituency.election.status);
 
     try {
       const created = await this.prisma.$transaction(async (tx) => {
@@ -2675,6 +2673,14 @@ export class ResultsService {
     return this.resolvePartyAssignment(user, assignment.id);
   }
 
+  private assertOpenForResults(status: ElectionStatus) {
+    if (status === ElectionStatus.SCHEDULED || status === ElectionStatus.POLLING_ACTIVE) return;
+    if (status === ElectionStatus.DRAFT) {
+      throw new BadRequestException('This election is still a draft.');
+    }
+    throw new BadRequestException('This election is closed.');
+  }
+
   private async assertEligible(user: any, dto: SubmitResultDto, correction = false) {
     if (!correction) this.assertAgent(user);
     if (user.organization?.status !== AccountStatus.ACTIVE) {
@@ -2702,9 +2708,7 @@ export class ResultsService {
     if (!link || link.pollingStation.constituencyId !== link.contest.constituencyId) {
       throw new BadRequestException('This station is not part of the selected contest.');
     }
-    if (link.contest.constituency.election.status !== ElectionStatus.POLLING_ACTIVE) {
-      throw new BadRequestException('This election is not open for result submission.');
-    }
+    this.assertOpenForResults(link.contest.constituency.election.status);
     const ids = dto.votes.map((vote) => vote.contestCandidateId);
     if (new Set(ids).size !== ids.length) throw new BadRequestException('Each candidate may be entered once.');
     const expected = new Set(link.contest.candidates.map((candidate) => candidate.id));
@@ -2773,9 +2777,7 @@ export class ResultsService {
     if (!link || assignment.pollingStation.constituencyId !== assignment.contest.constituencyId) {
       throw new BadRequestException('This station is not part of the assigned contest.');
     }
-    if (assignment.contest.constituency.election.status !== ElectionStatus.POLLING_ACTIVE) {
-      throw new BadRequestException('This election is not open for result submission.');
-    }
+    this.assertOpenForResults(assignment.contest.constituency.election.status);
     return { assignment, contestCandidate };
   }
 

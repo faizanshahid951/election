@@ -61,9 +61,7 @@ export class AdminService {
     const adminEmail = dto.adminEmail.trim().toLowerCase();
     const adminPhone = dto.adminPhone?.trim() || null;
     const existingUser = await this.prisma.user.findFirst({
-      where: {
-        OR: [{ email: adminEmail }, ...(adminPhone ? [{ phone: adminPhone }] : [])],
-      },
+      where: { email: adminEmail },
     });
     if (existingUser) {
       throw new ConflictException(`User with email '${dto.adminEmail}' already exists.`);
@@ -366,9 +364,9 @@ export class AdminService {
     });
     if (existingOrg) throw new ConflictException('A political party with this code or name already exists.');
     const existingUser = await this.prisma.user.findFirst({
-      where: { OR: [{ email: request.email }, ...(request.phone ? [{ phone: request.phone }] : [])] },
+      where: { email: request.email },
     });
-    if (existingUser) throw new ConflictException('An account with this email or phone number already exists.');
+    if (existingUser) throw new ConflictException('An account with this email already exists.');
     const canLoginNow = Boolean(request.passwordHash);
     const placeholderHash = request.passwordHash || await argon2.hash(crypto.randomBytes(32).toString('hex'));
     const rawToken = canLoginNow ? null : crypto.randomBytes(32).toString('hex');
