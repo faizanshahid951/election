@@ -85,7 +85,7 @@ export class RegistryService {
       q,
       this.db.election.findMany({
         where,
-        orderBy: [{ date: "desc" }, { id: "asc" }],
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
         skip: (q.page - 1) * q.limit,
         take: q.limit,
         ...(id
