@@ -25,6 +25,9 @@ type Batch = {
   rows: PreviewRow[];
 };
 const agentSelect = { id: true, fullName: true, email: true };
+function voterCapMessage(stationTotal: number, constituencyTotal: number) {
+  return `Polling station registered voters (${stationTotal}) cannot exceed this constituency's registered voters (${constituencyTotal}).`;
+}
 @Injectable()
 export class StationsService {
   constructor(private db: PrismaService) {}
@@ -149,6 +152,41 @@ export class StationsService {
     if (u.role !== "SUPER_ADMIN")
       throw new ForbiddenException("Only Super Admin can create or change master polling stations.");
   }
+  private async assertVoterCap(
+    tx: Tx,
+    constituencyId: string,
+    changes: { stationId?: string; registeredVoters: number }[],
+  ) {
+    const seat = await tx.constituency.findUniqueOrThrow({
+      where: { id: constituencyId },
+      select: { registeredVoters: true },
+    });
+    const stations = await tx.pollingStation.findMany({
+      where: { constituencyId },
+      select: { id: true, registeredVoters: true },
+    });
+    const totals = new Map(stations.map((station) => [station.id, station.registeredVoters]));
+    let added = 0;
+    for (const change of changes) {
+      if (change.stationId && totals.has(change.stationId)) totals.set(change.stationId, change.registeredVoters);
+      else added += change.registeredVoters;
+    }
+    const sum = [...totals.values()].reduce((total, voters) => total + voters, 0) + added;
+    if (sum > seat.registeredVoters) throw new BadRequestException(voterCapMessage(sum, seat.registeredVoters));
+  }
+  private markVoterCap(
+    constituencyTotal: number,
+    existing: { stationNumber: string; registeredVoters: number }[],
+    rows: PreviewRow[],
+  ) {
+    const known = new Set(existing.map((station) => station.stationNumber));
+    let sum = existing.reduce((total, station) => total + station.registeredVoters, 0);
+    for (const row of rows) {
+      if (row.errors.length || known.has(row.data.stationNumber)) continue;
+      sum += row.data.registeredVoters ?? 0;
+      if (sum > constituencyTotal) row.errors.push(voterCapMessage(sum, constituencyTotal));
+    }
+  }
   private async storeStation(
     tx: Tx,
     u: Actor,
@@ -195,20 +233,31 @@ export class StationsService {
   }
   create(u: Actor, id: string, data: StationFields) {
     this.assertMasterManager(u);
-    return this.transaction(async (tx) =>
-      this.storeStation(tx, u, await this.contest(tx, u, id, true), data),
-    );
+    return this.transaction(async (tx) => {
+      const contest = await this.contest(tx, u, id, true);
+      const stationNumber = data.stationNumber.trim();
+      const existing = await tx.pollingStation.findUnique({
+        where: { constituencyId_stationNumber: { constituencyId: contest.constituencyId, stationNumber } },
+      });
+      if (!existing)
+        await this.assertVoterCap(tx, contest.constituencyId, [{ registeredVoters: data.registeredVoters ?? 0 }]);
+      return this.storeStation(tx, u, contest, data);
+    });
   }
   edit(u: Actor, id: string, stationId: string, data: EditStation) {
     this.assertMasterManager(u);
     return this.transaction(async (tx) => {
       const c = await this.contest(tx, u, id, true);
-      if (
-        !(await tx.pollingStation.findFirst({
-          where: { id: stationId, ...this.stationScope(id, c.constituencyId) },
-        }))
-      )
-        throw new NotFoundException();
+      const current = await tx.pollingStation.findFirst({
+        where: { id: stationId, ...this.stationScope(id, c.constituencyId) },
+      });
+      if (!current) throw new NotFoundException();
+      await this.assertVoterCap(tx, c.constituencyId, [
+        {
+          stationId,
+          registeredVoters: data.registeredVoters !== undefined ? data.registeredVoters : current.registeredVoters,
+        },
+      ]);
       const result = await tx.pollingStation.update({ where: { id: stationId }, data });
       await this.audit(tx, u, "STATION_UPDATED", "PollingStation", stationId, { contestId: id });
       return result;
@@ -284,10 +333,7 @@ export class StationsService {
     const c = await this.contest(this.db, u, id, true);
     const rows = await readStations(file);
     const stations = await this.db.pollingStation.findMany({
-      where: {
-        constituencyId: c.constituencyId,
-        stationNumber: { in: rows.map((r) => r.data.stationNumber).filter(Boolean) },
-      },
+      where: { constituencyId: c.constituencyId },
     });
     const byNumber = new Map(stations.map((s) => [s.stationNumber, s]));
     const emails = rows.map((r) => r.data.agentEmail).filter(Boolean);
@@ -314,6 +360,7 @@ export class StationsService {
       )
         row.errors.push("Agent is unavailable for assignment.");
     }
+    this.markVoterCap(c.constituency.registeredVoters, stations, rows);
     const batch: Batch = {
       contestId: id,
       organizationId: u.organizationId,
@@ -370,6 +417,18 @@ export class StationsService {
         throw new NotFoundException();
       if (batch.rows.some((r) => r.errors.length))
         throw new BadRequestException("Correct row errors and upload again.");
+      const known = new Set(
+        (
+          await tx.pollingStation.findMany({
+            where: { constituencyId: c.constituencyId },
+            select: { stationNumber: true },
+          })
+        ).map((station) => station.stationNumber),
+      );
+      const additions = batch.rows
+        .filter((row) => !known.has(row.data.stationNumber))
+        .map((row) => ({ registeredVoters: row.data.registeredVoters ?? 0 }));
+      if (additions.length) await this.assertVoterCap(tx, c.constituencyId, additions);
       if (
         await tx.auditLog.findFirst({
           where: { entityType: "StationImport", entityId: batchId, action: "IMPORT_CONFIRMED" },

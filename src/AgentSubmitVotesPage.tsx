@@ -84,6 +84,7 @@ type CountingStatusResponse = {
   constituency: string;
   pollingStationNumber: string;
   pollingStationName: string;
+  registeredVoters?: number;
   assignedCandidate: string;
   contestId: string;
   stationId: string;
@@ -164,6 +165,11 @@ function affiliationText(row: CountingContestant) {
 
 function voteText(value: number | null | undefined) {
   return value === null || value === undefined ? "Not reported" : String(value);
+}
+
+function stationVoteCap(reported: number, registered: number | null | undefined) {
+  if (typeof registered !== "number" || reported <= registered) return "";
+  return `Reported votes (${reported}) cannot exceed this polling station's registered voters (${registered}).`;
 }
 
 function collectAdditions(rows: CountingContestant[], raw: Record<string, string>) {
@@ -688,6 +694,15 @@ export function AgentSubmitVotesPage() {
       setFieldError(parsed.message);
       return;
     }
+    const projected = contestantRows.reduce((total, row) => {
+      const change = parsed.changes.find((item) => item.row.id === row.id);
+      return total + (change ? change.updated : row.cumulativeVotes ?? 0);
+    }, 0);
+    const capMessage = stationVoteCap(projected, counting?.registeredVoters);
+    if (capMessage) {
+      setFieldError(capMessage);
+      return;
+    }
     setFieldError("");
     setSubmitError("");
     setStep("review");
@@ -698,6 +713,16 @@ export function AgentSubmitVotesPage() {
     const parsed = collectAdditions(contestantRows, additions);
     if (!parsed.ok) {
       setFieldError(parsed.message);
+      setStep("form");
+      return;
+    }
+    const projected = contestantRows.reduce((total, row) => {
+      const change = parsed.changes.find((item) => item.row.id === row.id);
+      return total + (change ? change.updated : row.cumulativeVotes ?? 0);
+    }, 0);
+    const capMessage = stationVoteCap(projected, counting?.registeredVoters);
+    if (capMessage) {
+      setSubmitError(capMessage);
       setStep("form");
       return;
     }
@@ -753,6 +778,11 @@ export function AgentSubmitVotesPage() {
       setCompleteError("Accepted result version is missing. Refresh and try again.");
       return;
     }
+    const capMessage = stationVoteCap(finalReview.totalValidCandidateVotes, counting?.registeredVoters);
+    if (capMessage) {
+      setCompleteError(capMessage);
+      return;
+    }
     setCompleting(true);
     setCompleteError("");
     setCompleteMessage("");
@@ -805,6 +835,15 @@ export function AgentSubmitVotesPage() {
       setCorrectFieldError("The corrected count is the same as the accepted count.");
       return;
     }
+    const projected = correctionRows.reduce(
+      (total, row) => total + (row.id === contestant.id ? parsed.value : row.cumulativeVotes ?? 0),
+      0,
+    );
+    const capMessage = stationVoteCap(projected, counting?.registeredVoters);
+    if (capMessage) {
+      setCorrectFieldError(capMessage);
+      return;
+    }
     const reason = correctReason.trim();
     if (reason.length < 3) {
       setCorrectFieldError("Enter a reason of at least 3 characters.");
@@ -826,6 +865,16 @@ export function AgentSubmitVotesPage() {
     const reason = correctReason.trim();
     if (reason.length < 3) {
       setCorrectFieldError("Enter a reason of at least 3 characters.");
+      setCorrectStep("form");
+      return;
+    }
+    const projected = correctionRows.reduce(
+      (total, row) => total + (row.id === correctContestantId ? parsed.value : row.cumulativeVotes ?? 0),
+      0,
+    );
+    const capMessage = stationVoteCap(projected, counting.registeredVoters);
+    if (capMessage) {
+      setCorrectFieldError(capMessage);
       setCorrectStep("form");
       return;
     }
@@ -1071,6 +1120,12 @@ export function AgentSubmitVotesPage() {
               <span>Votes</span>
               <strong>{reportedAny ? totalReported : "Not reported"}</strong>
             </span>
+            {typeof counting?.registeredVoters === "number" ? (
+              <span className="agent-pill">
+                <span>Registered voters</span>
+                <strong>{counting.registeredVoters}</strong>
+              </span>
+            ) : null}
             <span className={`agent-pill${form45Status.tone ? ` ${form45Status.tone}` : ""}${form45Status.label === "Uploaded" ? " is-ok" : ""}`}>
               <span>Form-45</span>
               <strong>{form45Status.label}</strong>

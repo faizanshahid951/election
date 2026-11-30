@@ -436,7 +436,18 @@ export class RegistryService {
     if (input.assembly !== undefined) data.assembly = input.assembly;
     if (input.province !== undefined) data.province = input.province;
     if (input.district !== undefined) data.district = input.district.trim();
-    if (input.registeredVoters !== undefined) data.registeredVoters = input.registeredVoters;
+    if (input.registeredVoters !== undefined) {
+      const stations = await tx.pollingStation.aggregate({
+        where: { constituencyId: id },
+        _sum: { registeredVoters: true },
+      });
+      const stationTotal = stations._sum.registeredVoters ?? 0;
+      if (input.registeredVoters < stationTotal)
+        throw new BadRequestException(
+          `Polling station registered voters (${stationTotal}) cannot exceed this constituency's registered voters (${input.registeredVoters}).`,
+        );
+      data.registeredVoters = input.registeredVoters;
+    }
     return tx.constituency.update({ where: { id }, data });
   }
   private async lockContest(tx: Tx, constituencyId: string) {

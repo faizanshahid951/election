@@ -10,6 +10,7 @@ type Context = {
     id: string;
     code: string;
     name: string;
+    registeredVoters: number;
     election: { id: string; title: string; status: string };
   };
 };
@@ -331,6 +332,15 @@ function StationPanel({
             .filter(([, v]) => v !== "")
             .map(([k, v]) => [k, numeric.includes(k) ? Number(v) : String(v).trim()]),
         );
+        const typed = data.registeredVoters;
+        const next = typeof typed === "number" ? typed : station ? station.registeredVoters : 0;
+        const others = stations.reduce((total, row) => total + (row.id === station?.id ? 0 : row.registeredVoters || 0), 0);
+        const sum = others + next;
+        const cap = context.constituency.registeredVoters || 0;
+        if (sum > cap)
+          throw new Error(
+            `Polling station registered voters (${sum}) cannot exceed this constituency's registered voters (${cap}).`,
+          );
         if (station) await api.patch(base + "/stations/" + station.id, data);
         else await api.post(base + "/stations", data);
         saved("Station saved.");

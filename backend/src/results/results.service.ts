@@ -291,6 +291,7 @@ export class ResultsService {
             'An accepted party-reported candidate vote already exists for this party, contest, and station.',
           );
         }
+        await this.assertStationVoteCap(tx, assignment.pollingStationId, dto.votesReceived);
         const rosterVersionId = await this.publication.stampNewSubmission(
           tx,
           user.id,
@@ -431,6 +432,13 @@ export class ResultsService {
         if (cumulative > 100_000_000) {
           throw new BadRequestException('That vote count is too large to submit.');
         }
+        const combinedById = new Map<string, number>();
+        for (const entry of latest.voteEntries) {
+          combinedById.set(entry.contestCandidateId, (combinedById.get(entry.contestCandidateId) || 0) + entry.votesReceived);
+        }
+        combinedById.set(contestCandidate.id, cumulative);
+        const combined = [...combinedById.values()].reduce((total, votes) => total + votes, 0);
+        await this.assertStationVoteCap(tx, assignment.pollingStationId, combined);
         await tx.resultSubmission.update({
           where: { id: latest.id },
           data: { isLatestAccepted: false, numericalStatus: NumericalStatus.SUPERSEDED },
@@ -601,6 +609,7 @@ export class ResultsService {
         const totalAdded = lines.reduce((total, row) => total + (row.added ?? 0), 0);
         const previousSum = snapshot.reduce((total, row) => total + (row.previous ?? 0), 0);
         const resultingSum = snapshot.reduce((total, row) => total + row.resulting, 0);
+        await this.assertStationVoteCap(tx, assignment.pollingStationId, resultingSum);
         const ownLine = snapshot.find((row) => row.contestantId === contestCandidate.id);
         if (latest) {
           await tx.resultSubmission.update({
@@ -792,6 +801,7 @@ export class ResultsService {
       constituency: `${assignment.contest.constituency.code} · ${assignment.contest.constituency.name}`,
       pollingStationNumber: assignment.pollingStation.stationNumber,
       pollingStationName: assignment.pollingStation.name,
+      registeredVoters: assignment.pollingStation.registeredVoters,
       assignedCandidate: contestCandidate.candidateName,
       contestId: assignment.contestId,
       stationId: assignment.pollingStationId,
@@ -857,6 +867,8 @@ export class ResultsService {
       if (latest.id !== dto.expectedResultId || latest.version !== dto.expectedVersion) {
         throw new ConflictException(COUNTING_VERSION_CONFLICT);
       }
+      const reportedTotal = latest.voteEntries.reduce((total, entry) => total + entry.votesReceived, 0);
+      await this.assertStationVoteCap(tx, assignment.pollingStationId, reportedTotal);
       const votes = latest.voteEntries
         .filter((entry) => entry.contestCandidateId === contestCandidate.id)
         .reduce((total, entry) => total + entry.votesReceived, 0);
@@ -1015,6 +1027,7 @@ export class ResultsService {
         }
         const lines = contestants.map((row) => ({ contestantId: row.id, votes: previous.get(row.id)! }));
         const total = lines.reduce((sum, line) => sum + line.votes, 0);
+        await this.assertStationVoteCap(tx, assignment.pollingStationId, total);
         const rosterVersionId = await this.publication.stampNewSubmission(tx, user.id, user.organizationId, assignment.contestId);
         const row = await tx.resultSubmission.create({
           data: {
@@ -1278,6 +1291,7 @@ export class ResultsService {
           votesReceived: entry.contestCandidateId === dto.contestantId ? dto.correctedVotes : entry.votesReceived,
         }));
         const total = nextEntries.reduce((sum, entry) => sum + entry.votesReceived, 0);
+        await this.assertStationVoteCap(tx, assignment.pollingStationId, total);
         await tx.resultSubmission.update({
           where: { id: latest.id },
           data: { isLatestAccepted: false, numericalStatus: NumericalStatus.SUPERSEDED },
@@ -1388,6 +1402,11 @@ export class ResultsService {
     const current = finalResult.voteEntries.find((entry) => entry.contestCandidateId === dto.contestantId);
     if (!current) throw new BadRequestException('That contestant is not on the accepted final snapshot.');
     if (current.votesReceived === dto.correctedVotes) throw new BadRequestException('The corrected count is the same as the accepted count.');
+    const projected = finalResult.voteEntries.reduce(
+      (sum, entry) => sum + (entry.contestCandidateId === dto.contestantId ? dto.correctedVotes : entry.votesReceived),
+      0,
+    );
+    await this.assertStationVoteCap(this.prisma, assignment.pollingStationId, projected);
     await this.prisma.auditLog.create({
       data: {
         userId: user.id,
@@ -1503,6 +1522,7 @@ export class ResultsService {
         votesReceived: entry.contestCandidateId === request.contestantId ? request.correctedCount : entry.votesReceived,
       }));
       const total = nextEntries.reduce((sum, entry) => sum + entry.votesReceived, 0);
+      await this.assertStationVoteCap(tx, request.pollingStationId, total);
       const figures = form45Discrepancy({
         candidateTotal: total,
         form45ValidVotes: finalResult.form45ValidVotes,
@@ -2171,6 +2191,24 @@ export class ResultsService {
     if (status === CountingStatus.COMPLETED) return 'Counting Completed';
     if (status === CountingStatus.IN_PROGRESS) return 'Counting In Progress';
     return 'Not Started';
+  }
+
+  private voteCapMessage(reported: number, registered: number) {
+    return `Reported votes (${reported}) cannot exceed this polling station's registered voters (${registered}).`;
+  }
+
+  private async assertStationVoteCap(
+    tx: Prisma.TransactionClient | PrismaService,
+    pollingStationId: string,
+    reported: number,
+  ) {
+    const station = await tx.pollingStation.findUniqueOrThrow({
+      where: { id: pollingStationId },
+      select: { registeredVoters: true },
+    });
+    if (reported > station.registeredVoters) {
+      throw new BadRequestException(this.voteCapMessage(reported, station.registeredVoters));
+    }
   }
 
   private async lockPartyStation(
