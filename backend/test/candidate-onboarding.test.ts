@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { readSetCookies, sessionHeaders } from './helpers/session-cookie';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -91,9 +92,13 @@ async function main() {
   if (!saPassword) throw new Error('SUPER_ADMIN_PASSWORD required');
 
   console.log('[Test] Existing account compatibility');
-  const sa = await login(defaultBase, saEmail, saPassword);
+  const saRes = await axios.post(`${defaultBase}/auth/login`, { emailOrPhone: saEmail, password: saPassword });
+  const sa = saRes.data;
   if (sa.mustChangePassword) throw new Error('Super Admin must not require password setup');
-  if (!sa.accessToken || !sa.refreshToken) throw new Error('Super Admin login must issue a normal session');
+  const saCookies = readSetCookies(saRes);
+  if (!sa.accessToken || sa.refreshToken || !saCookies.ec_refresh) {
+    throw new Error('Super Admin login must issue a cookie session and no JSON refresh token');
+  }
   console.log('[PASS] Existing Super Admin login unchanged');
 
   const suffix = Date.now().toString().slice(-8);
@@ -247,7 +252,7 @@ async function main() {
       { headers: { Authorization: `Bearer ${setupByUsername.setupToken}` } },
     );
     if (changed.data.mustChangePassword) throw new Error('Setup still required after password change');
-    if (!changed.data.accessToken || !changed.data.refreshToken) {
+    if (!changed.data.accessToken || changed.data.refreshToken || !readSetCookies(changed).ec_refresh) {
       throw new Error('Normal session must start only after password setup');
     }
     if (changed.data.user.status !== 'ACTIVE') throw new Error('Candidate should be ACTIVE after setup');

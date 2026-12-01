@@ -221,8 +221,7 @@ export function ChangePasswordPage() {
     setError(null);
     try {
       const res = await api.post("/auth/change-password", { password, confirmPassword: confirm });
-      authStorage.setToken(res.accessToken);
-      authStorage.setRefresh(res.refreshToken);
+      authStorage.setToken(res.accessToken, res.session);
       authStorage.setUser({ ...res.user, mustChangePassword: false });
       setUser({ ...res.user, mustChangePassword: false });
       navigate(ROLE_HOME[res.user.role as Role], { replace: true });

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, authStorage } from "./api";
+import { clearAgentDraft, loadAgentDraft, saveAgentDraft } from "./agentDraft";
 import { useAuth } from "./AuthContext";
 import { Icon } from "./Icon";
 
@@ -388,10 +389,11 @@ type FinalReview = {
 export function AgentSubmitVotesPage() {
   const { user } = useAuth();
   const profile = user || authStorage.getUser();
+  const restored = useRef(user ? loadAgentDraft(user.id) : null).current;
   const [assignments, setAssignments] = useState<Assignment[]>([]);
   const [submissions, setSubmissions] = useState<PartySubmission[]>([]);
-  const [assignmentId, setAssignmentId] = useState("");
-  const [additions, setAdditions] = useState<Record<string, string>>({});
+  const [assignmentId, setAssignmentId] = useState(restored?.assignmentId || "");
+  const [additions, setAdditions] = useState<Record<string, string>>(restored?.additions || {});
   const [step, setStep] = useState<Step>("form");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -403,9 +405,9 @@ export function AgentSubmitVotesPage() {
   const [photoPreview, setPhotoPreview] = useState("");
   const [photoError, setPhotoError] = useState("");
   const [photoMessage, setPhotoMessage] = useState("");
-  const [form45Valid, setForm45Valid] = useState("");
-  const [form45Excluded, setForm45Excluded] = useState("");
-  const [form45Polled, setForm45Polled] = useState("");
+  const [form45Valid, setForm45Valid] = useState(restored?.form45Valid || "");
+  const [form45Excluded, setForm45Excluded] = useState(restored?.form45Excluded || "");
+  const [form45Polled, setForm45Polled] = useState(restored?.form45Polled || "");
   const [figureMessage, setFigureMessage] = useState("");
   const [figureError, setFigureError] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
@@ -419,13 +421,54 @@ export function AgentSubmitVotesPage() {
   const [finalReview, setFinalReview] = useState<FinalReview | null>(null);
   const [acceptedReview, setAcceptedReview] = useState<FinalReview | null>(null);
   const [correctStep, setCorrectStep] = useState<CorrectStep>("idle");
-  const [correctContestantId, setCorrectContestantId] = useState("");
-  const [correctedVotes, setCorrectedVotes] = useState("");
-  const [correctReason, setCorrectReason] = useState("");
+  const [correctContestantId, setCorrectContestantId] = useState(restored?.correctContestantId || "");
+  const [correctedVotes, setCorrectedVotes] = useState(restored?.correctedVotes || "");
+  const [correctReason, setCorrectReason] = useState(restored?.correctReason || "");
   const [correctFieldError, setCorrectFieldError] = useState("");
   const [correctError, setCorrectError] = useState("");
   const [correctMessage, setCorrectMessage] = useState("");
   const [correcting, setCorrecting] = useState(false);
+  const draftDirty = Boolean(
+    Object.values(additions).some((value) => value.trim()) ||
+    form45Valid ||
+    form45Excluded ||
+    form45Polled ||
+    correctedVotes ||
+    correctReason,
+  );
+  useEffect(() => {
+    if (!user) return;
+    saveAgentDraft({
+      userId: user.id,
+      assignmentId,
+      additions,
+      form45Valid,
+      form45Excluded,
+      form45Polled,
+      correctedVotes,
+      correctReason,
+      correctContestantId,
+    });
+  }, [
+    user,
+    assignmentId,
+    additions,
+    form45Valid,
+    form45Excluded,
+    form45Polled,
+    correctedVotes,
+    correctReason,
+    correctContestantId,
+  ]);
+  useEffect(() => {
+    if (!draftDirty) return;
+    const onLeave = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", onLeave);
+    return () => window.removeEventListener("beforeunload", onLeave);
+  }, [draftDirty]);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const assignmentIdRef = useRef(assignmentId);
   assignmentIdRef.current = assignmentId;
@@ -743,6 +786,7 @@ export function AgentSubmitVotesPage() {
       setFieldError("");
       setStep("form");
       setCompleteMessage(saved.message || "Provisional votes added.");
+      if (user) clearAgentDraft(user.id);
       await load();
       if (assignment.id) await refreshCounting(assignment.id);
     } catch (err: unknown) {
@@ -797,6 +841,7 @@ export function AgentSubmitVotesPage() {
       setAcceptedReview(result);
       setCompleteOpen(false);
       setCompleteMessage(result.message || "Final station result accepted. New vote additions are now locked.");
+      if (user) clearAgentDraft(user.id);
       const finalId = result.submissionId || result.id;
       if (pendingPhoto && finalId) await uploadPhoto(finalId, pendingPhoto);
       await load();
@@ -908,6 +953,7 @@ export function AgentSubmitVotesPage() {
       setCorrectContestantId("");
       setCorrectedVotes("");
       setCorrectReason("");
+      if (user) clearAgentDraft(user.id);
       setCorrectMessage(
         finalLocked
           ? "Final correction requested. A party admin must approve it before the result changes. Additions stay locked."

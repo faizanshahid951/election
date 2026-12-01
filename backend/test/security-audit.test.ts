@@ -1,4 +1,5 @@
 import axios from 'axios';
+import { readSetCookies, sessionHeaders } from './helpers/session-cookie';
 import { PrismaClient, AccountStatus } from '@prisma/client';
 import * as fs from 'fs';
 import { forceActivateUser } from './helpers/force-activate';
@@ -141,32 +142,41 @@ async function runSecurityAudit() {
     emailOrPhone: `admin_a_${suffix}@alpha.pk`,
     password: 'Password123!Secure',
   });
-  const origRefreshToken = freshLogin.data.refreshToken;
+  if (freshLogin.data.refreshToken) throw new Error('Refresh token must not be returned in JSON');
+  const originalCookies = readSetCookies(freshLogin);
+  if (!originalCookies.ec_refresh?.flags.toLowerCase().includes('httponly')) {
+    throw new Error('Refresh cookie must be HttpOnly');
+  }
 
   // Legitimate rotation
-  const rotated = await axios.post(baseURL + '/auth/refresh', {
-    refreshToken: origRefreshToken,
+  const rotated = await axios.post(baseURL + '/auth/refresh', {}, {
+    headers: sessionHeaders(originalCookies),
   });
-  const newRefreshToken = rotated.data.refreshToken;
+  const rotatedCookies = readSetCookies(rotated);
+  if (!rotated.data.accessToken || rotated.data.refreshToken) {
+    throw new Error('Refresh must return an access token and no refresh token');
+  }
   console.log(' -> Legitimate refresh token rotation SUCCESSFUL.');
 
   // Attacker attempts to replay old refresh token
   try {
-    await axios.post(baseURL + '/auth/refresh', {
-      refreshToken: origRefreshToken,
+    await axios.post(baseURL + '/auth/refresh', {}, {
+      headers: sessionHeaders(originalCookies),
     });
     throw new Error('SECURITY VIOLATION: Replayed refresh token was accepted!');
   } catch (err: any) {
+    if (!err.response) throw err;
     console.log(` -> Replay attack correctly DETECTED & BLOCKED (${err.response?.status}):`, err.response?.data?.message);
   }
 
   // Verify that the user's refresh session was revoked upon replay detection
   try {
-    await axios.post(baseURL + '/auth/refresh', {
-      refreshToken: newRefreshToken,
+    await axios.post(baseURL + '/auth/refresh', {}, {
+      headers: sessionHeaders(rotatedCookies),
     });
     throw new Error('SECURITY VIOLATION: Session was not invalidated after replay attack!');
   } catch (err: any) {
+    if (!err.response) throw err;
     console.log(' -> Post-replay lockout VERIFIED: Stored refresh token invalidated.');
   }
 

@@ -8,6 +8,7 @@ import { ResultsAggregationService } from './results-aggregation.service';
 import { ResultsPublisher } from './results.publisher';
 import { SessionSockets } from '../common/session-sockets';
 import { corsOrigin } from '../config/env';
+import { endSessionIfLimited } from '../auth/session-policy';
 
 @WebSocketGateway({ cors: { origin: corsOrigin(), credentials: true } })
 export class ResultsGateway implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit {
@@ -90,6 +91,7 @@ export class ResultsGateway implements OnGatewayConnection, OnGatewayDisconnect,
       });
       if (!user || user.status !== AccountStatus.ACTIVE) return null;
       if (!payload.sid || !user.refreshTokenHash?.startsWith(payload.sid + ':')) return null;
+      if (await endSessionIfLimited(this.prisma, user)) return null;
       if (user.role !== UserRole.SUPER_ADMIN && !user.organization) return null;
       if (user.organization && user.organization.status !== AccountStatus.ACTIVE) return null;
       return user;

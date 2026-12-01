@@ -1,9 +1,9 @@
-import { Controller, Post, Body, UseGuards, Get, HttpCode, HttpStatus, Headers } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, Get, HttpCode, HttpStatus, Headers, Req, Res, UnauthorizedException } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import {
   LoginDto,
-  RefreshTokenDto,
   RegisterCandidateDto,
   RegisterPartyAdminDto,
   RegisterAgentDto,
@@ -17,13 +17,15 @@ import {
 } from './dto/auth.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { IsOptional, IsString } from 'class-validator';
-
-class LogoutDto {
-  @IsOptional()
-  @IsString()
-  refreshToken?: string;
-}
+import { ABSOLUTE_SESSION_MS, sessionDeadlines } from './session-policy';
+import {
+  REFRESH_COOKIE,
+  assertCsrf,
+  clearSessionCookies,
+  newCsrfToken,
+  readCookie,
+  setSessionCookies,
+} from './session-cookie';
 
 @Controller('auth')
 export class AuthController {
@@ -33,22 +35,37 @@ export class AuthController {
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(@Body() loginDto: LoginDto) {
-    return this.authService.login(loginDto);
+  async login(@Body() loginDto: LoginDto, @Res({ passthrough: true }) res: Response) {
+    return this.presentSession(res, await this.authService.login(loginDto));
   }
 
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
-  async refresh(@Body() dto: RefreshTokenDto) {
-    return this.authService.refreshToken(dto);
+  async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    assertCsrf(req);
+    const refreshToken = readCookie(req.headers.cookie, REFRESH_COOKIE);
+    if (!refreshToken) {
+      clearSessionCookies(res);
+      throw new UnauthorizedException('Invalid or expired refresh token.');
+    }
+    try {
+      return this.presentSession(res, await this.authService.refreshToken(refreshToken));
+    } catch (error) {
+      const status = (error as { getStatus?: () => number })?.getStatus?.();
+      if (status !== 409) clearSessionCookies(res);
+      throw error;
+    }
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  async logout(@Body() dto: LogoutDto, @Headers('authorization') authorization?: string) {
-    return this.authService.logoutRequest(authorization, dto?.refreshToken);
+  async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Headers('authorization') authorization?: string) {
+    assertCsrf(req);
+    const result = await this.authService.logoutRequest(authorization, readCookie(req.headers.cookie, REFRESH_COOKIE) || undefined);
+    clearSessionCookies(res);
+    return result;
   }
 
   @Get('registration-elections')
@@ -162,8 +179,15 @@ export class AuthController {
   @Post('change-password')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)
-  async changePassword(@CurrentUser() user: any, @Body() dto: ChangePasswordDto) {
-    return this.authService.completeFirstPassword(user, dto);
+  async changePassword(@CurrentUser() user: any, @Body() dto: ChangePasswordDto, @Res({ passthrough: true }) res: Response) {
+    return this.presentSession(res, await this.authService.completeFirstPassword(user, dto));
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('activity')
+  @HttpCode(HttpStatus.OK)
+  recordActivity(@CurrentUser() user: any) {
+    return this.authService.recordActivity(user.id);
   }
 
   @UseGuards(JwtAuthGuard)
@@ -193,6 +217,23 @@ export class AuthController {
             electoralSymbol: user.candidateProfile.electoralSymbol,
           }
         : null,
+      session: sessionDeadlines(user),
     };
+  }
+
+  private presentSession(res: Response, result: any) {
+    if (!result?.refreshToken) {
+      clearSessionCookies(res);
+      return result;
+    }
+    const absoluteExpiresAt = result.session?.absoluteExpiresAt;
+    const maxAgeMs = absoluteExpiresAt
+      ? Math.max(0, new Date(absoluteExpiresAt).getTime() - Date.now())
+      : ABSOLUTE_SESSION_MS;
+    const csrfToken = newCsrfToken();
+    setSessionCookies(res, result.refreshToken, csrfToken, maxAgeMs);
+    const { refreshToken, ...rest } = result;
+    void refreshToken;
+    return { ...rest, csrfToken };
   }
 }

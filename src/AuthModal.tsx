@@ -30,15 +30,13 @@ export function AuthModal({ onSuccess, notify, screen }: AuthModalProps) {
     try {
       const res = await api.post("/auth/login", { emailOrPhone: loginEmail, password: loginPassword });
       if (res.mustChangePassword && res.setupToken) {
-        authStorage.setToken(res.setupToken);
-        authStorage.setRefresh(null);
+        authStorage.setToken(res.setupToken, null);
         authStorage.setUser({ ...res.user, mustChangePassword: true });
         notify("Choose a new password to finish signing in.");
         onSuccess({ ...res.user, mustChangePassword: true });
         return;
       }
-      authStorage.setToken(res.accessToken);
-      authStorage.setRefresh(res.refreshToken);
+      authStorage.setToken(res.accessToken, res.session);
       authStorage.setUser(res.user);
       notify(`Signed in as ${res.user.fullName} (${res.user.role})`);
       onSuccess(res.user);

@@ -152,9 +152,8 @@ export function CandidateShell({
             <button
               type="button"
               className="logout-button"
-              onClick={async () => {
-                await signOut();
-                notify("Signed out successfully.");
+              onClick={() => {
+                void signOut().then(() => notify("Signed out successfully.")).catch(() => notify("Logout could not be completed."));
               }}
               title="Logout"
               aria-label="Logout"

@@ -4,6 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { AccountStatus } from '@prisma/client';
+import { endSessionIfLimited } from './session-policy';
 
 export interface JwtPayload {
   sub: string;
@@ -69,6 +70,9 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     if (!payload.sid || !user.refreshTokenHash?.startsWith(payload.sid + ':')) {
+      throw new UnauthorizedException('Session has ended.');
+    }
+    if (await endSessionIfLimited(this.prisma, user)) {
       throw new UnauthorizedException('Session has ended.');
     }
     if (user.status !== AccountStatus.ACTIVE) {

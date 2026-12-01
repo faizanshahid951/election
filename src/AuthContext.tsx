@@ -1,11 +1,15 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, authStorage, type AuthUser } from "./api";
+import { api, authStorage, signOutSession, tryRefresh, type AuthUser, type SessionDeadlines } from "./api";
+import { clearAgentDraft, clearOtherAgentDrafts } from "./agentDraft";
+import { ROLE_HOME } from "./routing";
 
 type AuthContextValue = {
   user: AuthUser | null;
   ready: boolean;
+  session: SessionDeadlines | null;
   setUser: (user: AuthUser | null) => void;
+  setSession: (session: SessionDeadlines | null) => void;
   signOut: () => Promise<void>;
 };
 
@@ -13,25 +17,30 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const navigate = useNavigate();
-  const [user, setUserState] = useState<AuthUser | null>(() =>
-    authStorage.getToken() ? authStorage.getUser() : null,
-  );
-  const [ready, setReady] = useState(!authStorage.getToken());
+  const [user, setUserState] = useState<AuthUser | null>(null);
+  const [session, setSessionState] = useState<SessionDeadlines | null>(null);
+  const [ready, setReady] = useState(false);
+  const userRef = useRef(user);
+  userRef.current = user;
 
   const setUser = useCallback((next: AuthUser | null) => {
+    if (next) clearOtherAgentDrafts(next.id);
     authStorage.setUser(next);
     setUserState(next);
   }, []);
 
+  const setSession = useCallback((next: SessionDeadlines | null) => {
+    setSessionState(next);
+  }, []);
+
+  useEffect(() => authStorage.subscribe((next) => setSessionState(next)), []);
+
   useEffect(() => {
-    const token = authStorage.getToken();
-    if (!token) {
-      setReady(true);
-      return;
-    }
     let cancelled = false;
     const restore = async () => {
       try {
+        const ok = await tryRefresh();
+        if (!ok || cancelled) return;
         const me = await api.get("/auth/me");
         if (cancelled) return;
         const next = {
@@ -39,8 +48,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           organizationName: me.organization?.name,
           mustChangePassword: Boolean(me.mustChangePassword),
         };
+        clearOtherAgentDrafts(next.id);
         authStorage.setUser(next);
         setUserState(next);
+        if (me.session) setSessionState(me.session);
       } catch {
         if (!cancelled) {
           authStorage.clear();
@@ -57,26 +68,73 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    const onAccountChanged = (event: Event) => {
+      const next = (event as CustomEvent<AuthUser>).detail;
+      if (!next?.id) return;
+      const current = userRef.current;
+      if (current?.id === next.id && !next.mustChangePassword) {
+        authStorage.setUser(next);
+        setUserState(next);
+        return;
+      }
+      if (current && current.id !== next.id) clearAgentDraft(current.id);
+      clearOtherAgentDrafts(next.id);
+      authStorage.setUser(next);
+      setUserState(next);
+      if (next.mustChangePassword) {
+        navigate("/change-password", { replace: true });
+        return;
+      }
+      navigate(ROLE_HOME[next.role], { replace: true });
+    };
+    window.addEventListener("ec-account-changed", onAccountChanged);
+    return () => window.removeEventListener("ec-account-changed", onAccountChanged);
+  }, [navigate]);
+
+  useEffect(() => {
     const onSessionEnded = () => {
       setUserState(null);
+      setSessionState(null);
       navigate("/login", { replace: true });
     };
     window.addEventListener("ec-session-ended", onSessionEnded);
     return () => window.removeEventListener("ec-session-ended", onSessionEnded);
   }, [navigate]);
 
+  useEffect(() => {
+    if (!user || user.mustChangePassword) return;
+    let lastSent = 0;
+    const mark = () => {
+      const now = Date.now();
+      if (now - lastSent < 60_000) return;
+      lastSent = now;
+      void api.post("/auth/activity").then((result) => {
+        if (result?.session) setSessionState(result.session);
+      }).catch(() => {
+        // A rejected activity call ends the session through the shared 401 handler.
+      });
+    };
+    window.addEventListener("pointerdown", mark);
+    window.addEventListener("keydown", mark);
+    window.addEventListener("touchstart", mark);
+    return () => {
+      window.removeEventListener("pointerdown", mark);
+      window.removeEventListener("keydown", mark);
+      window.removeEventListener("touchstart", mark);
+    };
+  }, [user]);
+
   const signOut = useCallback(async () => {
-    try {
-      await api.post("/auth/logout", { refreshToken: authStorage.getRefresh() });
-    } catch {
-      // Local sign-out also works when the API is unavailable.
-    }
-    authStorage.clear();
+    await signOutSession();
     setUserState(null);
+    setSessionState(null);
     navigate("/login", { replace: true });
   }, [navigate]);
 
-  const value = useMemo(() => ({ user, ready, setUser, signOut }), [user, ready, setUser, signOut]);
+  const value = useMemo(
+    () => ({ user, ready, session, setUser, setSession, signOut }),
+    [user, ready, session, setUser, setSession, signOut],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

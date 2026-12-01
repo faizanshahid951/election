@@ -3,6 +3,7 @@ import { PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
 import * as fs from 'fs';
 import { forceActivateUser } from './helpers/force-activate';
+import { readSetCookies, sessionHeaders } from './helpers/session-cookie';
 
 async function testAuthPipeline() {
   const baseURL = 'http://localhost:3000';
@@ -19,7 +20,13 @@ async function testAuthPipeline() {
     password: superAdminPassword,
   });
   console.log(' -> Super Admin Logged In:', saRes.data.user.role, saRes.data.user.email);
-  const saToken = saRes.data.accessToken;
+  if (saRes.data.refreshToken) throw new Error('Refresh token leaked in the login response');
+  const saCookies = readSetCookies(saRes);
+  const refreshed = await axios.post(baseURL + '/auth/refresh', {}, { headers: sessionHeaders(saCookies) });
+  if (!refreshed.data.accessToken || refreshed.data.refreshToken) {
+    throw new Error('Cookie refresh must rotate the access token without returning the refresh token');
+  }
+  const saToken = refreshed.data.accessToken;
 
   console.log('[Test] 2. Super Admin creating a Political Party and Party Admin...');
   const randomSuffix = Math.floor(Math.random() * 100000);

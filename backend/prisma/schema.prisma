@@ -158,8 +158,12 @@ model User {
   organizationId      String?
   organization        Organization?                  @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   
-  refreshTokenHash    String?
-  lastLoginAt         DateTime?
+  refreshTokenHash         String?
+  previousRefreshTokenHash String?
+  refreshRotatedAt         DateTime?
+  sessionStartedAt         DateTime?
+  lastUserActivityAt       DateTime?
+  lastLoginAt              DateTime?
   createdAt           DateTime                       @default(now())
   updatedAt           DateTime                       @updatedAt
 

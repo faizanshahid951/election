@@ -15,7 +15,6 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SessionSockets } from '../common/session-sockets';
 import {
   LoginDto,
-  RefreshTokenDto,
   RegisterCandidateDto,
   RegisterPartyAdminDto,
   RegisterAgentDto,
@@ -32,6 +31,12 @@ import { hashSecret } from './token-hash';
 import { MailService } from '../mail/mail.service';
 import { JwtPayload } from './jwt.strategy';
 import { AccountStatus, RegistrationStatus, UserRole } from '@prisma/client';
+import {
+  ACTIVITY_WRITE_MS,
+  endSessionIfLimited,
+  sessionDeadlines,
+  sessionLimit,
+} from './session-policy';
 
 const PASSWORD_RESET_GENERIC =
   'If an account exists for this email, password reset instructions will be sent.';
@@ -154,6 +159,8 @@ export class AuthService {
           passwordHash,
           status: AccountStatus.ACTIVE,
           refreshTokenHash: null,
+          previousRefreshTokenHash: null,
+          refreshRotatedAt: null,
         },
       });
       await tx.auditLog.create({
@@ -175,54 +182,80 @@ export class AuthService {
     return this.issueOperationalSession(fresh);
   }
 
-  async refreshToken(dto: RefreshTokenDto) {
+  async refreshToken(presented: string) {
+    const refreshSecret = this.configService.getOrThrow<string>('JWT_REFRESH_SECRET');
+    let decoded: JwtPayload;
     try {
-      const refreshSecret =
-        this.configService.getOrThrow<string>('JWT_REFRESH_SECRET');
-
-      const decoded = this.jwtService.verify(dto.refreshToken, { secret: refreshSecret });
-      const user = await this.prisma.user.findUnique({
-        where: { id: decoded.sub },
-        include: { organization: { select: { status: true } } },
-      });
-
-      if (!user || !user.refreshTokenHash) {
-        throw new UnauthorizedException('Invalid refresh session.');
-      }
-
-      const [sessionId, tokenHash] = user.refreshTokenHash.split(':');
-      if (!decoded.sid || decoded.sid !== sessionId || !tokenHash) throw new UnauthorizedException();
-      const isRefreshMatch = await argon2.verify(tokenHash, dto.refreshToken);
-      if (!isRefreshMatch) {
-        // Refresh token replay attack detected: Invalidate stored token immediately to lock out compromise
-        await this.prisma.user.updateMany({
-          where: { id: user.id, refreshTokenHash: user.refreshTokenHash },
-          data: { refreshTokenHash: null },
-        });
-        throw new UnauthorizedException('Security Alert: Refresh token replay detected. Session revoked.');
-      }
-
-      if (user.status !== AccountStatus.ACTIVE ||
-          (user.role !== UserRole.SUPER_ADMIN && user.organization?.status !== AccountStatus.ACTIVE)) {
-        throw new UnauthorizedException('Account or organization is inactive.');
-      }
-
-      const tokens = await this.generateTokens(user.id, user.email, user.role, user.organizationId, sessionId);
-      const rotated = await this.prisma.user.updateMany({
-        where: { id: user.id, refreshTokenHash: user.refreshTokenHash },
-        data: { refreshTokenHash: sessionId + ':' + await argon2.hash(tokens.refreshToken) },
-      });
-      if (rotated.count !== 1) throw new UnauthorizedException('Refresh session has changed.');
-
-      return tokens;
-    } catch (e) {
+      decoded = this.jwtService.verify(presented, { secret: refreshSecret });
+    } catch {
       throw new UnauthorizedException('Invalid or expired refresh token.');
     }
+
+    const user = await this.prisma.user.findUnique({
+      where: { id: decoded.sub },
+      include: { organization: { select: { status: true } } },
+    });
+    if (!user?.refreshTokenHash) {
+      throw new UnauthorizedException('Invalid or expired refresh token.');
+    }
+    if (await endSessionIfLimited(this.prisma, user)) {
+      throw new UnauthorizedException('Session has ended.');
+    }
+
+    const separator = user.refreshTokenHash.indexOf(':');
+    const sessionId = separator < 0 ? '' : user.refreshTokenHash.slice(0, separator);
+    const tokenHash = separator < 0 ? '' : user.refreshTokenHash.slice(separator + 1);
+    if (!decoded.sid || decoded.sid !== sessionId || !tokenHash) {
+      throw new UnauthorizedException('Invalid or expired refresh token.');
+    }
+
+    const isRefreshMatch = await argon2.verify(tokenHash, presented).catch(() => false);
+    if (!isRefreshMatch) {
+      await this.clearSession(user.id);
+      throw new UnauthorizedException('Security Alert: Refresh token replay detected. Session revoked.');
+    }
+
+    if (user.status !== AccountStatus.ACTIVE ||
+        (user.role !== UserRole.SUPER_ADMIN && user.organization?.status !== AccountStatus.ACTIVE)) {
+      throw new UnauthorizedException('Account or organization is inactive.');
+    }
+
+    const tokens = await this.generateTokens(user.id, user.email, user.role, user.organizationId, sessionId);
+    const rotated = await this.prisma.user.updateMany({
+      where: { id: user.id, refreshTokenHash: user.refreshTokenHash },
+      data: {
+        refreshTokenHash: sessionId + ':' + await argon2.hash(tokens.refreshToken),
+        previousRefreshTokenHash: tokenHash,
+        refreshRotatedAt: new Date(),
+      },
+    });
+    if (rotated.count !== 1) {
+      throw new ConflictException('Refresh already completed.');
+    }
+
+    return {
+      accessToken: tokens.accessToken,
+      refreshToken: tokens.refreshToken,
+      session: sessionDeadlines(user),
+    };
   }
 
-  async logout(userId: string) {
-    await this.clearSession(userId);
-    return { success: true, message: 'Logged out successfully.' };
+  async recordActivity(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user?.refreshTokenHash) throw new UnauthorizedException('Session has ended.');
+    if (await endSessionIfLimited(this.prisma, user)) {
+      throw new UnauthorizedException('Session has ended.');
+    }
+    const elapsed = Date.now() - (user.lastUserActivityAt?.getTime() || 0);
+    if (elapsed >= ACTIVITY_WRITE_MS) {
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { lastUserActivityAt: new Date() },
+      });
+    }
+    const fresh = await this.prisma.user.findUniqueOrThrow({ where: { id: user.id } });
+    if (sessionLimit(fresh) !== 'ok') throw new UnauthorizedException('Session has ended.');
+    return { ok: true, session: sessionDeadlines(fresh) };
   }
 
   async logoutRequest(authorization?: string, refreshToken?: string) {
@@ -252,7 +285,10 @@ export class AuthService {
   }
 
   private async clearSession(userId: string) {
-    await this.prisma.user.updateMany({ where: { id: userId }, data: { refreshTokenHash: null } });
+    await this.prisma.user.updateMany({
+      where: { id: userId },
+      data: { refreshTokenHash: null, previousRefreshTokenHash: null, refreshRotatedAt: null },
+    });
     this.sockets.disconnectUser(userId);
   }
 
@@ -738,7 +774,7 @@ export class AuthService {
       const passwordHash = await argon2.hash(dto.password);
       await tx.user.update({
         where: { id: record.userId },
-        data: { passwordHash, refreshTokenHash: null },
+        data: { passwordHash, refreshTokenHash: null, previousRefreshTokenHash: null, refreshRotatedAt: null },
       });
       await tx.auditLog.create({
         data: {
@@ -825,7 +861,12 @@ export class AuthService {
       }
       await tx.user.update({
         where: { id: user.id },
-        data: { lastLoginAt: new Date(), refreshTokenHash: null },
+        data: {
+          lastLoginAt: new Date(),
+          refreshTokenHash: null,
+          previousRefreshTokenHash: null,
+          refreshRotatedAt: null,
+        },
       });
       await tx.auditLog.create({
         data: {
@@ -875,15 +916,24 @@ export class AuthService {
   }) {
     this.sockets.disconnectUser(user.id);
     const sessionId = crypto.randomUUID();
+    const now = new Date();
     const tokens = await this.generateTokens(user.id, user.email, user.role, user.organizationId, sessionId);
     await this.prisma.user.update({
       where: { id: user.id },
-      data: { lastLoginAt: new Date(), refreshTokenHash: sessionId + ':' + await argon2.hash(tokens.refreshToken) },
+      data: {
+        lastLoginAt: now,
+        sessionStartedAt: now,
+        lastUserActivityAt: now,
+        previousRefreshTokenHash: null,
+        refreshRotatedAt: null,
+        refreshTokenHash: sessionId + ':' + await argon2.hash(tokens.refreshToken),
+      },
     });
     return {
       mustChangePassword: false,
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
+      session: sessionDeadlines({ sessionStartedAt: now, lastUserActivityAt: now }),
       user: this.publicUser(user),
     };
   }
