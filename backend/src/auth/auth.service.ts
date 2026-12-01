@@ -499,6 +499,9 @@ export class AuthService {
           electoralSymbol: invitation.electoralSymbol,
         },
       });
+      await tx.candidateContestRegistration.create({
+        data: { candidateProfileId: profile.id, contestId: invitation.contestId },
+      });
       const nextBallotNumber =
         ((await tx.contestCandidate.aggregate({ where: { contestId: invitation.contestId, managedByOrganizationId: invitation.organizationId }, _max: { ballotNumber: true } }))._max.ballotNumber ?? 0) + 1;
       await tx.contestCandidate.create({

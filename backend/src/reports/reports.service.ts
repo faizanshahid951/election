@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { NumericalStatus, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertRegisteredContest } from '../common/candidate-contest-access';
 import { ResultsAggregationService } from '../results/results-aggregation.service';
 import { FULL_FORM45_LATEST } from '../results/report-kind';
 
@@ -31,7 +32,7 @@ export class ReportsService {
 
   async run(user: any, type: string, query: Record<string, string | undefined>) {
     this.assertReporter(user);
-    query = this.lockCandidate(user, query);
+    query = await this.lockCandidate(user, query);
     const organizationId = this.organizationId(user, query);
     const organization = organizationId
       ? await this.prisma.organization.findUnique({ where: { id: organizationId } })
@@ -87,12 +88,11 @@ export class ReportsService {
     if (user.role === UserRole.SUPER_ADMIN) throw new ForbiddenException('Operational reports are not available to the platform administrator.');
   }
 
-  lockCandidate(user: any, query: Record<string, string | undefined>) {
+  async lockCandidate(user: any, query: Record<string, string | undefined>) {
     if (user.role !== UserRole.CANDIDATE) return query;
-    const assigned = user.candidateProfile?.assignedContestId;
-    if (!assigned) throw new NotFoundException('Contest not found.');
-    if (query.contestId && query.contestId !== assigned) throw new NotFoundException('Contest not found.');
-    return { ...query, contestId: assigned };
+    const contestId = query.contestId || user.candidateProfile?.assignedContestId;
+    await assertRegisteredContest(this.prisma, user, contestId);
+    return { ...query, contestId };
   }
 
   organizationId(user: any, query: Record<string, string | undefined>) {
@@ -156,10 +156,12 @@ export class ReportsService {
 
   private async candidateResults(user: any, organizationId: string | null, query: Record<string, string | undefined>) {
     if (user.role === UserRole.CANDIDATE) {
-      if (query.contestId && query.contestId !== user.candidateProfile?.assignedContestId) {
-        throw new NotFoundException('Contest not found.');
-      }
-      return this.aggregation.candidateDashboard(user);
+      const contestId = query.contestId || user.candidateProfile?.assignedContestId;
+      await assertRegisteredContest(this.prisma, user, contestId);
+      return this.aggregation.candidateDashboard({
+        ...user,
+        candidateProfile: { ...user.candidateProfile, assignedContestId: contestId },
+      });
     }
     if (!organizationId) throw new ForbiddenException('Organization scope is required.');
     if (query.contestId) {

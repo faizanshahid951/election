@@ -38,18 +38,17 @@ export class StationsService {
       case "PARTY_ADMIN":
         return {
           OR: [
+            { contestRegistrations: { some: { candidateProfile: { organizationId: u.organizationId } } } },
             { candidateProfiles: { some: { organizationId: u.organizationId } } },
             { agentAssignments: { some: { organizationId: u.organizationId, status: "ACTIVE" } } },
           ],
         };
-      case "CANDIDATE": {
-        const assignedContestId = u.candidateProfile?.assignedContestId;
-        if (!assignedContestId) return { id: "__unauthorized_contest__" };
+      case "CANDIDATE":
         return {
-          id: assignedContestId,
-          candidateProfiles: { some: { userId: u.id, organizationId: u.organizationId } },
+          contestRegistrations: {
+            some: { candidateProfile: { userId: u.id, organizationId: u.organizationId } },
+          },
         };
-      }
       case "POLLING_AGENT":
         return {
           agentAssignments: {

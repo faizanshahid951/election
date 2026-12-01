@@ -11,6 +11,7 @@ import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertRegisteredContest, registeredContestIds } from '../common/candidate-contest-access';
 import { MailService } from '../mail/mail.service';
 import { TEMP_PASSWORD_HOURS } from '../auth/temp-password';
 import { hashSecret, newSetupSecret } from '../auth/token-hash';
@@ -40,11 +41,10 @@ export class AgentService {
       throw new ForbiddenException('Only a candidate can create polling agents.');
     }
     const organizationId = inviterUser.organizationId as string | undefined;
-    const contestId = inviterUser.candidateProfile?.assignedContestId as string | undefined;
+    const contestId = dto.contestId || (inviterUser.candidateProfile?.assignedContestId as string | undefined);
     if (!organizationId) throw new ForbiddenException('Organization scope is required.');
-    if (!contestId) {
-      throw new ForbiddenException('You can only create polling agents for your assigned contest.');
-    }
+    await assertRegisteredContest(this.prisma, inviterUser, contestId);
+    if (!contestId) throw new NotFoundException('Contest not found.');
 
     const email = dto.email.trim().toLowerCase();
     const phone = dto.phone?.trim() || null;
@@ -157,7 +157,7 @@ export class AgentService {
     };
   }
 
-  async resendAgentCredentials(agentUserId: string, inviterUser: any) {
+  async resendAgentCredentials(agentUserId: string, inviterUser: any, contestId?: string) {
     if (!this.isCandidateCreateAgentEnabled()) {
       throw new ForbiddenException('Candidate agent creation is not enabled.');
     }
@@ -165,8 +165,9 @@ export class AgentService {
       throw new ForbiddenException('Only a candidate can resend polling agent credentials.');
     }
     const organizationId = inviterUser.organizationId as string | undefined;
-    const contestId = inviterUser.candidateProfile?.assignedContestId as string | undefined;
-    if (!organizationId || !contestId) {
+    const contestIds = contestId ? [contestId] : await registeredContestIds(this.prisma, inviterUser);
+    if (contestId) await assertRegisteredContest(this.prisma, inviterUser, contestId);
+    if (!organizationId || !contestIds.length) {
       throw new ForbiddenException('Organization and assigned contest are required.');
     }
     const user = await this.prisma.user.findFirst({
@@ -174,7 +175,7 @@ export class AgentService {
     });
     if (!user) throw new NotFoundException('Polling agent not found in this party.');
     const assignment = await this.prisma.pollingAgentAssignment.findFirst({
-      where: { userId: user.id, organizationId, contestId },
+      where: { userId: user.id, organizationId, contestId: { in: contestIds } },
     });
     if (!assignment) throw new ForbiddenException('You can only resend credentials for agents in your contest.');
     if (user.status === AccountStatus.ACTIVE) {
@@ -283,9 +284,7 @@ export class AgentService {
 
     // If inviter is CANDIDATE, verify that contest matches candidate's assigned contest
     if (inviterUser.role === UserRole.CANDIDATE) {
-      if (inviterUser.candidateProfile?.assignedContestId !== dto.contestId) {
-        throw new ForbiddenException('Candidates can only invite polling agents for their own assigned election contest.');
-      }
+      await assertRegisteredContest(this.prisma, inviterUser, dto.contestId);
     }
 
     // Verify polling station exists
@@ -364,9 +363,15 @@ export class AgentService {
     };
   }
 
-  async getStationAssignments(user: any) {
-    const contestId = user.role === UserRole.CANDIDATE ? user.candidateProfile?.assignedContestId : undefined;
-    if (user.role === UserRole.CANDIDATE && !contestId) return [];
+  async getStationAssignments(user: any, requestedContestId?: string) {
+    const registered = user.role === UserRole.CANDIDATE ? await registeredContestIds(this.prisma, user) : undefined;
+    if (user.role === UserRole.CANDIDATE && requestedContestId) {
+      await assertRegisteredContest(this.prisma, user, requestedContestId);
+    }
+    const contestIds = requestedContestId && registered ? [requestedContestId] : registered;
+    const selected = user.candidateProfile?.assignedContestId as string | undefined;
+    const contestId = contestIds?.length === 1 ? contestIds[0] : contestIds && selected && contestIds.includes(selected) ? selected : undefined;
+    if (user.role === UserRole.CANDIDATE && !contestIds?.length) return [];
     const organizationId = user.organizationId;
     const include = {
       user: {
@@ -378,7 +383,7 @@ export class AgentService {
     const assignments = await this.prisma.pollingAgentAssignment.findMany({
       where: {
         organizationId,
-        ...(contestId ? { contestId } : {}),
+        ...(contestIds ? { contestId: { in: contestIds } } : {}),
         ...(user.role === UserRole.CANDIDATE ? { status: AccountStatus.ACTIVE } : {}),
       },
       include,
@@ -486,11 +491,12 @@ export class AgentService {
   }
 
   async listRegistrationRequests(user: any) {
+    const contestIds = user.role === UserRole.CANDIDATE ? await registeredContestIds(this.prisma, user) : undefined;
+    if (user.role === UserRole.CANDIDATE && !contestIds?.length) return [];
     const where =
       user.role === UserRole.CANDIDATE
-        ? { organizationId: user.organizationId, contestId: user.candidateProfile?.assignedContestId }
+        ? { organizationId: user.organizationId, contestId: { in: contestIds } }
         : { organizationId: user.organizationId };
-    if (user.role === UserRole.CANDIDATE && !where.contestId) return [];
     return this.prisma.agentRegistrationRequest.findMany({
       where,
       include: {
@@ -507,8 +513,8 @@ export class AgentService {
     if (request.organizationId !== user.organizationId) {
       throw new ForbiddenException('Cannot review agent requests for another party.');
     }
-    if (user.role === UserRole.CANDIDATE && user.candidateProfile?.assignedContestId !== request.contestId) {
-      throw new ForbiddenException('Candidates can only review agents for their assigned constituency.');
+    if (user.role === UserRole.CANDIDATE) {
+      await assertRegisteredContest(this.prisma, user, request.contestId);
     }
     if (user.role !== UserRole.CANDIDATE && user.role !== UserRole.PARTY_ADMIN) {
       throw new ForbiddenException('Not authorized to review agent registrations.');
@@ -593,10 +599,8 @@ export class AgentService {
     if (user.role !== UserRole.CANDIDATE) {
       throw new ForbiddenException('Only a candidate can assign polling agents to stations.');
     }
-    const contestId = user.candidateProfile?.assignedContestId;
-    if (!contestId || contestId !== dto.contestId) {
-      throw new ForbiddenException('You can only assign agents within your authorized contest.');
-    }
+    await assertRegisteredContest(this.prisma, user, dto.contestId);
+    const contestId = dto.contestId;
     const agent = await this.prisma.user.findFirst({
       where: { id: dto.agentUserId, organizationId: user.organizationId, role: UserRole.POLLING_AGENT },
     });

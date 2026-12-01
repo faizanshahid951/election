@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, authStorage } from "./api";
+import { useCandidateContest } from "./candidateContest";
 import { AddAgentForm } from "./AddAgentForm";
 import { EmptyState } from "./ui";
 
@@ -72,7 +73,8 @@ export function AgentDirectory({
 }) {
   const navigate = useNavigate();
   const user = authStorage.getUser();
-  const contestId = user?.candidateProfile?.assignedContestId || "";
+  const selection = useCandidateContest();
+  const contestId = user?.role === "CANDIDATE" ? selection?.contestId || "" : "";
   const [rows, setRows] = useState<AgentRow[]>([]);
   const [stations, setStations] = useState<StationOption[]>([]);
   const [history, setHistory] = useState<HistoryRow[]>([]);
@@ -87,12 +89,16 @@ export function AgentDirectory({
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
+    if (user?.role === "CANDIDATE" && !contestId) return;
+    const requested = contestId;
     try {
       setLoading(true);
       setError("");
-      const data = await api.get("/agents/assignments");
-      setRows(Array.isArray(data) ? data : []);
+      const data = await api.get(requested ? `/agents/assignments?contestId=${encodeURIComponent(requested)}` : "/agents/assignments");
+      if (user?.role === "CANDIDATE" && requested !== contestId) return;
+      setRows(Array.isArray(data) ? data.filter((row: AgentRow) => !requested || row.contest?.id === requested || String(row.id).startsWith("unassigned:")) : []);
     } catch (err: unknown) {
+      setRows([]);
       setError(err instanceof Error ? err.message : "Failed to load agents");
     } finally {
       setLoading(false);
@@ -100,8 +106,13 @@ export function AgentDirectory({
   };
 
   useEffect(() => {
+    setRows([]);
+    setSelected(null);
+    setStations([]);
+    setHistory([]);
+    if (user?.role === "CANDIDATE" && !selection?.ready) return;
     void load();
-  }, []);
+  }, [contestId, selection?.ready]);
 
   useEffect(() => {
     if (!adding) return;
@@ -124,7 +135,7 @@ export function AgentDirectory({
         if (live) setStations([]);
       });
     api
-      .get("/results/party-reported/candidate")
+      .get(`/results/party-reported/candidate?contestId=${encodeURIComponent(contestId)}`)
       .then((res) => {
         if (live) setHistory(res.recentSubmissions || []);
       })
@@ -172,7 +183,7 @@ export function AgentDirectory({
   async function resendCredentials(row: AgentRow) {
     try {
       setResendId(row.user.id);
-      const res = await api.post(`/agents/${row.user.id}/resend-credentials`);
+      const res = await api.post(`/agents/${row.user.id}/resend-credentials${contestId ? `?contestId=${encodeURIComponent(contestId)}` : ""}`);
       notify(res.message || "Replacement credentials emailed.");
       await load();
     } catch (err: unknown) {

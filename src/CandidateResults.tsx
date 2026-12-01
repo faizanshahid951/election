@@ -1,14 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, authStorage } from "./api";
+import { api } from "./api";
+import { useCandidateContest } from "./candidateContest";
 import { watchContests } from "./liveResults";
 import { EmptyState } from "./ui";
-
-type ContestOption = {
-  id: string;
-  contestTitle?: string;
-  constituency: { code: string; name: string; electionType?: { name: string } | null; election: { title: string } };
-};
 
 type EvidenceFile = { id: string; submissionId?: string; createdAt?: string | null };
 
@@ -148,10 +143,9 @@ function standingKind(status?: string | null) {
 }
 
 export function CandidateResults({ stationId }: { stationId?: string }) {
-  const user = authStorage.getUser();
-  const assignedContestId = user?.candidateProfile?.assignedContestId || "";
-  const [contestId, setContestId] = useState(assignedContestId);
-  const [contests, setContests] = useState<ContestOption[]>([]);
+  const selection = useCandidateContest();
+  const contestId = selection?.contestId || "";
+  const contests = selection?.contests || [];
   const [party, setParty] = useState<PartyPayload | null>(null);
   const [comparison, setComparison] = useState<ComparisonStation | null>(null);
   const [lines, setLines] = useState<VoteLine[]>([]);
@@ -164,30 +158,16 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
   const [evidenceError, setEvidenceError] = useState("");
 
   useEffect(() => {
+    if (!selection?.ready || !contestId) return undefined;
     let live = true;
-    api
-      .get("/polling/contests")
-      .then((rows: ContestOption[]) => {
-        if (!live) return;
-        setContests(rows);
-        const assigned = assignedContestId && rows.some((row) => row.id === assignedContestId) ? assignedContestId : rows[0]?.id || "";
-        setContestId((current) => current || assigned);
-      })
-      .catch(() => {
-        if (live) setContests([]);
-      });
-    return () => {
-      live = false;
-    };
-  }, [assignedContestId]);
-
-  useEffect(() => {
-    if (!contestId) return undefined;
-    let live = true;
+    setParty(null);
+    setComparison(null);
+    setLines([]);
     const load = async () => {
       setLoading(true);
       try {
-        const reported = (await api.get(`/results/party-reported/contests/${contestId}/stations`)) as PartyPayload;
+        const requested = contestId;
+        const reported = (await api.get(`/results/party-reported/contests/${requested}/stations`)) as PartyPayload;
         if (!live) return;
         setParty(reported);
         if (stationId) {
@@ -225,7 +205,7 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
       live = false;
       stop();
     };
-  }, [contestId, stationId, reloadKey]);
+  }, [selection?.ready, contestId, stationId, reloadKey]);
 
   useEffect(() => setPage(0), [search, contestId]);
   useEffect(() => () => {
@@ -302,22 +282,9 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
               <p>{party?.label || "Party-Reported Votes (Partial)"}</p>
             </div>
           </header>
-          {contests.length > 1 ? (
-            <label className="cand-results-select">
-              Election / Halqa
-              <select value={contestId} onChange={(event) => setContestId(event.target.value)}>
-                {contests.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.constituency.election.title} · {row.constituency.code} · {row.constituency.name}{row.constituency.electionType?.name ? ` · ${row.constituency.electionType.name}` : ""}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : (
-            <p className="cand-results-context">
-              {party?.election || selectedContest?.constituency.election.title || "Election"} · {party?.halqa || (selectedContest ? `${selectedContest.constituency.code} · ${selectedContest.constituency.name}${selectedContest.constituency.electionType?.name ? ` · ${selectedContest.constituency.electionType.name}` : ""}` : "Halqa")}
-            </p>
-          )}
+          <p className="cand-results-context">
+            {party?.election || selectedContest?.constituency.election.title || "Election"} · {selectedContest ? `${selectedContest.constituency.code} · ${selectedContest.constituency.name}${selectedContest.constituency.electionType?.name ? ` · ${selectedContest.constituency.electionType.name}` : ""}` : party?.halqa || "Halqa"}
+          </p>
         </>
       ) : null}
 

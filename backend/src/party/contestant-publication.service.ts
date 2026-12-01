@@ -289,7 +289,7 @@ export class ContestantPublicationService {
     const profiles = await this.prisma.candidateProfile.findMany({
       where: {
         organizationId,
-        assignedContestId: contest.id,
+        contestRegistrations: { some: { contestId: contest.id } },
         user: { status: { in: [...OPEN_STATUSES] } },
       },
       include: { user: { select: { fullName: true } } },

@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from "@nestjs/common";
@@ -774,31 +775,14 @@ export class RegistryService {
         throw new BadRequestException(
           "Assignment requires an active candidate and an open election.",
         );
-      if (profile.assignedContest?.id === contest.id) return profile;
-      if (
-        !(await tx.contestCandidate.findFirst({
-          where: { contestId: contest.id, candidateProfileId: id },
-        }))
-      ) {
-        const last = await tx.contestCandidate.aggregate({
-          where: { contestId: contest.id, managedByOrganizationId: profile.organization.id },
-          _max: { ballotNumber: true },
-        });
-        await tx.contestCandidate.create({
-          data: {
-            contestId: contest.id,
-            candidateProfileId: id,
-            candidateName: profile.user.fullName,
-            partyName: profile.organization.name,
-            partySymbol: profile.electoralSymbol,
-            ballotNumber: (last._max.ballotNumber || 0) + 1,
-            managedByOrganizationId: profile.organization.id,
-            affiliation: "OWN_PARTY",
-            isIndependent: false,
-            rosterStatus: "ACTIVE",
-          },
-        });
+      const registered = await tx.candidateContestRegistration.findFirst({
+        where: { candidateProfileId: id, contestId: contest.id },
+        select: { id: true },
+      });
+      if (!registered) {
+        throw new ForbiddenException("This candidate is not registered for that contest.");
       }
+      if (profile.assignedContest?.id === contest.id) return profile;
       await tx.auditLog.create({
         data: {
           action: "CONTEST_ASSIGNMENT_HISTORY",

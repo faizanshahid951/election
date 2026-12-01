@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { api, authStorage } from "./api";
+import { api } from "./api";
+import { useCandidateContest } from "./candidateContest";
 import { watchContests } from "./liveResults";
 import { EmptyState } from "./ui";
 
@@ -24,8 +25,8 @@ function formatTime(value?: string | null) {
 }
 
 export function CandidateActivityLog({ notify }: { notify: (msg: string) => void }) {
-  const user = authStorage.getUser();
-  const contestId = user?.candidateProfile?.assignedContestId || "";
+  const selection = useCandidateContest();
+  const contestId = selection?.contestId || "";
   const [rows, setRows] = useState<AuditRow[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
@@ -33,13 +34,17 @@ export function CandidateActivityLog({ notify }: { notify: (msg: string) => void
   const [error, setError] = useState("");
 
   const load = () => {
+    if (!contestId) return;
+    const requested = contestId;
     const params = new URLSearchParams();
     if (query.trim()) params.set("q", query.trim());
     if (action) params.set("action", action);
+    params.set("contestId", requested);
     params.set("take", "100");
     api
       .get(`/audit-logs?${params.toString()}`)
       .then((data) => {
+        if (requested !== contestId) return;
         setRows(data.rows || []);
         setTotal(data.total || 0);
         setError("");
@@ -51,10 +56,13 @@ export function CandidateActivityLog({ notify }: { notify: (msg: string) => void
   };
 
   useEffect(() => {
+    setRows([]);
+    setTotal(0);
+    if (!selection?.ready || !contestId) return undefined;
     load();
-    const stop = contestId ? watchContests([contestId], load) : undefined;
-    return () => stop?.();
-  }, [contestId, action]);
+    const stop = watchContests([contestId], load);
+    return () => stop();
+  }, [selection?.ready, contestId, action]);
 
   return (
     <section className="sa-portal ops-panel candidate-activity">

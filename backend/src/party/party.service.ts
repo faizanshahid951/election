@@ -90,6 +90,21 @@ export class PartyService {
             },
           },
         },
+        contestRegistrations: {
+          include: {
+            contest: {
+              include: {
+                constituency: {
+                  include: {
+                    election: { select: { id: true, title: true, status: true } },
+                    electionType: { select: { id: true, name: true } },
+                  },
+                },
+              },
+            },
+          },
+          orderBy: { createdAt: 'asc' },
+        },
       },
       orderBy: { createdAt: 'desc' },
     });
@@ -166,7 +181,13 @@ export class PartyService {
           user: { status: AccountStatus.ACTIVE },
         },
       });
-      if (conflictingAssignment) {
+      const registeredActive = await tx.candidateContestRegistration.findFirst({
+        where: {
+          contestId: contest.id,
+          candidateProfile: { organizationId: tenantId, user: { status: AccountStatus.ACTIVE } },
+        },
+      });
+      if (conflictingAssignment || registeredActive) {
         throw new ConflictException('This party already has an active candidate assigned to that contest.');
       }
 
@@ -202,6 +223,9 @@ export class PartyService {
           assignedContestId: contest.id,
           electoralSymbol: dto.electoralSymbol || request.electoralSymbol || null,
         },
+      });
+      await tx.candidateContestRegistration.create({
+        data: { candidateProfileId: candidateProfile.id, contestId: contest.id },
       });
 
       // 3. Register as participating ContestCandidate for results tallying
@@ -370,7 +394,13 @@ export class PartyService {
         user: { status: AccountStatus.ACTIVE },
       },
     });
-    if (conflictingAssignment) {
+    const registeredActive = await this.prisma.candidateContestRegistration.findFirst({
+      where: {
+        contestId: contest.id,
+        candidateProfile: { organizationId, user: { status: AccountStatus.ACTIVE } },
+      },
+    });
+    if (conflictingAssignment || registeredActive) {
       throw new ConflictException('This party already has an active candidate assigned to that contest.');
     }
     const raw = crypto.randomBytes(32).toString('hex');
@@ -477,6 +507,10 @@ export class PartyService {
     if (!organizationId) throw new ForbiddenException('Organization scope is required.');
     const email = dto.email.trim().toLowerCase();
     const phone = this.normalizePhone(dto.phone);
+    const selections = this.constituencySelections(dto);
+    if (selections.length > 1 && !this.isMultiContestCreateEnabled()) {
+      throw new ForbiddenException('Multi-constituency candidate registration is not available yet.');
+    }
     const fingerprint = this.fingerprint({
       fullName: dto.fullName.trim(),
       email,
@@ -485,6 +519,13 @@ export class PartyService {
       contestId: dto.contestId || null,
       constituencyId: dto.constituencyId || null,
       ...(dto.electionTypeId ? { electionTypeId: dto.electionTypeId } : {}),
+      ...(dto.constituencies?.length
+        ? {
+            constituencies: dto.constituencies
+              .map((row) => `${row.electionTypeId}:${row.constituencyId}`)
+              .sort(),
+          }
+        : {}),
     });
 
     if (idempotencyKey) {
@@ -499,11 +540,14 @@ export class PartyService {
           if (!org || org.status !== AccountStatus.ACTIVE) {
             throw new BadRequestException('The political party is not active.');
           }
-          const { contest } = await this.resolveAuthorizedContest(tx, dto);
-          await this.assertNoActiveContestConflict(tx, organizationId, contest.id);
+          const contests = await this.resolveAuthorizedContests(tx, dto, organizationId);
+          const contest = contests[0];
 
           const existing = await this.findUserByEmail(tx, email);
           if (existing) {
+            if (contests.length > 1) {
+              throw new BadRequestException('Additional constituencies cannot be added to an existing candidate.');
+            }
             this.assertEligibleExistingCandidate(existing, organizationId);
             const assigned = await this.assignProfileToContest(tx, {
               user: existing,
@@ -546,14 +590,33 @@ export class PartyService {
               assignedContestId: contest.id,
             },
           });
-          await this.ensureContestCandidate(tx, {
-            contestId: contest.id,
-            organizationId,
-            profileId: profile.id,
-            candidateName: user.fullName,
-            partyName: org.name,
-            partySymbol: org.officialSymbol,
-          });
+          for (const selected of contests) {
+            await tx.candidateContestRegistration.create({
+              data: { candidateProfileId: profile.id, contestId: selected.id },
+            });
+            await this.ensureContestCandidate(tx, {
+              contestId: selected.id,
+              organizationId,
+              profileId: profile.id,
+              candidateName: user.fullName,
+              partyName: org.name,
+              partySymbol: org.officialSymbol,
+            });
+            await tx.auditLog.create({
+              data: {
+                userId: partyAdminId,
+                organizationId,
+                action: 'CANDIDATE_ASSIGNED_TO_CONTEST',
+                entityType: 'CandidateProfile',
+                entityId: profile.id,
+                metadata: {
+                  candidateUserId: user.id,
+                  contestId: selected.id,
+                  constituencyId: selected.constituencyId,
+                },
+              },
+            });
+          }
           await tx.auditLog.create({
             data: {
               userId: partyAdminId,
@@ -564,27 +627,14 @@ export class PartyService {
               metadata: {
                 username: user.username,
                 contestId: contest.id,
+                contestIds: contests.map((selected) => selected.id),
                 electionId: contest.constituency.electionId,
                 status: user.status,
               },
             },
           });
-          await tx.auditLog.create({
-            data: {
-              userId: partyAdminId,
-              organizationId,
-              action: 'CANDIDATE_ASSIGNED_TO_CONTEST',
-              entityType: 'CandidateProfile',
-              entityId: profile.id,
-              metadata: {
-                candidateUserId: user.id,
-                contestId: contest.id,
-                constituencyId: contest.constituencyId,
-              },
-            },
-          });
           return {
-            payload: this.toCandidatePayload(user, profile.id, contest, true),
+            payload: this.toCandidatePayload(user, profile.id, contest, true, false, contests.map((selected) => selected.id)),
             welcome: {
               userId: user.id,
               email: user.email,
@@ -806,6 +856,52 @@ export class PartyService {
     return this.config.get<string>('PARTY_ADMIN_CREATE_CANDIDATE') === 'true';
   }
 
+  private isMultiContestCreateEnabled() {
+    return this.config.get<string>('CANDIDATE_MULTI_CONTEST') === 'true';
+  }
+
+  private constituencySelections(dto: CreateCandidateDto) {
+    if (dto.constituencies?.length) {
+      return dto.constituencies.map((row) => ({
+        electionId: dto.electionId,
+        constituencyId: row.constituencyId,
+        electionTypeId: row.electionTypeId,
+      }));
+    }
+    return [
+      {
+        electionId: dto.electionId,
+        contestId: dto.contestId,
+        constituencyId: dto.constituencyId,
+        electionTypeId: dto.electionTypeId,
+      },
+    ];
+  }
+
+  private async resolveAuthorizedContests(
+    tx: Prisma.TransactionClient,
+    dto: CreateCandidateDto,
+    organizationId: string,
+  ) {
+    const contests: ContestWithSeat[] = [];
+    const seen = new Set<string>();
+    for (const selection of this.constituencySelections(dto)) {
+      const { contest } = await this.resolveAuthorizedContest(tx, selection);
+      if (seen.has(contest.id)) {
+        throw new BadRequestException('Each constituency can be registered once.');
+      }
+      seen.add(contest.id);
+      contests.push(contest);
+    }
+    for (const contestId of [...seen].sort()) {
+      await tx.$queryRaw`SELECT id FROM "ElectionContest" WHERE id = ${contestId} FOR UPDATE`;
+    }
+    for (const contest of contests) {
+      await this.assertNoActiveContestConflict(tx, organizationId, contest.id);
+    }
+    return contests;
+  }
+
   private normalizePhone(phone?: string) {
     const value = phone?.trim();
     return value ? value : null;
@@ -951,15 +1047,18 @@ export class PartyService {
     contestId: string,
     exceptProfileId?: string,
   ) {
+    const whereProfile = {
+      organizationId,
+      ...(exceptProfileId ? { id: { not: exceptProfileId } } : {}),
+      user: { status: AccountStatus.ACTIVE },
+    };
     const conflicting = await tx.candidateProfile.findFirst({
-      where: {
-        organizationId,
-        assignedContestId: contestId,
-        ...(exceptProfileId ? { id: { not: exceptProfileId } } : {}),
-        user: { status: AccountStatus.ACTIVE },
-      },
+      where: { ...whereProfile, assignedContestId: contestId },
     });
-    if (conflicting) {
+    const registered = await tx.candidateContestRegistration.findFirst({
+      where: { contestId, candidateProfile: whereProfile },
+    });
+    if (conflicting || registered) {
       throw new ConflictException('This party already has an active candidate assigned to that contest.');
     }
   }
@@ -1078,7 +1177,7 @@ export class PartyService {
         },
       });
     }
-    return this.toCandidatePayload(input.user, profile.id, input.contest, input.createdAccount, alreadyAssigned);
+    return this.toCandidatePayload(input.user, profile.id, input.contest, input.createdAccount, alreadyAssigned, [input.contest.id]);
   }
 
   private toCandidatePayload(
@@ -1094,6 +1193,7 @@ export class PartyService {
     contest: ContestWithSeat,
     createdAccount: boolean,
     alreadyAssigned = false,
+    contestIds: string[] = [contest.id],
   ) {
     return {
       message: createdAccount
@@ -1112,6 +1212,7 @@ export class PartyService {
         phone: user.phone,
         status: user.status,
         assignedContestId: contest.id,
+        contestIds,
         contestTitle: contest.contestTitle,
         constituencyCode: contest.constituency.code,
         electionId: contest.constituency.electionId,

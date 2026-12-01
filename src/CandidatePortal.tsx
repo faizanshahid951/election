@@ -1,6 +1,6 @@
-import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { api, type AuthUser } from "./api";
+import type { AuthUser } from "./api";
+import { useCandidateContest } from "./candidateContest";
 import { AgentDirectory } from "./AgentDirectory";
 import { AddAgentForm } from "./AddAgentForm";
 import { CandidateOverview } from "./CandidateOverview";
@@ -23,38 +23,10 @@ export function CandidatePortal({ notify, mode = "dashboard", selectedAgentId }:
 }
 
 
-type AuthorizedContest = {
-  id: string;
-  contestTitle: string;
-  constituency: {
-    code: string;
-    name: string;
-    election: { title: string };
-  };
-};
-
 export function CandidateProfile({ user }: { user: AuthUser }) {
-  const [contests, setContests] = useState<AuthorizedContest[]>([]);
-  const [selectedId, setSelectedId] = useState("");
-  const [error, setError] = useState("");
-
-  useEffect(() => {
-    let live = true;
-    api
-      .get("/polling/contests")
-      .then((rows: AuthorizedContest[]) => {
-        if (!live) return;
-        setContests(rows);
-        const assigned = user.candidateProfile?.assignedContestId;
-        setSelectedId((assigned && rows.some((row) => row.id === assigned) ? assigned : rows[0]?.id) || "");
-      })
-      .catch((err: unknown) => {
-        if (live) setError(err instanceof Error ? err.message : "Authorized elections could not be loaded.");
-      });
-    return () => {
-      live = false;
-    };
-  }, [user.candidateProfile?.assignedContestId]);
+  const selection = useCandidateContest();
+  const contests = selection?.contests || [];
+  const selectedId = selection?.contestId || "";
 
   return (
     <section className="candidate-profile" aria-labelledby="candidate-profile-title">
@@ -92,20 +64,8 @@ export function CandidateProfile({ user }: { user: AuthUser }) {
       </dl>
       <section aria-labelledby="candidate-assignments-title">
         <h2 id="candidate-assignments-title">Authorized elections</h2>
-        {contests.length > 1 ? (
-          <label className="candidate-profile-select">
-            Election / Halqa
-            <select value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
-              {contests.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.constituency.election.title} · {row.constituency.code} · {row.constituency.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-        {error ? (
-          <p role="alert">{error}</p>
+        {!selection?.ready ? (
+          <p>Loading constituencies…</p>
         ) : contests.length === 0 ? (
           <p>No authorized election is assigned.</p>
         ) : (
@@ -115,6 +75,7 @@ export function CandidateProfile({ user }: { user: AuthUser }) {
                 <strong>{row.constituency.election.title}</strong>
                 <span>
                   {row.constituency.code} · {row.constituency.name}
+                  {row.constituency.electionType?.name ? ` · ${row.constituency.electionType.name}` : ""}
                 </span>
                 {row.contestTitle ? <small>{row.contestTitle}</small> : null}
               </li>

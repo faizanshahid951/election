@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { EvidenceStatus, ResultReportKind, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertRegisteredContest } from '../common/candidate-contest-access';
 import { evidenceReviewLabel, stationComparison } from './station-standing';
 
 type SnapshotRow = {
@@ -91,12 +92,12 @@ export class StationComparisonService {
   }
 
   private async authorizedContest(
-    user: { role: UserRole; organizationId: string | null; candidateProfile?: { assignedContestId?: string | null } | null },
+    user: { id: string; role: UserRole; organizationId: string | null; candidateProfile?: { assignedContestId?: string | null } | null },
     contestId: string,
   ) {
     if (!user.organizationId) throw new ForbiddenException('You cannot view these results.');
     if (user.role === UserRole.CANDIDATE) {
-      if (user.candidateProfile?.assignedContestId !== contestId) throw new NotFoundException('Contest not found.');
+      await assertRegisteredContest(this.prisma, user, contestId);
     } else if (user.role === UserRole.PARTY_ADMIN) {
       const allowed = await this.authorizedContests(user.organizationId);
       if (!allowed.some((row) => row.id === contestId)) throw new NotFoundException('Contest not found.');

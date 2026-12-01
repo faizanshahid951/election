@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString, IsUUID } from 'class-validator';
 
 export class CreateAgentDto {
   @IsString()
@@ -15,6 +15,10 @@ export class CreateAgentDto {
   @IsString()
   @IsNotEmpty()
   pollingStationId: string;
+
+  @IsUUID()
+  @IsOptional()
+  contestId?: string;
 }
 
 export class InviteAgentDto {

@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma, UserRole } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertRegisteredContest, registeredContestIds } from '../common/candidate-contest-access';
 
 const ACTION_LABELS: Record<string, string> = {
   POLLING_AGENT_ACCOUNT_CREATED: 'Polling agent created',
@@ -82,15 +83,17 @@ export class AuditQueryService {
       return filters;
     }
     if (user.role === UserRole.CANDIDATE) {
-      const contestId = user.candidateProfile?.assignedContestId as string | undefined;
-      if (!contestId || !user.organizationId) {
+      const requested = query.contestId as string | undefined;
+      if (requested) await assertRegisteredContest(this.prisma, user, requested);
+      const contestIds = requested ? [requested] : await registeredContestIds(this.prisma, user);
+      if (!contestIds.length || !user.organizationId) {
         return { id: '__none__' };
       }
       const agentIds = [
         ...new Set(
           (
             await this.prisma.pollingAgentAssignment.findMany({
-              where: { organizationId: user.organizationId, contestId },
+              where: { organizationId: user.organizationId, contestId: { in: contestIds } },
               select: { userId: true },
             })
           ).map((row) => row.userId),
@@ -102,7 +105,7 @@ export class AuditQueryService {
           OR: [
             { userId: user.id },
             ...(agentIds.length ? [{ userId: { in: agentIds } }] : []),
-            { metadata: { path: ['contestId'], equals: contestId } },
+            ...contestIds.map((contestId) => ({ metadata: { path: ['contestId'], equals: contestId } })),
           ],
         },
       ];

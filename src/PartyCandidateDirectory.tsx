@@ -26,6 +26,19 @@ type PartyCandidate = {
       electionType?: { id: string; name: string } | null;
     };
   } | null;
+  contestRegistrations?: {
+    contest: PartyCandidate["assignedContest"];
+  }[];
+};
+
+type CandidateSeat = {
+  contestId: string;
+  code: string;
+  name: string;
+  electionId: string;
+  electionTitle: string;
+  electionTypeId: string;
+  electionTypeName: string;
 };
 
 const PAGE_SIZE = 20;
@@ -54,12 +67,41 @@ function reportingLabel(status?: string) {
   return { label: "Not reported", tone: status === "pending" ? ("amber" as const) : ("gray" as const) };
 }
 
-function halqaLabel(row: PartyCandidate) {
-  const seat = row.assignedContest?.constituency;
-  const code = seat?.code?.trim();
-  const name = seat?.name?.trim();
-  if (code && name) return `${code} · ${name}`;
-  return code || name || "No halqa";
+function seatsOf(row: PartyCandidate): CandidateSeat[] {
+  const registered = (row.contestRegistrations || [])
+    .map((item) => item.contest)
+    .filter((contest): contest is NonNullable<PartyCandidate["assignedContest"]> => Boolean(contest));
+  const contests = registered.length ? registered : row.assignedContest ? [row.assignedContest] : [];
+  return contests.map((contest) => ({
+    contestId: contest.id,
+    code: contest.constituency.code?.trim() || "",
+    name: contest.constituency.name?.trim() || "",
+    electionId: contest.constituency.election.id,
+    electionTitle: contest.constituency.election.title,
+    electionTypeId: contest.constituency.electionType?.id || "",
+    electionTypeName: contest.constituency.electionType?.name || "",
+  }));
+}
+
+function unique(values: string[]) {
+  return [...new Set(values.filter(Boolean))];
+}
+
+function stacked(values: string[], empty: string) {
+  const items = unique(values);
+  if (!items.length) return <span>{empty}</span>;
+  return (
+    <span className="party-candidate-stack">
+      {items.map((item) => (
+        <span key={item}>{item}</span>
+      ))}
+    </span>
+  );
+}
+
+function halqaText(seat: CandidateSeat) {
+  if (seat.code && seat.name) return `${seat.code} · ${seat.name}`;
+  return seat.code || seat.name || "No halqa";
 }
 
 function stationLabel(station?: { stationNumber?: string; name?: string } | null) {
@@ -133,7 +175,7 @@ export function PartyCandidateDirectory({
       setAgentsError("");
       return;
     }
-    const contestId = selected.assignedContest?.id;
+    const contestIds = new Set(seatsOf(selected).map((seat) => seat.contestId));
     let live = true;
     setAgentsLoading(true);
     setAgentsError("");
@@ -142,7 +184,7 @@ export function PartyCandidateDirectory({
       .then((data) => {
         if (!live) return;
         const list = (Array.isArray(data) ? data : []) as AgentAssignment[];
-        setAgents(contestId ? list.filter((row) => row.contest?.id === contestId) : []);
+        setAgents(contestIds.size ? list.filter((row) => row.contest?.id && contestIds.has(row.contest.id)) : []);
       })
       .catch((err: unknown) => {
         if (!live) return;
@@ -187,8 +229,7 @@ export function PartyCandidateDirectory({
   const elections = useMemo(() => {
     const map = new Map<string, string>();
     for (const row of rows) {
-      const election = row.assignedContest?.constituency.election;
-      if (election) map.set(election.id, election.title);
+      for (const seat of seatsOf(row)) map.set(seat.electionId, seat.electionTitle);
     }
     return [...map.entries()].sort((left, right) => left[1].localeCompare(right[1]));
   }, [rows]);
@@ -196,9 +237,10 @@ export function PartyCandidateDirectory({
   const electionTypes = useMemo(() => {
     const map = new Map<string, string>();
     for (const row of rows) {
-      const seat = row.assignedContest?.constituency;
-      if (electionId && seat?.election.id !== electionId) continue;
-      if (seat?.electionType) map.set(seat.electionType.id, seat.electionType.name);
+      for (const seat of seatsOf(row)) {
+        if (electionId && seat.electionId !== electionId) continue;
+        if (seat.electionTypeId) map.set(seat.electionTypeId, seat.electionTypeName);
+      }
     }
     return [...map.entries()].sort((left, right) => left[1].localeCompare(right[1]));
   }, [rows, electionId]);
@@ -206,12 +248,12 @@ export function PartyCandidateDirectory({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((row) => {
-      const seat = row.assignedContest?.constituency;
-      if (electionId && seat?.election.id !== electionId) return false;
-      if (electionTypeId && seat?.electionType?.id !== electionTypeId) return false;
+      const seats = seatsOf(row).filter((seat) => !electionId || seat.electionId === electionId);
+      if (electionId && !seats.length) return false;
+      if (electionTypeId && !seats.some((seat) => seat.electionTypeId === electionTypeId)) return false;
       if (statusFilter && row.user.status !== statusFilter) return false;
       if (!q) return true;
-      const hay = [row.user.fullName, row.user.email, row.user.phone, seat?.name, seat?.code]
+      const hay = [row.user.fullName, row.user.email, row.user.phone, ...seatsOf(row).flatMap((seat) => [seat.name, seat.code])]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
@@ -257,8 +299,10 @@ export function PartyCandidateDirectory({
   const status = selected ? setupStatus(selected.user.status) : null;
   const username = selected?.user.username?.trim();
   const showUsername = Boolean(username && username.toLowerCase() !== selected?.user.email.trim().toLowerCase());
-  const electionTitle = selected?.assignedContest?.constituency.election.title;
-  const electionTypeName = selected?.assignedContest?.constituency.electionType?.name;
+  const selectedSeats = selected ? seatsOf(selected) : [];
+  const electionTitles = unique(selectedSeats.map((seat) => seat.electionTitle));
+  const electionTypeNames = unique(selectedSeats.map((seat) => seat.electionTypeName));
+  const halqaNames = selectedSeats.map(halqaText);
 
   return (
     <section className="party-candidate-board" aria-labelledby="party-candidates-title">
@@ -357,9 +401,9 @@ export function PartyCandidateDirectory({
                     <strong>{row.user.fullName}</strong>
                     <span>{row.user.email}</span>
                   </div>
-                  <div className="party-candidate-election">{row.assignedContest?.constituency.election.title || "No election"}</div>
-                  <div className="party-candidate-type">{row.assignedContest?.constituency.electionType?.name || "No election type"}</div>
-                  <div className="party-candidate-halqa">{halqaLabel(row)}</div>
+                  <div className="party-candidate-election">{stacked(seatsOf(row).map((seat) => seat.electionTitle), "No election")}</div>
+                  <div className="party-candidate-type">{stacked(seatsOf(row).map((seat) => seat.electionTypeName), "No election type")}</div>
+                  <div className="party-candidate-halqa">{stacked(seatsOf(row).map(halqaText), "No halqa")}</div>
                   <div className="party-candidate-status">
                     <SetupBadge tone={rowStatus.tone}>{rowStatus.label}</SetupBadge>
                   </div>
@@ -429,15 +473,15 @@ export function PartyCandidateDirectory({
                     </div>
                     <div>
                       <dt>Election</dt>
-                      <dd>{electionTitle || "No election"}</dd>
+                      <dd>{stacked(electionTitles, "No election")}</dd>
                     </div>
                     <div>
                       <dt>Election type</dt>
-                      <dd>{electionTypeName || "No election type"}</dd>
+                      <dd>{stacked(electionTypeNames, "No election type")}</dd>
                     </div>
                     <div>
                       <dt>Halqa</dt>
-                      <dd>{halqaLabel(selected)}</dd>
+                      <dd>{stacked(halqaNames, "No halqa")}</dd>
                     </div>
                     {showUsername ? (
                       <div>

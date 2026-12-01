@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { api, authStorage } from "./api";
+import { useCandidateContest } from "./candidateContest";
 import { filterStations, stationReportingProgress } from "./stationFilters";
 import { EmptyState, SetupPager } from "./ui";
 type Context = {
@@ -70,6 +71,7 @@ export function StationWorkspace({
 }) {
   const user = authStorage.getUser();
   const isCandidate = user?.role === "CANDIDATE";
+  const selection = useCandidateContest();
   const [contexts, setContexts] = useState<Context[]>([]),
     [id, select] = useState(""),
     [error, setError] = useState("");
@@ -80,8 +82,8 @@ export function StationWorkspace({
       .then((rows: Context[]) => {
         if (live) {
           setContexts(rows);
-          const assigned = user?.candidateProfile?.assignedContestId;
-          select((assigned && rows.some((row) => row.id === assigned) ? assigned : rows[0]?.id) || "");
+          const assigned = isCandidate ? selection?.contestId || "" : user?.candidateProfile?.assignedContestId;
+          select((assigned && rows.some((row) => row.id === assigned) ? assigned : isCandidate ? "" : rows[0]?.id) || "");
           if (!rows.length) setError("No authorized contests are available.");
         }
       })
@@ -91,7 +93,7 @@ export function StationWorkspace({
     return () => {
       live = false;
     };
-  }, [user?.candidateProfile?.assignedContestId]);
+  }, [isCandidate, selection?.contestId, user?.candidateProfile?.assignedContestId]);
   const active = contexts.find((c) => c.id === id);
   const setup = user?.role === "SUPER_ADMIN" && !teams;
   const electionChoices = [...new Map(contexts.map((row) => {

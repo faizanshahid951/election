@@ -265,7 +265,11 @@ export class ContestantRosterService {
       if (!profile || profile.organizationId !== input.actorOrganizationId) {
         throw new ForbiddenException('That candidate does not belong to your party.');
       }
-      if (profile.assignedContestId !== input.contestId) {
+      const registered = await tx.candidateContestRegistration.findFirst({
+        where: { candidateProfileId: profile.id, contestId: input.contestId },
+        select: { id: true },
+      });
+      if (!registered) {
         throw new ForbiddenException('That candidate is not assigned to this contest.');
       }
       if (profile.user.fullName.trim().toLocaleLowerCase() !== input.displayName.toLocaleLowerCase()) {
@@ -527,7 +531,13 @@ export class ContestantRosterService {
           });
           if (row.candidateProfileId) {
             const profile = await tx.candidateProfile.findUnique({ where: { id: row.candidateProfileId } });
-            if (!profile || profile.organizationId !== organizationId || profile.assignedContestId !== contest.id) {
+            const registered = profile
+              ? await tx.candidateContestRegistration.findFirst({
+                  where: { candidateProfileId: profile.id, contestId: contest.id },
+                  select: { id: true },
+                })
+              : null;
+            if (!profile || profile.organizationId !== organizationId || !registered) {
               throw new ForbiddenException('An own-party row does not match a candidate assigned to this contest.');
             }
             const already = await tx.contestCandidate.findFirst({
@@ -697,7 +707,13 @@ export class ContestantRosterService {
         where: { id: raw.candidateProfileId },
         include: { user: true },
       });
-      if (!profile || profile.organizationId !== organizationId || profile.assignedContestId !== contestId) return null;
+      const registered = profile
+        ? await tx.candidateContestRegistration.findFirst({
+            where: { candidateProfileId: profile.id, contestId },
+            select: { id: true },
+          })
+        : null;
+      if (!profile || profile.organizationId !== organizationId || !registered) return null;
       return profile;
     }
     if (!raw.candidateEmail) return null;
@@ -706,7 +722,13 @@ export class ContestantRosterService {
       include: { candidateProfile: { include: { user: true } } },
     });
     const profile = user?.candidateProfile;
-    if (!profile || profile.assignedContestId !== contestId) return null;
+    const registeredByEmail = profile
+      ? await tx.candidateContestRegistration.findFirst({
+          where: { candidateProfileId: profile.id, contestId },
+          select: { id: true },
+        })
+      : null;
+    if (!profile || !registeredByEmail) return null;
     return profile;
   }
 

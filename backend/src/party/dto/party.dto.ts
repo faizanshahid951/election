@@ -1,4 +1,5 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, IsUUID, ValidateIf } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMinSize, IsArray, IsEmail, IsNotEmpty, IsOptional, IsString, IsUUID, ValidateIf, ValidateNested } from 'class-validator';
 
 export class ApproveCandidateDto {
   @IsString()
@@ -37,6 +38,14 @@ export class RejectCandidateDto {
   rejectionReason: string;
 }
 
+export class CreateCandidateConstituencyDto {
+  @IsUUID('4')
+  constituencyId: string;
+
+  @IsUUID('4')
+  electionTypeId: string;
+}
+
 export class CreateCandidateDto {
   @IsString()
   @IsNotEmpty()
@@ -64,6 +73,13 @@ export class CreateCandidateDto {
   @IsOptional()
   @IsString()
   constituencyId?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => CreateCandidateConstituencyDto)
+  constituencies?: CreateCandidateConstituencyDto[];
 }
 
 export class AssignExistingCandidateDto {

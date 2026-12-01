@@ -18,6 +18,7 @@ import {
   VoteEventKind,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertRegisteredContest } from '../common/candidate-contest-access';
 import {
   CompleteCountingDto,
   AcceptCumulativeFinalDto,
@@ -1890,9 +1891,7 @@ export class ResultsService {
       if (!assigned) throw new NotFoundException('Submission not found.');
     }
     if (user.role === UserRole.CANDIDATE) {
-      if (row.contestId !== user.candidateProfile?.assignedContestId) {
-        throw new NotFoundException('Submission not found.');
-      }
+      await assertRegisteredContest(this.prisma, user, row.contestId);
       return {
         ...row,
         label:
@@ -2972,9 +2971,7 @@ export class ResultsService {
       throw new NotFoundException('Submission not found.');
     }
     if (user.role === UserRole.CANDIDATE) {
-      if (row.contestId !== user.candidateProfile?.assignedContestId) {
-        throw new NotFoundException('Submission not found.');
-      }
+      await assertRegisteredContest(this.prisma, user, row.contestId);
       return row;
     }
     if (user.role !== UserRole.POLLING_AGENT && user.role !== UserRole.PARTY_ADMIN) {

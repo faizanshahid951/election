@@ -68,14 +68,14 @@ export class ResultsDashboardController {
 
   @Get('candidate/dashboard')
   @Roles(UserRole.CANDIDATE)
-  candidate(@CurrentUser() user) {
-    return this.aggregation.candidateDashboard(user);
+  candidate(@CurrentUser() user, @Query('contestId') contestId?: string) {
+    return this.aggregation.candidateDashboard(user, contestId);
   }
 
   @Get('party-reported/candidate')
   @Roles(UserRole.CANDIDATE)
-  partyReportedCandidate(@CurrentUser() user) {
-    return this.partyReported.candidateDashboard(user);
+  partyReportedCandidate(@CurrentUser() user, @Query('contestId') contestId?: string) {
+    return this.partyReported.candidateDashboard(user, contestId);
   }
 
   @Get('party-reported/party')

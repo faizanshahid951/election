@@ -10,17 +10,19 @@ import {
   VoteEventKind,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertRegisteredContest } from '../common/candidate-contest-access';
 import { PARTY_REPORTED_LABEL, PARTY_REPORTED_LATEST } from './report-kind';
 
 @Injectable()
 export class PartyReportedAggregationService {
   constructor(private prisma: PrismaService) {}
 
-  async candidateDashboard(user: any) {
+  async candidateDashboard(user: any, requestedContestId?: string) {
     if (user.role !== UserRole.CANDIDATE) throw new ForbiddenException('Only a candidate can open this dashboard.');
-    const contestId = user.candidateProfile?.assignedContestId as string | undefined;
+    const contestId = requestedContestId || (user.candidateProfile?.assignedContestId as string | undefined);
     const profileId = user.candidateProfile?.id as string | undefined;
     const organizationId = user.organizationId as string | undefined;
+    await assertRegisteredContest(this.prisma, user, contestId);
     if (!contestId || !profileId || !organizationId) {
       throw new NotFoundException('No contest is assigned to this candidate.');
     }
@@ -137,7 +139,7 @@ export class PartyReportedAggregationService {
 
   private async assertAccess(user: any, contestId: string) {
     if (user.role === UserRole.CANDIDATE) {
-      if (user.candidateProfile?.assignedContestId !== contestId) throw new NotFoundException('Contest not found.');
+      await assertRegisteredContest(this.prisma, user, contestId);
       return;
     }
     if (user.role === UserRole.SUPER_ADMIN) throw new ForbiddenException('Operational results are not available to the platform administrator.');

@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AccountStatus, ElectionStatus, NumericalStatus, Prisma, UserRole, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { assertRegisteredContest } from '../common/candidate-contest-access';
 import { FULL_FORM45_LATEST } from './report-kind';
 
 const label = 'Internal provisional result. Not an official declaration. Coverage is stations reported, not votes counted.';
@@ -9,10 +10,11 @@ const label = 'Internal provisional result. Not an official declaration. Coverag
 export class ResultsAggregationService {
   constructor(private prisma: PrismaService) {}
 
-  async candidateDashboard(user: any) {
+  async candidateDashboard(user: any, requestedContestId?: string) {
     if (user.role !== UserRole.CANDIDATE) throw new ForbiddenException('Only a candidate can open this dashboard.');
-    const contestId = user.candidateProfile?.assignedContestId;
-    if (!contestId) throw new NotFoundException('No contest is assigned to this candidate.');
+    const contestId = requestedContestId || user.candidateProfile?.assignedContestId;
+    await assertRegisteredContest(this.prisma, user, contestId);
+    if (!contestId) throw new NotFoundException('Contest not found.');
     const summary = await this.summary(user, contestId);
     const stations = await this.stations(user, contestId, {});
     return { ...summary, stations: stations.rows, label };
@@ -331,7 +333,7 @@ export class ResultsAggregationService {
 
   private async assertAccess(user: any, contestId: string) {
     if (user.role === UserRole.CANDIDATE) {
-      if (user.candidateProfile?.assignedContestId !== contestId) throw new NotFoundException('Contest not found.');
+      await assertRegisteredContest(this.prisma, user, contestId);
       return;
     }
     if (user.role === UserRole.SUPER_ADMIN) throw new ForbiddenException('Operational results are not available to the platform administrator.');

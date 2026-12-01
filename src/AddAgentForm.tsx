@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, authStorage } from "./api";
+import { useCandidateContest } from "./candidateContest";
 
 type StationOption = { id: string; stationNumber: string; name: string };
 
@@ -14,8 +15,9 @@ export function AddAgentForm({
   onCreated?: () => void;
 }) {
   const user = authStorage.getUser();
+  const selection = useCandidateContest();
   const partyName = user?.organizationName || "Your party";
-  const contestId = user?.candidateProfile?.assignedContestId || "";
+  const contestId = selection?.contestId || "";
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -29,12 +31,16 @@ export function AddAgentForm({
   const [success, setSuccess] = useState<{ username: string; status: string; message: string } | null>(null);
 
   useEffect(() => {
+    if (selection && !selection.ready) return;
     if (!contestId) {
       setLoadingStations(false);
       setError("Your account is not assigned to a contest, so you cannot add agents.");
       return;
     }
     let live = true;
+    setError("");
+    setPollingStationId("");
+    setStations([]);
     setLoadingStations(true);
     api
       .get(`/polling/contests/${encodeURIComponent(contestId)}`)
@@ -52,7 +58,7 @@ export function AddAgentForm({
     return () => {
       live = false;
     };
-  }, [contestId]);
+  }, [contestId, selection?.ready]);
 
   function validate() {
     if (!fullName.trim()) return "Full name is required.";
@@ -76,6 +82,7 @@ export function AddAgentForm({
         email: email.trim().toLowerCase(),
         phone: phone.trim() || undefined,
         pollingStationId,
+        contestId,
       });
       setSuccess({
         username: res.agent?.username || "",

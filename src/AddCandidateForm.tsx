@@ -25,6 +25,11 @@ function constituencyLabel(row: ContestOption, rows: ContestOption[]) {
   return shared && title ? `${seat} · ${title}` : seat;
 }
 
+function matches(query: string, label: string) {
+  const needle = query.trim().toLowerCase();
+  return !needle || label.toLowerCase().includes(needle);
+}
+
 export function AddCandidateForm({
   notify,
   variant = "page",
@@ -40,8 +45,10 @@ export function AddCandidateForm({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [electionId, setElectionId] = useState("");
-  const [electionTypeId, setElectionTypeId] = useState("");
-  const [contestId, setContestId] = useState("");
+  const [typeIds, setTypeIds] = useState<string[]>([]);
+  const [contestIds, setContestIds] = useState<string[]>([]);
+  const [typeQuery, setTypeQuery] = useState("");
+  const [seatQuery, setSeatQuery] = useState("");
   const [elections, setElections] = useState<ElectionOption[]>([]);
   const [contests, setContests] = useState<ContestOption[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
@@ -73,18 +80,29 @@ export function AddCandidateForm({
   }, []);
 
   useEffect(() => {
-    setElectionTypeId("");
-    setContestId("");
+    setTypeIds([]);
+    setContestIds([]);
+    setTypeQuery("");
+    setSeatQuery("");
     setContests([]);
     if (!electionId) return;
     let live = true;
     setLoadingContests(true);
-    api
-      .get(`/contests?electionId=${encodeURIComponent(electionId)}&limit=100`)
-      .then((res) => {
-        if (!live) return;
-        setContests((res.items || []) as ContestOption[]);
-      })
+    const load = async () => {
+      const items: ContestOption[] = [];
+      let page = 1;
+      let total = 0;
+      do {
+        const res = await api.get(`/contests?electionId=${encodeURIComponent(electionId)}&limit=100&page=${page}`);
+        const batch = (res.items || []) as ContestOption[];
+        total = Number(res.total) || batch.length;
+        items.push(...batch);
+        page += 1;
+        if (!batch.length) break;
+      } while (items.length < total);
+      if (live) setContests(items);
+    };
+    load()
       .catch((err: Error) => {
         if (live) setError(err.message || "Could not load constituencies.");
       })
@@ -101,22 +119,35 @@ export function AddCandidateForm({
     return [...(selected?.types || [])].sort((left, right) => left.name.localeCompare(right.name));
   }, [electionId, elections]);
 
-  const contestLabel = useMemo(() => {
-    const rows = contests.filter((row) => row.constituency.electionType?.id === electionTypeId);
-    return rows.map((row) => ({
-      id: row.id,
-      constituencyId: row.constituency.id,
-      label: constituencyLabel(row, rows),
-    }));
-  }, [contests, electionTypeId]);
+  const selectedTypes = electionTypes.filter((type) => typeIds.includes(type.id));
+  const visibleTypes = electionTypes.filter((type) => matches(typeQuery, type.name));
+  const selectedContests = contests.filter((row) => contestIds.includes(row.id));
+  const electionTitle = elections.find((row) => row.id === electionId)?.title || "";
+
+  function toggleType(id: string) {
+    setTypeIds((current) => {
+      const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
+      setContestIds((selected) =>
+        selected.filter((contestId) => {
+          const row = contests.find((item) => item.id === contestId);
+          return Boolean(row?.constituency.electionType?.id && next.includes(row.constituency.electionType.id));
+        }),
+      );
+      return next;
+    });
+  }
+
+  function toggleContest(id: string) {
+    setContestIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  }
 
   function validate() {
     if (!fullName.trim()) return "Full name is required.";
     if (!email.trim()) return "Email is required.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Enter a valid email address.";
     if (!electionId) return "Select an election.";
-    if (!electionTypeId) return "Select an election type.";
-    if (!contestId) return "Select a constituency.";
+    if (!typeIds.length) return "Select at least one election type.";
+    if (!contestIds.length) return "Select at least one constituency.";
     return "";
   }
 
@@ -134,15 +165,16 @@ export function AddCandidateForm({
         email: email.trim().toLowerCase(),
         phone: phone.trim() || undefined,
         electionId,
-        electionTypeId,
-        constituencyId: contestLabel.find((row) => row.id === contestId)?.constituencyId,
-        contestId,
+        constituencies: selectedContests.map((row) => ({
+          constituencyId: row.constituency.id,
+          electionTypeId: row.constituency.electionType?.id,
+        })),
       });
       notify(res.message || "Candidate saved.");
       setFullName("");
       setEmail("");
       setPhone("");
-      setContestId("");
+      setContestIds([]);
       if (variant === "drawer") {
         onCreated?.();
         return;
@@ -185,47 +217,78 @@ export function AddCandidateForm({
           ))}
         </select>
       </label>
-      <label>
-        <span>Election type</span>
-        <select
-          required
-          value={electionTypeId}
-          onChange={(event) => {
-            setElectionTypeId(event.target.value);
-            setContestId("");
-          }}
-          disabled={!electionId || loadingContests}
-        >
-          <option value="">{!electionId ? "Select an election first" : "Select election type"}</option>
-          {electionTypes.map((type) => (
-            <option key={type.id} value={type.id}>{type.name}</option>
+      <fieldset className="candidate-multi full" disabled={!electionId}>
+        <legend>Election types</legend>
+        <input
+          value={typeQuery}
+          onChange={(event) => setTypeQuery(event.target.value)}
+          placeholder={electionId ? "Search election types" : "Select an election first"}
+          aria-label="Search election types"
+          disabled={!electionId}
+        />
+        <div className="candidate-multi-list" role="group" aria-label="Election types">
+          {!electionId ? <p>Select an election first.</p> : null}
+          {electionId && !electionTypes.length ? <p>This election has no election types.</p> : null}
+          {visibleTypes.map((type) => (
+            <label key={type.id}>
+              <input type="checkbox" checked={typeIds.includes(type.id)} onChange={() => toggleType(type.id)} />
+              <span>{type.name}</span>
+            </label>
           ))}
-        </select>
-      </label>
-      <label>
-        <span>Constituency</span>
-        <select
-          required
-          value={contestId}
-          onChange={(e) => setContestId(e.target.value)}
-          disabled={!electionId || !electionTypeId || loadingContests}
-        >
-          <option value="">
-            {!electionId
-              ? "Select an election first"
-              : !electionTypeId
-                ? "Select an election type first"
-                : loadingContests
-                  ? "Loading constituencies…"
-                  : "Select constituency"}
-          </option>
-          {contestLabel.map((row) => (
-            <option key={row.id} value={row.id}>
-              {row.label}
-            </option>
-          ))}
-        </select>
-      </label>
+          {electionId && electionTypes.length > 0 && !visibleTypes.length ? <p>No matching election types.</p> : null}
+        </div>
+      </fieldset>
+      <fieldset className="candidate-multi full" disabled={!typeIds.length || loadingContests}>
+        <legend>Constituencies</legend>
+        <input
+          value={seatQuery}
+          onChange={(event) => setSeatQuery(event.target.value)}
+          placeholder={!typeIds.length ? "Select election types first" : loadingContests ? "Loading constituencies…" : "Search code or name"}
+          aria-label="Search constituencies"
+          disabled={!typeIds.length || loadingContests}
+        />
+        <div className="candidate-multi-list" role="group" aria-label="Constituencies">
+          {!typeIds.length ? <p>Select an election type first.</p> : null}
+          {selectedTypes.map((type) => {
+            const rows = contests.filter((row) => row.constituency.electionType?.id === type.id);
+            const visible = rows.filter((row) => matches(seatQuery, constituencyLabel(row, rows)));
+            return (
+              <div key={type.id} className="candidate-multi-group">
+                <strong>{type.name}</strong>
+                {!rows.length && !loadingContests ? <p>No constituencies for this election type.</p> : null}
+                {visible.map((row) => (
+                  <label key={row.id}>
+                    <input type="checkbox" checked={contestIds.includes(row.id)} onChange={() => toggleContest(row.id)} />
+                    <span>{constituencyLabel(row, rows)}</span>
+                  </label>
+                ))}
+                {rows.length > 0 && !visible.length ? <p>No matching constituencies.</p> : null}
+              </div>
+            );
+          })}
+        </div>
+      </fieldset>
+      {selectedContests.length ? (
+        <section className="candidate-registration-summary full" aria-label="Registration summary">
+          <h3>Registration summary</h3>
+          <p>{electionTitle}</p>
+          {selectedTypes.map((type) => {
+            const rows = selectedContests.filter((row) => row.constituency.electionType?.id === type.id);
+            if (!rows.length) return null;
+            return (
+              <div key={type.id}>
+                <strong>{type.name}</strong>
+                <ul>
+                  {rows.map((row) => (
+                    <li key={row.id}>{constituencyLabel(row, contests)}</li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+          <p>One candidate account and one password setup email will be created.</p>
+        </section>
+      ) : null}
       {fieldError ? (
         <p className="form-note" role="alert">
           {fieldError}

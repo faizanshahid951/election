@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { api, authStorage } from "./api";
+import { api } from "./api";
+import { useCandidateContest } from "./candidateContest";
 import { watchContests } from "./liveResults";
 import { EmptyState } from "./ui";
 
@@ -93,9 +94,8 @@ export function RoleResults({
   contestId?: string;
   stationId?: string;
 }) {
-  const user = authStorage.getUser();
-  const assignedContestId = user?.candidateProfile?.assignedContestId || "";
-  const activeContestId = mode === "candidate" ? assignedContestId : contestId || "";
+  const selection = useCandidateContest();
+  const activeContestId = mode === "candidate" ? selection?.contestId || "" : contestId || "";
   const [rows, setRows] = useState<ContestRow[]>([]);
   const [stations, setStations] = useState<StationRow[]>([]);
   const [detail, setDetail] = useState<StationRow | null>(null);
@@ -142,13 +142,13 @@ export function RoleResults({
     };
     let stop = () => {};
     void load();
-    const watched = mode === "candidate" ? [assignedContestId] : activeContestId ? [activeContestId] : [];
-    if (watched.filter(Boolean).length) stop = watchContests(watched.filter(Boolean), () => { void load(); });
+    const watched = activeContestId ? [activeContestId] : [];
+    if (watched.length) stop = watchContests(watched, () => { void load(); });
     return () => {
       live = false;
       stop();
     };
-  }, [mode, activeContestId, stationId, assignedContestId, reloadKey]);
+  }, [mode, activeContestId, stationId, reloadKey]);
 
   useEffect(() => {
     if (mode !== "party" || activeContestId || !rows.length) return undefined;

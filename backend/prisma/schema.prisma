@@ -253,8 +253,21 @@ model CandidateProfile {
   updatedAt         DateTime           @updatedAt
 
   contestEntries    ContestCandidate[]
+  contestRegistrations CandidateContestRegistration[]
 
   @@index([organizationId, assignedContestId])
+}
+
+model CandidateContestRegistration {
+  id                 String           @id @default(uuid())
+  candidateProfileId String
+  candidateProfile   CandidateProfile @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+  contestId          String
+  contest            ElectionContest  @relation(fields: [contestId], references: [id], onDelete: Restrict)
+  createdAt          DateTime         @default(now())
+
+  @@unique([candidateProfileId, contestId])
+  @@index([contestId])
 }
 
 model CandidateRegistrationRequest {
@@ -450,6 +463,7 @@ model ElectionContest {
   stationLinks      StationContestLink[]
   submissions       ResultSubmission[]
   candidateProfiles CandidateProfile[]
+  contestRegistrations CandidateContestRegistration[]
   agentAssignments  PollingAgentAssignment[]
   invitations       PollingAgentInvitation[]
   candidateInvitations CandidateInvitation[]

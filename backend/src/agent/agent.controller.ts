@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { AgentService } from './agent.service';
 import { CreateAgentDto, InviteAgentDto } from './dto/agent.dto';
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
@@ -48,14 +48,14 @@ export class AgentController {
 
   @Post(':id/resend-credentials')
   @Roles(UserRole.CANDIDATE)
-  async resendAgentCredentials(@Param('id') id: string, @CurrentUser() user: any) {
-    return this.agentService.resendAgentCredentials(id, user);
+  async resendAgentCredentials(@Param('id') id: string, @Query('contestId') contestId: string, @CurrentUser() user: any) {
+    return this.agentService.resendAgentCredentials(id, user, contestId);
   }
 
   @Get('assignments')
   @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
-  async getAssignments(@CurrentUser() user: any) {
-    return this.agentService.getStationAssignments(user);
+  async getAssignments(@CurrentUser() user: any, @Query('contestId') contestId?: string) {
+    return this.agentService.getStationAssignments(user, contestId);
   }
 
   @Get('my-station')

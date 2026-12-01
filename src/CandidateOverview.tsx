@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, authStorage } from "./api";
+import { api } from "./api";
+import { useCandidateContest } from "./candidateContest";
 import { watchContests } from "./liveResults";
 import { StationDetailDrawer, type StationContestant } from "./StationDetailDrawer";
 import { KIND_LABEL, classify, shareLabel, stationSort, tileVotes, type Standing, type StationRow, type TileKind } from "./stationTiles";
@@ -62,7 +63,8 @@ function overallResult(coverage: Coverage | null, standings: Standing[]) {
 }
 
 export function CandidateOverview() {
-  const user = authStorage.getUser();
+  const selection = useCandidateContest();
+  const contestId = selection?.contestId || "";
   const [dashboard, setDashboard] = useState<Dashboard | null>(null);
   const [standings, setStandings] = useState<Standing[]>([]);
   const [coverage, setCoverage] = useState<Coverage | null>(null);
@@ -86,7 +88,8 @@ export function CandidateOverview() {
       }
       inflight.current = true;
       try {
-        const data = (await api.get("/results/party-reported/candidate")) as Dashboard & { contestCandidateId?: string };
+        const data = (await api.get(`/results/party-reported/candidate?contestId=${encodeURIComponent(contestId)}`)) as Dashboard & { contestCandidateId?: string };
+        if (data.contestId !== contestId) return;
         if (cancelled) return;
         let nextStandings: Standing[] = [];
         let nextCoverage: Coverage | null = null;
@@ -118,16 +121,16 @@ export function CandidateOverview() {
         }
       }
     };
+    if (!contestId) return undefined;
     void load();
-    const contest = user?.candidateProfile?.assignedContestId;
-    const stopWatch = contest ? watchContests([contest], () => void load()) : undefined;
+    const stopWatch = watchContests([contestId], () => void load());
     const interval = window.setInterval(() => void load(), 20000);
     return () => {
       cancelled = true;
-      stopWatch?.();
+      stopWatch();
       window.clearInterval(interval);
     };
-  }, [user?.candidateProfile?.assignedContestId]);
+  }, [contestId]);
 
   useEffect(() => {
     if (!selectedId) return;
@@ -237,6 +240,8 @@ export function CandidateOverview() {
   }, [selectedId, dashboard?.contestId, selected?.station.submissionId, selected?.station.pollingStationId]);
 
   const maxVotes = Math.max(1, ...(detail?.contestants.map((row) => row.votes || 0) || [1]));
+
+  if (!selection?.ready) return <p className="cand-results-status" role="status">Loading constituency…</p>;
 
   return (
     <section className="cand-command" aria-label="Overview">
