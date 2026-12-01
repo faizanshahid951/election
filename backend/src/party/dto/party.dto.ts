@@ -1,4 +1,4 @@
-import { IsEmail, IsNotEmpty, IsOptional, IsString, ValidateIf } from 'class-validator';
+import { IsEmail, IsNotEmpty, IsOptional, IsString, IsUUID, ValidateIf } from 'class-validator';
 
 export class ApproveCandidateDto {
   @IsString()
@@ -54,6 +54,10 @@ export class CreateCandidateDto {
   electionId: string;
 
   @IsOptional()
+  @IsUUID('4')
+  electionTypeId?: string;
+
+  @IsOptional()
   @IsString()
   contestId?: string;
 
@@ -74,6 +78,10 @@ export class AssignExistingCandidateDto {
   @IsString()
   @IsNotEmpty()
   electionId: string;
+
+  @IsOptional()
+  @IsUUID('4')
+  electionTypeId?: string;
 
   @IsOptional()
   @IsString()

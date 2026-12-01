@@ -9258,7 +9258,7 @@ tbody tr:hover {
 }
 .party-candidate-toolbar {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(160px, 240px) minmax(150px, 200px);
+  grid-template-columns: minmax(180px, 1.4fr) minmax(140px, 1fr) minmax(140px, 1fr) minmax(140px, 180px);
   gap: 8px;
   align-items: center;
 }
@@ -9283,9 +9283,10 @@ tbody tr:hover {
 .party-candidate-cols,
 .party-candidate-list li {
   display: grid;
-  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) 150px auto;
-  gap: 12px;
+  grid-template-columns: minmax(190px, 1.45fr) minmax(108px, 0.9fr) minmax(148px, 1fr) minmax(156px, 1.15fr) 136px 120px;
+  gap: 16px;
   align-items: center;
+  justify-items: start;
 }
 .party-candidate-cols {
   padding: 0 2px 4px;
@@ -9308,7 +9309,15 @@ tbody tr:hover {
   font-size: 15px;
   overflow-wrap: anywhere;
 }
+.party-candidate-list li > div:first-child {
+  min-width: 0;
+}
+.party-candidate-list li > div:first-child span {
+  overflow-wrap: anywhere;
+}
 .party-candidate-list li > div span:not(.setup-badge),
+.party-candidate-list .party-candidate-election,
+.party-candidate-list .party-candidate-type,
 .party-candidate-list .party-candidate-halqa {
   display: block;
   color: #5d727a;
@@ -9350,6 +9359,8 @@ tbody tr:hover {
   background: #4a6169;
   color: #fff;
 }
+.party-candidate-list .party-candidate-election,
+.party-candidate-list .party-candidate-type,
 .party-candidate-list .party-candidate-halqa {
   color: #17313b;
   font-size: 14px;
@@ -9357,6 +9368,7 @@ tbody tr:hover {
 }
 .party-candidate-list .button {
   height: 36px;
+  justify-self: end;
   font-size: 14px;
 }
 .party-candidate-board .setup-pager {
@@ -9379,13 +9391,23 @@ tbody tr:hover {
   .party-candidate-cols {
     display: none;
   }
+  .party-candidate-election::before,
+  .party-candidate-type::before,
   .party-candidate-halqa::before {
-    content: "Halqa";
     display: block;
     margin-bottom: 2px;
     color: #5d727a;
     font-size: 12px;
     font-weight: 650;
+  }
+  .party-candidate-election::before {
+    content: "Election";
+  }
+  .party-candidate-type::before {
+    content: "Election type";
+  }
+  .party-candidate-halqa::before {
+    content: "Halqa";
   }
 }
 .party-election-board {

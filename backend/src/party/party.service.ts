@@ -81,7 +81,14 @@ export class PartyService {
           select: { id: true, email: true, username: true, phone: true, fullName: true, status: true, role: true },
         },
         assignedContest: {
-          include: { constituency: { include: { election: { select: { id: true, title: true, status: true } } } } },
+          include: {
+            constituency: {
+              include: {
+                election: { select: { id: true, title: true, status: true } },
+                electionType: { select: { id: true, name: true } },
+              },
+            },
+          },
         },
       },
       orderBy: { createdAt: 'desc' },
@@ -477,6 +484,7 @@ export class PartyService {
       electionId: dto.electionId,
       contestId: dto.contestId || null,
       constituencyId: dto.constituencyId || null,
+      ...(dto.electionTypeId ? { electionTypeId: dto.electionTypeId } : {}),
     });
 
     if (idempotencyKey) {
@@ -705,6 +713,7 @@ export class PartyService {
       electionId: dto.electionId,
       contestId: dto.contestId || null,
       constituencyId: dto.constituencyId || null,
+      ...(dto.electionTypeId ? { electionTypeId: dto.electionTypeId } : {}),
     });
     if (idempotencyKey) {
       const replay = await this.replayIdempotent(organizationId, idempotencyKey, fingerprint);
@@ -843,7 +852,7 @@ export class PartyService {
 
   private async resolveAuthorizedContest(
     tx: Prisma.TransactionClient,
-    dto: { electionId: string; contestId?: string; constituencyId?: string },
+    dto: { electionId: string; contestId?: string; constituencyId?: string; electionTypeId?: string },
   ) {
     const election = await tx.election.findUnique({ where: { id: dto.electionId } });
     if (!election || !AUTHORIZED_ELECTION_STATUSES.includes(election.status as (typeof AUTHORIZED_ELECTION_STATUSES)[number])) {
@@ -886,6 +895,15 @@ export class PartyService {
       contest = matches[0];
     }
     if (!contest) throw new BadRequestException('Unable to resolve an authorized contest.');
+    if (dto.electionTypeId) {
+      const selected = await tx.electionTypeSelection.findUnique({
+        where: { electionId_electionTypeId: { electionId: dto.electionId, electionTypeId: dto.electionTypeId } },
+      });
+      if (!selected) throw new BadRequestException('Choose an election type selected for this election.');
+      if (contest.constituency.electionTypeId !== dto.electionTypeId) {
+        throw new BadRequestException('Constituency does not belong to the selected election type.');
+      }
+    }
     if (
       !AUTHORIZED_ELECTION_STATUSES.includes(
         contest.constituency.election.status as (typeof AUTHORIZED_ELECTION_STATUSES)[number],

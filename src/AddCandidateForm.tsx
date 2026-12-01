@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, authStorage } from "./api";
 
-type ElectionOption = { id: string; title: string; status: string; types?: { name: string }[] };
+type ElectionTypeOption = { id: string; name: string; active?: boolean };
+type ElectionOption = { id: string; title: string; status: string; types?: ElectionTypeOption[] };
 type ContestOption = {
   id: string;
   contestTitle: string;
@@ -10,17 +11,18 @@ type ContestOption = {
     id: string;
     code: string;
     name: string;
-    electionType?: { name: string } | null;
+    electionType?: { id: string; name: string } | null;
     election?: { status: string };
   };
 };
 
 const AUTHORIZED = new Set(["SCHEDULED", "POLLING_ACTIVE"]);
 
-function seatLabel(seat: { code: string; name: string }) {
-  const name = seat.name?.trim();
-  if (name) return name;
-  return seat.code?.trim() || "Constituency";
+function constituencyLabel(row: ContestOption, rows: ContestOption[]) {
+  const seat = `${row.constituency.code} · ${row.constituency.name}`;
+  const shared = rows.filter((item) => item.constituency.id === row.constituency.id).length > 1;
+  const title = row.contestTitle?.trim();
+  return shared && title ? `${seat} · ${title}` : seat;
 }
 
 export function AddCandidateForm({
@@ -38,6 +40,7 @@ export function AddCandidateForm({
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
   const [electionId, setElectionId] = useState("");
+  const [electionTypeId, setElectionTypeId] = useState("");
   const [contestId, setContestId] = useState("");
   const [elections, setElections] = useState<ElectionOption[]>([]);
   const [contests, setContests] = useState<ContestOption[]>([]);
@@ -70,6 +73,7 @@ export function AddCandidateForm({
   }, []);
 
   useEffect(() => {
+    setElectionTypeId("");
     setContestId("");
     setContests([]);
     if (!electionId) return;
@@ -92,34 +96,26 @@ export function AddCandidateForm({
     };
   }, [electionId]);
 
+  const electionTypes = useMemo(() => {
+    const selected = elections.find((row) => row.id === electionId);
+    return [...(selected?.types || [])].sort((left, right) => left.name.localeCompare(right.name));
+  }, [electionId, elections]);
+
   const contestLabel = useMemo(() => {
-    const grouped = new Map<string, ContestOption[]>();
-    for (const row of contests) {
-      const list = grouped.get(row.constituency.id) || [];
-      list.push(row);
-      grouped.set(row.constituency.id, list);
-    }
-    return [...grouped.values()].flatMap((rows) =>
-      rows.map((row) => {
-        const seat = seatLabel(row.constituency);
-        const electionType = row.constituency.electionType?.name || "";
-        const title = row.contestTitle?.trim();
-        const needsTitle = rows.length > 1 && title && title !== seat;
-        const label = [seat, electionType, needsTitle ? title : ""].filter(Boolean).join(" · ");
-        return {
-          id: row.id,
-          constituencyId: row.constituency.id,
-          label,
-        };
-      }),
-    );
-  }, [contests]);
+    const rows = contests.filter((row) => row.constituency.electionType?.id === electionTypeId);
+    return rows.map((row) => ({
+      id: row.id,
+      constituencyId: row.constituency.id,
+      label: constituencyLabel(row, rows),
+    }));
+  }, [contests, electionTypeId]);
 
   function validate() {
     if (!fullName.trim()) return "Full name is required.";
     if (!email.trim()) return "Email is required.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Enter a valid email address.";
     if (!electionId) return "Select an election.";
+    if (!electionTypeId) return "Select an election type.";
     if (!contestId) return "Select a constituency.";
     return "";
   }
@@ -138,6 +134,7 @@ export function AddCandidateForm({
         email: email.trim().toLowerCase(),
         phone: phone.trim() || undefined,
         electionId,
+        electionTypeId,
         constituencyId: contestLabel.find((row) => row.id === contestId)?.constituencyId,
         contestId,
       });
@@ -183,8 +180,25 @@ export function AddCandidateForm({
           <option value="">{loadingOptions ? "Loading elections…" : "Select election"}</option>
           {elections.map((row) => (
             <option key={row.id} value={row.id}>
-              {row.types?.length ? `${row.title} · ${row.types.map((type) => type.name).join(", ")}` : row.title}
+              {row.title}
             </option>
+          ))}
+        </select>
+      </label>
+      <label>
+        <span>Election type</span>
+        <select
+          required
+          value={electionTypeId}
+          onChange={(event) => {
+            setElectionTypeId(event.target.value);
+            setContestId("");
+          }}
+          disabled={!electionId || loadingContests}
+        >
+          <option value="">{!electionId ? "Select an election first" : "Select election type"}</option>
+          {electionTypes.map((type) => (
+            <option key={type.id} value={type.id}>{type.name}</option>
           ))}
         </select>
       </label>
@@ -194,10 +208,16 @@ export function AddCandidateForm({
           required
           value={contestId}
           onChange={(e) => setContestId(e.target.value)}
-          disabled={!electionId || loadingContests}
+          disabled={!electionId || !electionTypeId || loadingContests}
         >
           <option value="">
-            {!electionId ? "Select an election first" : loadingContests ? "Loading constituencies…" : "Select constituency"}
+            {!electionId
+              ? "Select an election first"
+              : !electionTypeId
+                ? "Select an election type first"
+                : loadingContests
+                  ? "Loading constituencies…"
+                  : "Select constituency"}
           </option>
           {contestLabel.map((row) => (
             <option key={row.id} value={row.id}>
