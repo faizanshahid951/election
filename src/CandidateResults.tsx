@@ -7,7 +7,7 @@ import { EmptyState } from "./ui";
 type ContestOption = {
   id: string;
   contestTitle?: string;
-  constituency: { code: string; name: string; election: { title: string } };
+  constituency: { code: string; name: string; electionType?: { name: string } | null; election: { title: string } };
 };
 
 type EvidenceFile = { id: string; submissionId?: string; createdAt?: string | null };
@@ -308,14 +308,14 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
               <select value={contestId} onChange={(event) => setContestId(event.target.value)}>
                 {contests.map((row) => (
                   <option key={row.id} value={row.id}>
-                    {row.constituency.election.title} · {row.constituency.code} · {row.constituency.name}
+                    {row.constituency.election.title} · {row.constituency.code} · {row.constituency.name}{row.constituency.electionType?.name ? ` · ${row.constituency.electionType.name}` : ""}
                   </option>
                 ))}
               </select>
             </label>
           ) : (
             <p className="cand-results-context">
-              {party?.election || selectedContest?.constituency.election.title || "Election"} · {party?.halqa || (selectedContest ? `${selectedContest.constituency.code} · ${selectedContest.constituency.name}` : "Halqa")}
+              {party?.election || selectedContest?.constituency.election.title || "Election"} · {party?.halqa || (selectedContest ? `${selectedContest.constituency.code} · ${selectedContest.constituency.name}${selectedContest.constituency.electionType?.name ? ` · ${selectedContest.constituency.electionType.name}` : ""}` : "Halqa")}
             </p>
           )}
         </>

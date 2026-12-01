@@ -87,7 +87,7 @@ async function makeStation(contest: { id: string; constituencyId: string }, numb
       province: 'Punjab',
       district: 'Lahore',
       area: 'Test',
-      fullAddress: 'Test',
+      fullAddress: 'Test', registeredVoters: 10000,
       isSynthetic: true,
     },
   });

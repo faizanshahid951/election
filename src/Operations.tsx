@@ -1,3 +1,4 @@
+import { ElectionTypesPage } from "./ElectionTypesPage";
 import { StationWorkspace } from "./StationWorkspace";
 import { ConstituencyCreatePage, RegistryWorkspace } from "./RegistryWorkspace";
 import { PartyCandidateDirectory } from "./PartyCandidateDirectory";
@@ -71,6 +72,8 @@ export function OperationsView({
   else if (activeView === "Constituencies" && mode === "create") {
     content = <ConstituencyCreatePage />;
   }
+  else if (activeView === "Election Types")
+    content = <ElectionTypesPage notify={notify} />;
   else if (activeView === "Elections" || activeView === "Constituencies") {
     const area = activeView === "Elections" ? "elections" : "constituencies";
     content = <RegistryWorkspace key={area} initial={area} selectedId={selectedId} />;
@@ -104,7 +107,7 @@ export function OperationsView({
 
   return (
     <div className="operations-view">
-      {!["Elections", "Constituencies", "Candidates", "Polling Stations", "Teams & Appointments", "Results"].includes(activeView) &&
+      {!["Elections", "Election Types", "Constituencies", "Candidates", "Polling Stations", "Teams & Appointments", "Results"].includes(activeView) &&
         !(activeView === "Activity Log" && role === "CANDIDATE") && <div className="ops-demo-banner">
         <Glyph name="warning" size={16} />
         <strong>Fictional demonstration environment</strong>

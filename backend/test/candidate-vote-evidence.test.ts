@@ -139,7 +139,7 @@ async function main() {
         province: 'Punjab',
         district: 'Lahore',
         area: 'Test',
-        fullAddress: 'Test',
+        fullAddress: 'Test', registeredVoters: 10000,
         isSynthetic: true,
       },
     });

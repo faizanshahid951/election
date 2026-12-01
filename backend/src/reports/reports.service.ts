@@ -109,6 +109,13 @@ export class ReportsService {
       ? await this.prisma.election.findUnique({ where: { id: electionId } })
       : await this.prisma.election.findFirst({ orderBy: { date: 'desc' } });
     if (!election) throw new NotFoundException('Election not found.');
+    const selections = await this.prisma.electionTypeSelection.findMany({
+      where: { electionId: election.id },
+      include: { electionType: { select: { id: true, name: true } } },
+    });
+    const types = selections
+      .map((row) => row.electionType)
+      .sort((left, right) => left.name.localeCompare(right.name));
     const contestFilter = contestId ? { id: contestId } : { constituency: { electionId: election.id } };
     const constituencies = await this.prisma.constituency.count({ where: { electionId: election.id } });
     const stations = await this.prisma.pollingStation.count({ where: { constituency: { electionId: election.id } } });
@@ -136,7 +143,7 @@ export class ReportsService {
         })
       : null;
     return {
-      election: { id: election.id, title: election.title, type: election.type, status: election.status },
+      election: { id: election.id, title: election.title, types, status: election.status },
       constituencies,
       pollingStations: stations,
       expectedStations: expected,
@@ -175,7 +182,7 @@ export class ReportsService {
       },
       include: {
         pollingStation: true,
-        contest: { include: { constituency: true } },
+        contest: { include: { constituency: { include: { electionType: { select: { id: true, name: true } } } } } },
       },
       skip: opts.skip,
       take: opts.take,
@@ -206,6 +213,7 @@ export class ReportsService {
         contestId: link.contestId,
         contestTitle: link.contest.contestTitle,
         constituency: link.contest.constituency.code,
+        electionType: link.contest.constituency.electionType.name,
         agents: agents.map((item) => ({ id: item.user.id, name: item.user.fullName, status: item.user.status })),
         reportingStatus: submission ? 'reported' : 'pending',
         evidenceStatus: submission?.evidenceStatus || null,
@@ -271,7 +279,7 @@ export class ReportsService {
       },
       include: {
         pollingStation: true,
-        contest: { include: { constituency: true } },
+        contest: { include: { constituency: { include: { electionType: { select: { id: true, name: true } } } } } },
         evidenceFiles: { select: { id: true, createdAt: true, evidenceType: true, mimeType: true } },
       },
       skip,
@@ -284,6 +292,7 @@ export class ReportsService {
         station: row.pollingStation.stationNumber,
         contest: row.contest.contestTitle,
         constituency: row.contest.constituency.code,
+        electionType: row.contest.constituency.electionType.name,
         evidenceStatus: row.evidenceStatus,
         uploadedAt: row.evidenceAttachedAt,
         reviewStatus: row.verificationStatus,

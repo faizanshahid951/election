@@ -11,7 +11,8 @@ type Context = {
     code: string;
     name: string;
     registeredVoters: number;
-    election: { id: string; title: string; status: string };
+    electionType?: { id: string; name: string } | null;
+    election: { id: string; title: string; status: string; typeSelections?: { electionType: { name: string } }[] };
   };
 };
 type Agent = { id: string; fullName: string; email: string };
@@ -93,7 +94,10 @@ export function StationWorkspace({
   }, [user?.candidateProfile?.assignedContestId]);
   const active = contexts.find((c) => c.id === id);
   const setup = user?.role === "SUPER_ADMIN" && !teams;
-  const electionChoices = [...new Map(contexts.map((row) => [row.constituency.election.id, row.constituency.election.title])).entries()];
+  const electionChoices = [...new Map(contexts.map((row) => {
+    const names = (row.constituency.election.typeSelections || []).map((selection) => selection.electionType.name).join(", ");
+    return [row.constituency.election.id, names ? `${row.constituency.election.title} · ${names}` : row.constituency.election.title];
+  })).entries()];
   const seatChoices = contexts.filter((row) => row.constituency.election.id === active?.constituency.election.id);
   const uniqueSeats = [...new Map(seatChoices.map((row) => [row.constituency.id, row])).values()];
   const contestChoices = contexts.filter((row) => row.constituency.id === active?.constituency.id);
@@ -114,7 +118,7 @@ export function StationWorkspace({
           <select value={id} onChange={(e) => select(e.target.value)}>
             {contexts.map((c) => (
               <option key={c.id} value={c.id}>
-                {c.constituency.election.title} · {c.constituency.code} · {c.contestTitle}
+                {c.constituency.election.title} · {c.constituency.code}{c.constituency.electionType?.name ? ` · ${c.constituency.electionType.name}` : ""} · {c.contestTitle}
               </option>
             ))}
           </select>
@@ -156,7 +160,7 @@ export function StationWorkspace({
             }}
           >
             {uniqueSeats.map((row) => {
-              const label = `${row.constituency.code} · ${row.constituency.name}`;
+              const label = `${row.constituency.code} · ${row.constituency.name}${row.constituency.electionType?.name ? ` · ${row.constituency.electionType.name}` : ""}`;
               return (
                 <option key={row.constituency.id} value={row.constituency.id} title={label}>
                   {label}

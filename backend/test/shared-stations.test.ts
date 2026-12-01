@@ -1,8 +1,9 @@
+import { catalogType, openElection, openSeat } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AccountStatus, ContestantAffiliation, ElectionType, PrismaClient, UserRole } from '@prisma/client';
+import { AccountStatus, ContestantAffiliation, PrismaClient, UserRole } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 
 const envFile = path.join(__dirname, '../.env');
@@ -111,11 +112,11 @@ async function main() {
     const adminB = await login(baseURL, `shb_${suffix}@party.pk`, 'Password123!Secure');
     const orgA = partyA.data.organization.id as string;
     const orgB = partyB.data.organization.id as string;
-    const election = await prisma.election.create({
-      data: { title: `Shared Stations ${suffix}`, type: ElectionType.NATIONAL_ASSEMBLY, date: new Date('2026-11-28'), status: 'POLLING_ACTIVE', isSynthetic: true },
+    const election = await openElection(prisma, {
+      data: { title: `Shared Stations ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: new Date('2026-11-28'), status: 'POLLING_ACTIVE', isSynthetic: true },
     });
-    const constituency = await prisma.constituency.create({
-      data: { electionId: election.id, code: `NA-S${suffix}`, name: 'Shared Halqa', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore', isSynthetic: true },
+    const constituency = await openSeat(prisma, {
+      data: { electionId: election.id, code: `NA-S${suffix}`, name: 'Shared Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000, isSynthetic: true },
     });
     const contest = await prisma.electionContest.create({ data: { constituencyId: constituency.id, contestTitle: `Shared Contest ${suffix}` } });
     const candidateA = await prisma.user.create({ data: { email: `shca_${suffix}@party.pk`, fullName: 'Candidate A', role: UserRole.CANDIDATE, organizationId: orgA, passwordHash: 'pending', status: AccountStatus.ACTIVE } });
@@ -155,7 +156,7 @@ async function main() {
       province: 'Punjab',
       district: 'Lahore',
       area: 'Block',
-      fullAddress: 'Shared Station Road',
+      fullAddress: 'Shared Station Road', registeredVoters: 10000,
     };
     const created = await axios.post(`${baseURL}/polling/contests/${contest.id}/stations`, stationBody, { headers: saAuth });
     const same = await axios.post(`${baseURL}/polling/contests/${contest.id}/stations`, stationBody, { headers: saAuth, validateStatus: () => true });

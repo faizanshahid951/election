@@ -42,6 +42,7 @@ export class PartyReportedAggregationService {
       constituency: {
         code: contest.constituency.code,
         name: contest.constituency.name,
+        electionType: contest.constituency.electionType?.name || null,
       },
       contestId: contest.id,
       contestTitle: contest.contestTitle,
@@ -73,7 +74,7 @@ export class PartyReportedAggregationService {
       rows.push({
         contestId: contest.id,
         contestTitle: contest.contestTitle,
-        halqa: `${contest.constituency.code} · ${contest.constituency.name}`,
+        halqa: `${contest.constituency.code} · ${contest.constituency.name}${contest.constituency.electionType?.name ? ` · ${contest.constituency.electionType.name}` : ""}`,
         constituencyCode: contest.constituency.code,
         constituencyName: contest.constituency.name,
         candidateName: own.candidateName,
@@ -111,7 +112,7 @@ export class PartyReportedAggregationService {
       contestId: contest.id,
       contestTitle: contest.contestTitle,
       candidateName: own.candidateName,
-      halqa: `${contest.constituency.code} · ${contest.constituency.name}`,
+      halqa: `${contest.constituency.code} · ${contest.constituency.name}${contest.constituency.electionType?.name ? ` · ${contest.constituency.electionType.name}` : ""}`,
       election: contest.constituency.election.title,
       totalPartyReportedVotes: detail.reportedVotes,
       stationsReported: detail.reportedStations,
@@ -165,7 +166,7 @@ export class PartyReportedAggregationService {
       },
       include: {
         candidates: { include: { candidateProfile: { select: { organizationId: true } } }, orderBy: { ballotNumber: 'asc' } },
-        constituency: { include: { election: true } },
+        constituency: { include: { election: true, electionType: { select: { name: true } } } },
       },
       orderBy: { contestTitle: 'asc' },
     });
@@ -176,7 +177,7 @@ export class PartyReportedAggregationService {
       where: { id: contestId },
       include: {
         candidates: { include: { candidateProfile: { select: { organizationId: true } } }, orderBy: { ballotNumber: 'asc' } },
-        constituency: { include: { election: true } },
+        constituency: { include: { election: true, electionType: { select: { name: true } } } },
       },
     });
     if (!contest) throw new NotFoundException('Contest not found.');

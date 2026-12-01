@@ -15,6 +15,11 @@ const ACTION_LABELS: Record<string, string> = {
   STATION_CREATED: 'Polling station created',
   IMPORT_COMMITTED: 'Station import committed',
   IMPORT_PREVIEW: 'Station import previewed',
+  ELECTION_TYPE_CREATED: 'Election type created',
+  ELECTION_TYPE_RENAMED: 'Election type renamed',
+  ELECTION_TYPE_ACTIVATED: 'Election type activated',
+  ELECTION_TYPE_DEACTIVATED: 'Election type deactivated',
+  ELECTION_TYPE_DELETED: 'Election type deleted',
 };
 
 @Injectable()
@@ -174,6 +179,16 @@ export class AuditQueryService {
     if (action === 'AGENT_UNASSIGNED') return 'Agent unassigned from a polling station.';
     if (action === 'AGENT_ASSIGNED' || action === 'POLLING_AGENT_ASSIGNED') return 'Agent assigned to an authorized polling station.';
     if (action === 'POLLING_AGENT_ACCOUNT_CREATED') return 'Polling agent account created and credentials emailed.';
+    if (action === 'ELECTION_TYPE_RENAMED' && typeof data.previousName === 'string' && typeof data.name === 'string') {
+      const updated = Number(data.constituencyLabelsUpdated || 0);
+      return updated
+        ? `Renamed from ${data.previousName} to ${data.name}. ${updated} constituency label${updated === 1 ? '' : 's'} updated.`
+        : `Renamed from ${data.previousName} to ${data.name}.`;
+    }
+    if (typeof data.name === 'string' && action.startsWith('ELECTION_TYPE_')) return data.name;
+    if ((action === 'ELECTION_CREATED' || action === 'ELECTION_UPDATED') && Array.isArray(data.types)) {
+      return `Types: ${data.types.join(', ')}`;
+    }
     return typeof data.username === 'string' ? `Username ${data.username}` : null;
   }
 

@@ -1,8 +1,9 @@
+import { catalogType, openElection, openSeat } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AccountStatus, ElectionType, PrismaClient, UserRole } from '@prisma/client';
+import { AccountStatus, PrismaClient, UserRole } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 
 const envFile = path.join(__dirname, '../.env');
@@ -126,63 +127,63 @@ async function main() {
     const headersA = { Authorization: `Bearer ${tokenA}` };
     const headersB = { Authorization: `Bearer ${tokenB}` };
 
-    const election = await prisma.election.create({
+    const election = await openElection(prisma, {
       data: {
         title: `Roster NA ${suffix}`,
-        type: ElectionType.NATIONAL_ASSEMBLY,
+        typeIds: [(await catalogType(prisma, 'National Assembly')).id],
         date: new Date('2026-11-27'),
         status: 'POLLING_ACTIVE',
         isSynthetic: true,
       },
     });
-    const provincial = await prisma.election.create({
+    const provincial = await openElection(prisma, {
       data: {
         title: `Roster PA ${suffix}`,
-        type: ElectionType.PROVINCIAL_ASSEMBLY,
+        typeIds: [(await catalogType(prisma, 'Provincial Assembly')).id],
         date: new Date('2026-11-27'),
         status: 'POLLING_ACTIVE',
         isSynthetic: true,
       },
     });
-    const closed = await prisma.election.create({
+    const closed = await openElection(prisma, {
       data: {
         title: `Roster Closed ${suffix}`,
-        type: ElectionType.NATIONAL_ASSEMBLY,
+        typeIds: [(await catalogType(prisma, 'National Assembly')).id],
         date: new Date('2026-11-27'),
         status: 'ARCHIVED',
         isSynthetic: true,
       },
     });
-    const seat = await prisma.constituency.create({
+    const seat = await openSeat(prisma, {
       data: {
         electionId: election.id,
         code: `NA-R${suffix}`,
         name: 'Roster Seat',
-        assembly: 'National Assembly',
+        electionTypeId: (await catalogType(prisma, 'National Assembly')).id,
         province: 'Punjab',
-        district: 'Lahore',
+        district: 'Lahore', registeredVoters: 500000,
         isSynthetic: true,
       },
     });
-    const provincialSeat = await prisma.constituency.create({
+    const provincialSeat = await openSeat(prisma, {
       data: {
         electionId: provincial.id,
         code: `PP-R${suffix}`,
         name: 'Roster Provincial Seat',
-        assembly: 'Punjab Assembly',
+        electionTypeId: (await catalogType(prisma, 'Punjab Assembly')).id,
         province: 'Punjab',
-        district: 'Lahore',
+        district: 'Lahore', registeredVoters: 500000,
         isSynthetic: true,
       },
     });
-    const closedSeat = await prisma.constituency.create({
+    const closedSeat = await openSeat(prisma, {
       data: {
         electionId: closed.id,
         code: `NA-C${suffix}`,
         name: 'Closed Seat',
-        assembly: 'National Assembly',
+        electionTypeId: (await catalogType(prisma, 'National Assembly')).id,
         province: 'Punjab',
-        district: 'Lahore',
+        district: 'Lahore', registeredVoters: 500000,
         isSynthetic: true,
       },
     });
@@ -481,7 +482,7 @@ async function main() {
         province: 'Punjab',
         district: 'Lahore',
         area: 'Block 1',
-        fullAddress: 'Synthetic roster station',
+        fullAddress: 'Synthetic roster station', registeredVoters: 10000,
         isSynthetic: true,
       },
     });

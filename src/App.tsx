@@ -50,6 +50,7 @@ export default function App() {
             <Route path="party-admins/:userId" element={<RoleDashboard role="SUPER_ADMIN" portal="parties" />} />
             <Route path="elections" element={<OpsPage view="Elections" />} />
             <Route path="elections/:electionId" element={<OpsPage view="Elections" />} />
+            <Route path="election-types" element={<OpsPage view="Election Types" />} />
             <Route path="constituencies" element={<OpsPage view="Constituencies" />} />
             <Route path="constituencies/new" element={<OpsPage view="Constituencies" mode="create" />} />
             <Route path="constituencies/:constituencyId" element={<OpsPage view="Constituencies" />} />

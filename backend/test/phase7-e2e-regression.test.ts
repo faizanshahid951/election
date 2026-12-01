@@ -1,8 +1,9 @@
+import { catalogType } from './helpers/catalog';
 import axios, { type AxiosResponse } from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ElectionType, PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 import { stationComparison } from '../src/results/station-standing';
 
@@ -117,25 +118,25 @@ async function main() {
     await forceActivateUser(prisma, party.data.partyAdmin.id, known);
     const adminToken = await login(baseURL, `e2e_${suffix}@party.pk`, known);
     const adminHeaders = { Authorization: `Bearer ${adminToken}` };
-    const election = await call({ method: 'post', url: `${baseURL}/elections`, headers: saHeaders, data: { title: `E2E Election ${suffix}`, type: ElectionType.NATIONAL_ASSEMBLY, date: '2026-11-28', isSynthetic: true } });
+    const election = await call({ method: 'post', url: `${baseURL}/elections`, headers: saHeaders, data: { title: `E2E Election ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true } });
     record('3 create election', election.status < 300 && (await prisma.electionContest.count({ where: { constituency: { electionId: election.data.id } } })) === 0, `${election.status}`);
     await call({ method: 'patch', url: `${baseURL}/elections/${election.data.id}/status`, headers: saHeaders, data: { status: 'SCHEDULED' } });
     await call({ method: 'patch', url: `${baseURL}/elections/${election.data.id}/status`, headers: saHeaders, data: { status: 'POLLING_ACTIVE' } });
     const code = `NA-E${suffix}`;
-    const seat = await call({ method: 'post', url: `${baseURL}/constituencies`, headers: saHeaders, data: { electionId: election.data.id, code, name: 'E2E Halqa', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore' } });
+    const seat = await call({ method: 'post', url: `${baseURL}/constituencies`, headers: saHeaders, data: { electionId: election.data.id, code, name: 'E2E Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 1000 } });
     const contest = await prisma.electionContest.findFirst({ where: { constituencyId: seat.data.id } });
     record('4 constituency linked', seat.status < 300 && seat.data.electionId === election.data.id, `${seat.status}`);
     record('5 automatic contest', contest?.contestTitle === `E2E Election ${suffix} - ${code}`, contest?.contestTitle || '');
-    const repeat = await call({ method: 'post', url: `${baseURL}/constituencies`, headers: saHeaders, data: { electionId: election.data.id, code, name: 'E2E Halqa', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore' } });
+    const repeat = await call({ method: 'post', url: `${baseURL}/constituencies`, headers: saHeaders, data: { electionId: election.data.id, code, name: 'E2E Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000 } });
     const contestCount = await prisma.electionContest.count({ where: { constituencyId: seat.data.id } });
     record('6 duplicate constituency does not add a contest', repeat.status === 409 && contestCount === 1, `${repeat.status} contests=${contestCount}`);
     const [left, right] = await Promise.all([
-      call({ method: 'post', url: `${baseURL}/constituencies`, headers: saHeaders, data: { electionId: election.data.id, code: `NA-C${suffix}`, name: 'Concurrent', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore' } }),
-      call({ method: 'post', url: `${baseURL}/constituencies`, headers: saHeaders, data: { electionId: election.data.id, code: `NA-C${suffix}`, name: 'Concurrent', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore' } }),
+      call({ method: 'post', url: `${baseURL}/constituencies`, headers: saHeaders, data: { electionId: election.data.id, code: `NA-C${suffix}`, name: 'Concurrent', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000 } }),
+      call({ method: 'post', url: `${baseURL}/constituencies`, headers: saHeaders, data: { electionId: election.data.id, code: `NA-C${suffix}`, name: 'Concurrent', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000 } }),
     ]);
     const concurrentSeat = await prisma.constituency.findFirst({ where: { electionId: election.data.id, code: `NA-C${suffix}` }, include: { contests: true } });
     record('42 concurrent constituency creates one contest', [left.status, right.status].sort().join(',') === '201,409' && concurrentSeat?.contests.length === 1, `${left.status},${right.status}`);
-    const station = await call({ method: 'post', url: `${baseURL}/polling/contests/${contest!.id}/stations`, headers: saHeaders, data: { stationNumber: `E7${suffix}`, name: 'E2E Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'E2E Road' } });
+    const station = await call({ method: 'post', url: `${baseURL}/polling/contests/${contest!.id}/stations`, headers: saHeaders, data: { stationNumber: `E7${suffix}`, name: 'E2E Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'E2E Road', registeredVoters: 500 } });
     record('7 create polling station', station.status === 201, `${station.status}`);
     const deniedContest = await call({ method: 'post', url: `${baseURL}/contests`, headers: adminHeaders, data: { constituencyId: seat.data.id, contestTitle: `Manual ${suffix}` } });
     record('9 party admin login', Boolean(adminToken));
@@ -160,8 +161,8 @@ async function main() {
     record('16 candidate login', Boolean(candidateToken));
     const workspace = await call({ method: 'get', url: `${baseURL}/polling/contests/${contest!.id}`, headers: candidateHeaders });
     record('17 view master station', (workspace.data.stations || []).some((row: { id: string }) => row.id === station.data.id));
-    const candidateStation = await call({ method: 'post', url: `${baseURL}/polling/contests/${contest!.id}/stations`, headers: candidateHeaders, data: { stationNumber: `C7${suffix}`, name: 'Denied', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No' } });
-    const adminStation = await call({ method: 'post', url: `${baseURL}/polling/contests/${contest!.id}/stations`, headers: adminHeaders, data: { stationNumber: `A7${suffix}`, name: 'Denied', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No' } });
+    const candidateStation = await call({ method: 'post', url: `${baseURL}/polling/contests/${contest!.id}/stations`, headers: candidateHeaders, data: { stationNumber: `C7${suffix}`, name: 'Denied', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No', registeredVoters: 10000 } });
+    const adminStation = await call({ method: 'post', url: `${baseURL}/polling/contests/${contest!.id}/stations`, headers: adminHeaders, data: { stationNumber: `A7${suffix}`, name: 'Denied', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No', registeredVoters: 10000 } });
     record('8 and 18 and 38 station creation is super admin only', candidateStation.status === 403 && adminStation.status === 403, `${candidateStation.status}/${adminStation.status}`);
     const invited = await call({ method: 'post', url: `${baseURL}/agents`, headers: candidateHeaders, data: { fullName: `E2E Agent ${suffix}`, email: `e2ea_${suffix}@party.pk`, pollingStationId: station.data.id } });
     record('19 create agent', invited.status < 300 && invited.data.agent?.assignmentId, `${invited.status} ${message(invited)}`);

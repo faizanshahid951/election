@@ -296,7 +296,9 @@ export class ResultsAggregationService {
   private async visibleContests(organizationId: string, filters: Record<string, string | undefined>) {
     const constituency: Prisma.ConstituencyWhereInput = {};
     if (filters.election) constituency.electionId = filters.election;
-    if (filters.assembly) constituency.assembly = filters.assembly;
+    if (filters.electionType) {
+      constituency.electionType = { name: { equals: filters.electionType, mode: "insensitive" } };
+    }
     if (filters.province) constituency.province = filters.province;
     if (filters.district) constituency.district = filters.district;
     if (filters.constituency) constituency.code = filters.constituency;
@@ -310,7 +312,7 @@ export class ResultsAggregationService {
       },
       include: {
         candidates: { orderBy: { ballotNumber: 'asc' } },
-        constituency: { include: { election: true } },
+        constituency: { include: { election: true, electionType: { select: { id: true, name: true } } } },
       },
     });
   }
@@ -320,7 +322,7 @@ export class ResultsAggregationService {
       where: { id: contestId },
       include: {
         candidates: { orderBy: { ballotNumber: 'asc' } },
-        constituency: { include: { election: true } },
+        constituency: { include: { election: true, electionType: { select: { id: true, name: true } } } },
       },
     });
     if (!contest) throw new NotFoundException('Contest not found.');
@@ -403,7 +405,7 @@ export class ResultsAggregationService {
       constituency: {
         code: contest.constituency.code,
         name: contest.constituency.name,
-        assembly: contest.constituency.assembly,
+        electionType: contest.constituency.electionType.name,
         province: contest.constituency.province,
         district: contest.constituency.district,
       },

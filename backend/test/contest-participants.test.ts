@@ -1,8 +1,9 @@
+import { catalogType, openElection, openSeat } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AccountStatus, ElectionType, PrismaClient, UserRole } from '@prisma/client';
+import { AccountStatus, PrismaClient, UserRole } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 
 const envFile = path.join(__dirname, '../.env');
@@ -110,8 +111,8 @@ async function main() {
       'Another party cannot read private roster rows',
       hidden.data.participantRosters.length === 0 && !hiddenText.includes('Evidence Candidate') && !hiddenText.includes('Test Candidate A') && !hiddenText.includes('test party b'),
     );
-    const election = await prisma.election.create({ data: { title: `Ballot scope ${suffix}`, type: ElectionType.NATIONAL_ASSEMBLY, date: new Date('2026-11-27'), status: 'POLLING_ACTIVE', isSynthetic: true } });
-    const constituency = await prisma.constituency.create({ data: { electionId: election.id, code: `NA-B${suffix}`, name: 'Ballot Halqa', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore', isSynthetic: true } });
+    const election = await openElection(prisma, { data: { title: `Ballot scope ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: new Date('2026-11-27'), status: 'POLLING_ACTIVE', isSynthetic: true } });
+    const constituency = await openSeat(prisma, { data: { electionId: election.id, code: `NA-B${suffix}`, name: 'Ballot Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000, isSynthetic: true } });
     const fresh = await prisma.electionContest.create({ data: { constituencyId: constituency.id, contestTitle: `Ballot ${suffix}` } });
     const headers = { Authorization: `Bearer ${outsiderToken}` };
     await axios.post(`${baseURL}/party/contestants`, { contestId: fresh.id, displayName: 'Independent One', affiliation: 'INDEPENDENT', ballotNumber: 1 }, { headers });

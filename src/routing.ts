@@ -53,6 +53,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { section: "Workspace", label: "Overview", icon: "home", to: "/super-admin/dashboard", end: true },
     { label: "Parties", icon: "building", to: "/super-admin/parties" },
     { label: "Elections", icon: "elections", to: "/super-admin/elections" },
+    { label: "Election Types", icon: "elections", to: "/super-admin/election-types" },
     { label: "Constituencies", icon: "map", to: "/super-admin/constituencies" },
     { label: "Polling Stations", icon: "stations", to: "/super-admin/stations" },
     { section: "Administration", label: "Activity Log", icon: "clipboard", to: "/super-admin/activity-log" },

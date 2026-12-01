@@ -33,12 +33,6 @@ enum RegistrationStatus {
   REJECTED
 }
 
-enum ElectionType {
-  NATIONAL_ASSEMBLY
-  PROVINCIAL_ASSEMBLY
-  LOCAL_GOVERNMENT
-}
-
 enum ElectionStatus {
   DRAFT
   SCHEDULED
@@ -383,10 +377,32 @@ model AgentRegistrationRequest {
 // ELECTIONS, CONSTITUENCIES & CONTESTS
 // -------------------------------------------------------------
 
+model ElectionTypeCatalog {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  elections      ElectionTypeSelection[]
+  constituencies Constituency[]
+
+  @@index([active, name])
+}
+
+model ElectionTypeSelection {
+  electionId     String
+  electionTypeId String
+  election       Election             @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  electionType   ElectionTypeCatalog  @relation(fields: [electionTypeId], references: [id], onDelete: Restrict)
+
+  @@id([electionId, electionTypeId])
+  @@index([electionTypeId])
+}
+
 model Election {
   id             String         @id @default(uuid())
   title          String
-  type           ElectionType
   date           DateTime
   status         ElectionStatus @default(SCHEDULED)
   isSynthetic    Boolean        @default(false)
@@ -394,6 +410,7 @@ model Election {
   updatedAt      DateTime       @updatedAt
 
   constituencies Constituency[]
+  typeSelections ElectionTypeSelection[]
 
   @@index([status, date])
 }
@@ -404,11 +421,12 @@ model Constituency {
   election         Election       @relation(fields: [electionId], references: [id], onDelete: Cascade)
   code             String         // "NA-118", "PP-147"
   name             String         // "Lahore-II", "Chishtian"
-  assembly         String         // "National Assembly", "Punjab Assembly"
   province         String         // "Punjab"
   district         String         // "Lahore"
   registeredVoters Int            @default(0)
   isSynthetic      Boolean        @default(false)
+  electionTypeId   String
+  electionType     ElectionTypeCatalog @relation(fields: [electionTypeId], references: [id], onDelete: Restrict)
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
@@ -417,6 +435,7 @@ model Constituency {
 
   @@unique([electionId, code])
   @@index([province, district])
+  @@index([electionTypeId])
 }
 
 model ElectionContest {

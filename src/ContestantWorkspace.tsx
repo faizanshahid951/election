@@ -7,11 +7,17 @@ import { SetupBadge, SetupPager } from "./ui";
 type Mode = "list" | "create" | "edit" | "import";
 type Affiliation = "OWN_PARTY" | "OPPOSING_PARTY" | "INDEPENDENT";
 type SourceKind = "NONE" | "FORM_33" | "OTHER";
-type ElectionOption = { id: string; title: string; type: string; status: string };
+type ElectionOption = { id: string; title: string; status: string; types?: { id: string; name: string }[] };
 type ContestOption = {
   id: string;
   contestTitle: string;
-  constituency: { id: string; code: string; name: string; assembly: string; election: { id: string; status: string; title: string } };
+  constituency: {
+    id: string;
+    code: string;
+    name: string;
+    electionType?: { id: string; name: string } | null;
+    election: { id: string; status: string; title: string };
+  };
 };
 type Contestant = {
   id: string;
@@ -74,13 +80,14 @@ function typeLabel(affiliation: Affiliation) {
 }
 
 function electionLabel(row: ElectionOption) {
-  const assembly = row.type === "NATIONAL_ASSEMBLY" ? "National Assembly" : row.type === "PROVINCIAL_ASSEMBLY" ? "Provincial Assembly" : "";
-  return assembly ? `${row.title} · ${assembly}` : row.title;
+  const names = row.types?.map((type) => type.name).filter(Boolean).join(", ");
+  return names ? `${row.title} · ${names}` : row.title;
 }
 
 function contestLabel(row: ContestOption, contests: ContestOption[]) {
   const shared = contests.filter((item) => item.constituency.id === row.constituency.id).length > 1;
-  return `${row.constituency.code} · ${row.constituency.name}${shared ? ` · ${row.contestTitle}` : ""}`;
+  const electionType = row.constituency.electionType?.name || "";
+  return `${row.constituency.code} · ${row.constituency.name}${electionType ? ` · ${electionType}` : ""}${shared ? ` · ${row.contestTitle}` : ""}`;
 }
 
 function shownSymbol(symbol: string | null | undefined) {

@@ -30,7 +30,8 @@ type Assignment = {
     constituency: {
       code: string;
       name: string;
-      election: { title: string; status: string };
+      electionType?: { name: string } | null;
+      election: { title: string; status: string; typeSelections?: { electionType: { name: string } }[] };
     };
   };
 };
@@ -337,15 +338,16 @@ function historySentence(row: PartySubmission) {
   return `Added ${addedAmount(row)} new votes`;
 }
 
-function reportMeta(election: string, stationName: string, constituencyName: string, constituencyCode: string, candidate: string) {
+function reportMeta(election: string, stationName: string, constituencyName: string, constituencyCode: string, candidate: string, electionType = "") {
   const station = stationName.trim().toLowerCase();
   const name = constituencyName.trim();
   const code = constituencyCode.trim();
+  const typeName = electionType.trim();
   const bits: string[] = [];
   if (election.trim()) bits.push(election.trim());
   const nameRepeatsStation = Boolean(name) && name.toLowerCase() === station;
-  if (name && !nameRepeatsStation) bits.push(code && code !== name ? `${name} (${code})` : name);
-  else if (code && code.toLowerCase() !== station) bits.push(code);
+  const seat = name && !nameRepeatsStation ? (code && code !== name ? `${name} (${code})` : name) : code && code.toLowerCase() !== station ? code : "";
+  if (seat || typeName) bits.push([seat, typeName].filter(Boolean).join(" · "));
   if (candidate.trim()) bits.push(candidate.trim());
   return bits.join(" · ");
 }
@@ -1123,6 +1125,9 @@ export function AgentSubmitVotesPage() {
   );
 
   const electionTitle = counting?.election || assignment?.contest.constituency.election.title || "";
+  const electionType = assignment?.contest.constituency.electionType?.name
+    || (assignment?.contest.constituency.election.typeSelections || []).map((selection) => selection.electionType.name).join(", ")
+    || "";
   const stationNumber = counting?.pollingStationNumber || assignment?.pollingStation.stationNumber || "";
   const stationName = counting?.pollingStationName || assignment?.pollingStation.name || "";
   const assignedCandidate = counting?.assignedCandidate || candidate?.candidateName || "";
@@ -1132,6 +1137,7 @@ export function AgentSubmitVotesPage() {
     assignment?.contest.constituency.name || "",
     assignment?.contest.constituency.code || "",
     assignedCandidate,
+    electionType,
   );
 
   return (

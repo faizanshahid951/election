@@ -1,4 +1,4 @@
-import { PrismaClient, UserRole, AccountStatus, ElectionType, ElectionStatus } from '@prisma/client';
+import { PrismaClient, UserRole, AccountStatus, ElectionStatus } from '@prisma/client';
 import * as argon2 from 'argon2';
 
 const prisma = new PrismaClient();
@@ -17,7 +17,7 @@ function generate200SyntheticSeats() {
   const seats: Array<{
     code: string;
     name: string;
-    assembly: string;
+    typeName: string;
     province: string;
     district: string;
     registeredVoters: number;
@@ -43,7 +43,7 @@ function generate200SyntheticSeats() {
               ? `PS-${index - 139}`
               : `PA-${index - 174}`;
 
-    const assembly =
+    const typeName =
       code.startsWith('NA-')
         ? 'National Assembly'
         : code.startsWith('PP-')
@@ -67,7 +67,7 @@ function generate200SyntheticSeats() {
     seats.push({
       code,
       name,
-      assembly,
+      typeName,
       province,
       district,
       registeredVoters,
@@ -136,7 +136,6 @@ async function main() {
     demoElection = await prisma.election.create({
       data: {
         title: electionTitle,
-        type: ElectionType.NATIONAL_ASSEMBLY,
         date: new Date('2024-02-08T00:00:00.000Z'),
         status: ElectionStatus.POLLING_ACTIVE,
         isSynthetic: true,
@@ -156,6 +155,18 @@ async function main() {
   // 5. Seed exactly 200 Synthetic Constituencies directly extracted from frontend logic
   const syntheticSeats = generate200SyntheticSeats();
   console.log(`[Seed] Inserting exactly ${syntheticSeats.length} synthetic demonstration constituencies...`);
+  const typeIds = new Map<string, string>();
+  for (const name of [...new Set(syntheticSeats.map((seat) => seat.typeName))]) {
+    const existing = await prisma.electionTypeCatalog.findFirst({
+      where: { name: { equals: name, mode: 'insensitive' } },
+    });
+    const type = existing ?? (await prisma.electionTypeCatalog.create({ data: { name, active: true } }));
+    typeIds.set(name, type.id);
+  }
+  await prisma.electionTypeSelection.createMany({
+    data: [...typeIds.values()].map((electionTypeId) => ({ electionId: demoElection.id, electionTypeId })),
+    skipDuplicates: true,
+  });
 
   for (const seat of syntheticSeats) {
     const constituency = await prisma.constituency.create({
@@ -163,7 +174,7 @@ async function main() {
         electionId: demoElection.id,
         code: seat.code,
         name: seat.name,
-        assembly: seat.assembly,
+        electionTypeId: typeIds.get(seat.typeName)!,
         province: seat.province,
         district: seat.district,
         registeredVoters: seat.registeredVoters,

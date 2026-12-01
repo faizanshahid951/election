@@ -1,9 +1,10 @@
+import { catalogType, openElection, openSeat } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import { createHash } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AccountStatus, ContestantAffiliation, ElectionType, PrismaClient, UserRole } from '@prisma/client';
+import { AccountStatus, ContestantAffiliation, PrismaClient, UserRole } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 
 const envFile = path.join(__dirname, '../.env');
@@ -93,8 +94,8 @@ async function main() {
     const agentToken = await login(baseURL, agent.email, 'Password123!Secure');
     const otherAgentToken = await login(baseURL, otherAgent.email, 'Password123!Secure');
     record('Existing login still works for an activated account', Boolean(adminToken && agentToken));
-    const election = await prisma.election.create({ data: { title: `Phase7 ${suffix}`, type: ElectionType.NATIONAL_ASSEMBLY, date: new Date('2026-11-27'), status: 'POLLING_ACTIVE', isSynthetic: true } });
-    const constituency = await prisma.constituency.create({ data: { electionId: election.id, code: `NA-P7${suffix}`, name: 'Phase7 Halqa', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore', isSynthetic: true } });
+    const election = await openElection(prisma, { data: { title: `Phase7 ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: new Date('2026-11-27'), status: 'POLLING_ACTIVE', isSynthetic: true } });
+    const constituency = await openSeat(prisma, { data: { electionId: election.id, code: `NA-P7${suffix}`, name: 'Phase7 Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000, isSynthetic: true } });
     const contest = await prisma.electionContest.create({ data: { constituencyId: constituency.id, contestTitle: `Phase7 ${suffix}` } });
     const profile = await prisma.candidateProfile.create({ data: { userId: candidate.id, organizationId: organization.id, assignedContestId: contest.id } });
     const sameNameIdentities = await Promise.all([1, 2].map(() => prisma.contestantIdentity.create({
@@ -117,10 +118,10 @@ async function main() {
     await axios.post(`${baseURL}/party/contestants/roster/publish`, { contestId: contest.id, confirmed: true, sourceKind: 'NONE', completenessAcknowledged: false }, { headers: { Authorization: `Bearer ${adminToken}` } });
     const published = await prisma.contestantRosterVersion.findFirst({ where: { roster: { contestId: contest.id, organizationId: organization.id } }, orderBy: { version: 'desc' } });
     record('Publishing keeps the roster version and does not verify party-entered identities', (published?.version || 0) >= 1 && (await prisma.contestantIdentity.findUnique({ where: { id: ownIdentity.id } }))?.verificationStatus === 'UNVERIFIED');
-    const station = await prisma.pollingStation.create({ data: { constituencyId: constituency.id, stationNumber: `P7${suffix.slice(-4)}`, name: 'Shared Physical Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '7 Registry Road', provenance: 'CANDIDATE_ENTERED', verificationStatus: 'UNVERIFIED', isSynthetic: true } });
+    const station = await prisma.pollingStation.create({ data: { constituencyId: constituency.id, stationNumber: `P7${suffix.slice(-4)}`, name: 'Shared Physical Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '7 Registry Road', registeredVoters: 10000, provenance: 'CANDIDATE_ENTERED', verificationStatus: 'UNVERIFIED', isSynthetic: true } });
     await prisma.stationContestLink.create({ data: { pollingStationId: station.id, contestId: contest.id } });
     const duplicate = await axios.post(`${baseURL}/polling/contests/${contest.id}/stations`, {
-      stationNumber: station.stationNumber, name: 'Different Name', province: 'Punjab', district: 'Lahore', area: 'Other', fullAddress: 'Somewhere else',
+      stationNumber: station.stationNumber, name: 'Different Name', province: 'Punjab', district: 'Lahore', area: 'Other', fullAddress: 'Somewhere else', registeredVoters: 10000,
     }, { headers: { Authorization: `Bearer ${candidateToken}` }, validateStatus: () => true });
     const unchanged = await prisma.pollingStation.findUnique({ where: { id: station.id } });
     record('A candidate cannot create a station and the existing station is not rewritten', duplicate.status === 403 && unchanged?.name === 'Shared Physical Station', `status ${duplicate.status}`);

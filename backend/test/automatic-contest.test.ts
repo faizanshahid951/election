@@ -1,8 +1,9 @@
+import { catalogType, openSeat } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ElectionType, PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 
 const envFile = path.join(__dirname, '../.env');
@@ -88,7 +89,7 @@ async function main() {
     const headers = await authHeader();
     const election = await axios.post(
       `${baseURL}/elections`,
-      { title: `General Election ${suffix}`, type: ElectionType.NATIONAL_ASSEMBLY, date: '2026-11-28', isSynthetic: true },
+      { title: `General Election ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true },
       { headers },
     );
     const electionContests = await prisma.electionContest.count({ where: { constituency: { electionId: election.data.id } } });
@@ -97,9 +98,9 @@ async function main() {
       electionId: election.data.id,
       code: `na-ac${suffix.slice(-4)}`,
       name: 'Automatic Halqa',
-      assembly: 'National Assembly',
+      electionTypeId: (await catalogType(prisma, 'National Assembly')).id,
       province: 'Punjab',
-      district: 'Lahore',
+      district: 'Lahore', registeredVoters: 500000,
     };
     const created = await axios.post(`${baseURL}/constituencies`, seatBody, { headers });
     const contests = await prisma.electionContest.findMany({ where: { constituencyId: created.data.id }, orderBy: { createdAt: 'asc' } });
@@ -122,14 +123,14 @@ async function main() {
       statuses[0] === 201 && statuses[1] === 409 && concurrentSeats.length === 1 && concurrentSeats[0].contests.length === 1,
       `statuses=${statuses.join(',')}`,
     );
-    const legacy = await prisma.constituency.create({
+    const legacy = await openSeat(prisma, {
       data: {
         electionId: election.data.id,
         code: `NA-LG${suffix.slice(-4)}`,
         name: 'Legacy Halqa',
-        assembly: 'National Assembly',
+        electionTypeId: (await catalogType(prisma, 'National Assembly')).id,
         province: 'Punjab',
-        district: 'Lahore',
+        district: 'Lahore', registeredVoters: 500000,
         isSynthetic: true,
       },
     });
@@ -145,14 +146,14 @@ async function main() {
     const again = await axios.patch(`${baseURL}/constituencies/${legacy.id}`, { district: 'Lahore' }, { headers });
     const still = await prisma.electionContest.count({ where: { constituencyId: legacy.id } });
     record('A second save still reuses that contest', again.status === 200 && still === 1);
-    const multi = await prisma.constituency.create({
+    const multi = await openSeat(prisma, {
       data: {
         electionId: election.data.id,
         code: `NA-ML${suffix.slice(-4)}`,
         name: 'Multi Halqa',
-        assembly: 'National Assembly',
+        electionTypeId: (await catalogType(prisma, 'National Assembly')).id,
         province: 'Punjab',
-        district: 'Lahore',
+        district: 'Lahore', registeredVoters: 500000,
         isSynthetic: true,
       },
     });
@@ -165,7 +166,7 @@ async function main() {
     record('An existing pair of contests is not replaced or extended', multiAfter.length === 2 && multiAfter.map((row) => row.id).join() === multiIds.join());
     const otherElection = await axios.post(
       `${baseURL}/elections`,
-      { title: `Other Election ${suffix}`, type: ElectionType.PROVINCIAL_ASSEMBLY, date: '2026-11-28', isSynthetic: true },
+      { title: `Other Election ${suffix}`, typeIds: [(await catalogType(prisma, 'Provincial Assembly')).id], date: '2026-11-28', isSynthetic: true },
       { headers },
     );
     const relink = await axios.patch(
@@ -175,6 +176,7 @@ async function main() {
     );
     const stayed = await prisma.constituency.findUnique({ where: { id: legacy.id } });
     record('The constituency cannot be moved to another election', relink.status === 400 && stayed?.electionId === election.data.id, `status=${relink.status}`);
+    const nationalTypeId = (await catalogType(prisma, 'National Assembly')).id;
     const batch = await axios.post(
       `${baseURL}/constituencies/batch`,
       {
@@ -182,9 +184,9 @@ async function main() {
           electionId: election.data.id,
           code: `NA-B${n}${suffix.slice(-3)}`,
           name: `Batch ${n}`,
-          assembly: 'National Assembly',
+          electionTypeId: nationalTypeId,
           province: 'Punjab',
-          district: 'Lahore',
+          district: 'Lahore', registeredVoters: 500000,
         })),
       },
       { headers },
@@ -201,8 +203,8 @@ async function main() {
       `${baseURL}/constituencies/batch`,
       {
         constituencies: [
-          { electionId: election.data.id, code: `NA-OK${suffix.slice(-3)}`, name: 'Should roll back', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore' },
-          { electionId: election.data.id, code: `PP-BAD${suffix.slice(-3)}`, name: 'Wrong assembly', assembly: 'Provincial Assembly', province: 'Punjab', district: 'Lahore' },
+          { electionId: election.data.id, code: `NA-OK${suffix.slice(-3)}`, name: 'Should roll back', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000 },
+          { electionId: election.data.id, code: `PP-BAD${suffix.slice(-3)}`, name: 'Wrong assembly', electionTypeId: (await catalogType(prisma, 'Provincial Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000 },
         ],
       },
       { headers, validateStatus: () => true },
@@ -211,14 +213,14 @@ async function main() {
     record('A failed batch creates neither constituency nor contest', failed.status === 400 && leaked === 0, `status=${failed.status} leaked=${leaked}`);
     const party = await axios.post(`${baseURL}/constituencies/batch`, { constituencies: [] }, { headers, validateStatus: () => true });
     record('An empty batch is rejected', party.status === 400, `status=${party.status}`);
-    const bare = await prisma.constituency.create({
+    const bare = await openSeat(prisma, {
       data: {
         electionId: election.data.id,
         code: `NA-Z${suffix.slice(-4)}`,
         name: 'Seat without contest',
-        assembly: 'National Assembly',
+        electionTypeId: (await catalogType(prisma, 'National Assembly')).id,
         province: 'Punjab',
-        district: 'Lahore',
+        district: 'Lahore', registeredVoters: 500000,
         isSynthetic: true,
       },
     });

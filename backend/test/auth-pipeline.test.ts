@@ -130,7 +130,7 @@ async function testAuthPipeline() {
         province: 'Punjab',
         district: 'Lahore',
         area: 'Model Town',
-        fullAddress: 'Civic Centre, Model Town',
+        fullAddress: 'Civic Centre, Model Town', registeredVoters: 10000,
         isSynthetic: true,
       },
     });

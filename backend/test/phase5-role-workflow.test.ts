@@ -1,8 +1,9 @@
+import { catalogType } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ElectionType, PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 
 const envFile = path.join(__dirname, '../.env');
@@ -76,17 +77,17 @@ async function main() {
     const sa = await login(baseURL, process.env.SUPER_ADMIN_EMAIL || 'superadmin@electioncommand.internal', password);
     const saHeaders = { Authorization: `Bearer ${sa}` };
     const election = await axios.post(`${baseURL}/elections`, {
-      title: `Role Election ${suffix}`, type: ElectionType.NATIONAL_ASSEMBLY, date: '2026-11-28', isSynthetic: true,
+      title: `Role Election ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true,
     }, { headers: saHeaders });
     await axios.patch(`${baseURL}/elections/${election.data.id}/status`, { status: 'SCHEDULED' }, { headers: saHeaders });
     await axios.patch(`${baseURL}/elections/${election.data.id}/status`, { status: 'POLLING_ACTIVE' }, { headers: saHeaders });
     const code = `NA-R${suffix}`;
     const seat = await axios.post(`${baseURL}/constituencies`, {
-      electionId: election.data.id, code, name: 'Role Halqa', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore',
+      electionId: election.data.id, code, name: 'Role Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 1000,
     }, { headers: saHeaders });
     const contest = await prisma.electionContest.findFirstOrThrow({ where: { constituencyId: seat.data.id } });
     const station = await axios.post(`${baseURL}/polling/contests/${contest.id}/stations`, {
-      stationNumber: `R5${suffix}`, name: 'Role Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'Role Road',
+      stationNumber: `R5${suffix}`, name: 'Role Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'Role Road', registeredVoters: 500,
     }, { headers: saHeaders });
     async function party(letter: string) {
       const created = await axios.post(`${baseURL}/admin/parties`, {
@@ -100,7 +101,7 @@ async function main() {
     const partyB = await party('b');
     const deniedContest = await axios.post(`${baseURL}/contests`, { constituencyId: seat.data.id, contestTitle: `Extra ${suffix}` }, { headers: partyA.headers, validateStatus: () => true });
     const deniedStation = await axios.post(`${baseURL}/polling/contests/${contest.id}/stations`, {
-      stationNumber: `X5${suffix}`, name: 'Denied', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No',
+      stationNumber: `X5${suffix}`, name: 'Denied', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No', registeredVoters: 10000,
     }, { headers: partyA.headers, validateStatus: () => true });
     record('Party Admin cannot create a contest or a master station', deniedContest.status === 403 && deniedStation.status === 403, `${deniedContest.status}/${deniedStation.status}`);
     async function candidate(partyToken: string, name: string, email: string) {
@@ -133,7 +134,7 @@ async function main() {
     const workspace = await axios.get(`${baseURL}/polling/contests/${contest.id}`, { headers: candidateHeaders });
     const visible = (workspace.data.stations || []).some((row: { id: string }) => row.id === station.data.id);
     const candidateCreate = await axios.post(`${baseURL}/polling/contests/${contest.id}/stations`, {
-      stationNumber: `C5${suffix}`, name: 'Candidate station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No',
+      stationNumber: `C5${suffix}`, name: 'Candidate station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No', registeredVoters: 10000,
     }, { headers: candidateHeaders, validateStatus: () => true });
     record('Candidate sees the master station and cannot create one', visible && candidateCreate.status === 403, `create=${candidateCreate.status}`);
     async function agent(orgId: string, email: string, assignedBy: string) {

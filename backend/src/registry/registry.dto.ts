@@ -2,6 +2,7 @@ import { Type } from "class-transformer";
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsEnum,
@@ -9,17 +10,30 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
+  MaxLength,
   Min,
   Matches,
   ValidateNested,
 } from "class-validator";
 import { ApiProperty, ApiPropertyOptional, PartialType, OmitType } from "@nestjs/swagger";
-import { ElectionStatus, ElectionType } from "@prisma/client";
+import { ElectionStatus } from "@prisma/client";
 
+export class ElectionTypeInput {
+  @ApiProperty() @IsString() @Matches(/\S/) @MaxLength(80) name: string;
+}
+export class ElectionTypeEdit {
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/\S/) @MaxLength(80) name?: string;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
+}
 export class ElectionInput {
   @ApiProperty() @IsString() @Matches(/\S/) title: string;
-  @ApiProperty({ enum: ElectionType }) @IsEnum(ElectionType) type: ElectionType;
+  @ApiProperty({ type: [String] })
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsUUID("4", { each: true })
+  typeIds: string[];
   @ApiProperty() @IsDateString() date: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isSynthetic?: boolean;
 }
@@ -31,7 +45,7 @@ export class SeatInput {
   @ApiProperty() @IsString() @IsNotEmpty() electionId: string;
   @ApiProperty() @IsString() @Matches(/\S/) code: string;
   @ApiProperty() @IsString() @Matches(/\S/) name: string;
-  @ApiProperty() @IsString() @Matches(/\S/) assembly: string;
+  @ApiProperty() @IsUUID("4") electionTypeId: string;
   @ApiProperty() @IsString() @Matches(/\S/) province: string;
   @ApiProperty() @IsString() @Matches(/\S/) district: string;
   @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) registeredVoters?: number;
@@ -59,7 +73,7 @@ export class RegistryQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() search?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() electionId?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() constituencyId?: string;
-  @ApiPropertyOptional() @IsOptional() @IsString() assembly?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() electionType?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() province?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() district?: string;
 }

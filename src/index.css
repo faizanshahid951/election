@@ -9514,6 +9514,16 @@ tbody tr:hover {
   color: #445960;
   font-size: 14px;
 }
+.election-type-board .party-election-cols,
+.election-type-board .party-election-list li {
+  grid-template-columns: minmax(0, 1.6fr) 160px minmax(280px, auto);
+}
+.election-type-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .party-election-board > p {
   margin: 0;
   color: #445960;
@@ -13576,6 +13586,51 @@ tbody tr:hover {
 }
 
 /* SUPER ADMIN ELECTIONS */
+.election-type-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.election-type-picker > span {
+  color: #405865;
+  font-size: 13px;
+  font-weight: 600;
+}
+.election-type-options {
+  display: grid;
+  gap: 4px;
+  max-height: 220px;
+  overflow: auto;
+  padding: 8px;
+  border: 1px solid #d6e1e4;
+  border-radius: 8px;
+  background: #fff;
+}
+.election-type-options label {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: #17313b;
+  font-size: 14px;
+}
+.election-type-options input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+}
+.election-type-options em {
+  color: #5d727a;
+  font-size: 12px;
+  font-style: normal;
+}
+.election-type-options p {
+  margin: 0;
+  color: #5d727a;
+  font-size: 13px;
+}
 .election-drawer-form .field-error {
   color: #9b2c2c;
   font-size: 13px;

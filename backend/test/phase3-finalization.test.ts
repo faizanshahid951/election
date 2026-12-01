@@ -1,8 +1,9 @@
+import { catalogType, openElection, openSeat } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AccountStatus, ContestantAffiliation, ElectionType, PrismaClient, UserRole } from '@prisma/client';
+import { AccountStatus, ContestantAffiliation, PrismaClient, UserRole } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 
 const envFile = path.join(__dirname, '../.env');
@@ -91,11 +92,11 @@ async function main() {
     const adminToken = await login(baseURL, admin.email, 'Password123!Secure');
     const agentToken = await login(baseURL, agent.email, 'Password123!Secure');
     const headers = { Authorization: `Bearer ${agentToken}` };
-    const election = await prisma.election.create({
-      data: { title: `Phase3 NA ${suffix}`, type: ElectionType.NATIONAL_ASSEMBLY, date: new Date('2026-11-27'), status: 'POLLING_ACTIVE', isSynthetic: true },
+    const election = await openElection(prisma, {
+      data: { title: `Phase3 NA ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: new Date('2026-11-27'), status: 'POLLING_ACTIVE', isSynthetic: true },
     });
-    const constituency = await prisma.constituency.create({
-      data: { electionId: election.id, code: `NA-P3${suffix}`, name: `Phase3 Halqa ${suffix}`, assembly: 'National Assembly', province: 'Punjab', district: 'Lahore', isSynthetic: true },
+    const constituency = await openSeat(prisma, {
+      data: { electionId: election.id, code: `NA-P3${suffix}`, name: `Phase3 Halqa ${suffix}`, electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000, isSynthetic: true },
     });
     const contest = await prisma.electionContest.create({ data: { constituencyId: constituency.id, contestTitle: `Phase3 contest ${suffix}` } });
     const profile = await prisma.candidateProfile.create({ data: { userId: candidateUser.id, organizationId: organization.id, assignedContestId: contest.id } });
@@ -121,7 +122,7 @@ async function main() {
     }
     await axios.post(`${baseURL}/party/contestants/roster/publish`, { contestId: contest.id, confirmed: true, sourceKind: 'NONE', completenessAcknowledged: false }, { headers: { Authorization: `Bearer ${adminToken}` } });
     const station = await prisma.pollingStation.create({
-      data: { constituencyId: constituency.id, stationNumber: `F3${suffix.slice(-4)}`, name: `Phase3 Station ${suffix}`, province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '3 Final Road', isSynthetic: true },
+      data: { constituencyId: constituency.id, stationNumber: `F3${suffix.slice(-4)}`, name: `Phase3 Station ${suffix}`, province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '3 Final Road', registeredVoters: 10000, isSynthetic: true },
     });
     await prisma.stationContestLink.create({ data: { pollingStationId: station.id, contestId: contest.id } });
     const assignment = await prisma.pollingAgentAssignment.create({

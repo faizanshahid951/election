@@ -22,6 +22,8 @@ import {
   ContestInput,
   ElectionEdit,
   ElectionInput,
+  ElectionTypeEdit,
+  ElectionTypeInput,
   LifecycleInput,
   RegistryQuery,
   SeatBatchInput,
@@ -130,6 +132,30 @@ export class RegistryController {
   @Roles("SUPER_ADMIN")
   archive(@CurrentUser() user, @Param("id") id: string) {
     return this.registry.lifecycle(user, id, "ARCHIVED");
+  }
+
+  @Get("election-types")
+  @Roles("SUPER_ADMIN")
+  listElectionTypes() {
+    return this.registry.electionTypes();
+  }
+
+  @Post("election-types")
+  @Roles("SUPER_ADMIN")
+  createElectionType(@CurrentUser() user, @Body() input: ElectionTypeInput) {
+    return this.registry.createElectionType(user, input.name);
+  }
+
+  @Patch("election-types/:id")
+  @Roles("SUPER_ADMIN")
+  updateElectionType(@CurrentUser() user, @Param("id") id: string, @Body() input: ElectionTypeEdit) {
+    return this.registry.updateElectionType(user, id, input);
+  }
+
+  @Delete("election-types/:id")
+  @Roles("SUPER_ADMIN")
+  deleteElectionType(@CurrentUser() user, @Param("id") id: string) {
+    return this.registry.deleteElectionType(user, id);
   }
 
   @Patch("candidates/:id/assignment")

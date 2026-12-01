@@ -1,8 +1,9 @@
+import { catalogType, openElection, openSeat } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AccountStatus, ContestantAffiliation, ElectionType, PrismaClient, UserRole } from '@prisma/client';
+import { AccountStatus, ContestantAffiliation, PrismaClient, UserRole } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 
 const envFile = path.join(__dirname, '../.env');
@@ -100,17 +101,17 @@ async function main() {
     const adminHeaders = { Authorization: `Bearer ${adminToken}` };
     const agentHeaders = { Authorization: `Bearer ${agentToken}` };
 
-    const election = await prisma.election.create({
-      data: { title: `Phase8 NA ${suffix}`, type: ElectionType.NATIONAL_ASSEMBLY, date: new Date('2026-11-27'), status: 'POLLING_ACTIVE', isSynthetic: true },
+    const election = await openElection(prisma, {
+      data: { title: `Phase8 NA ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: new Date('2026-11-27'), status: 'POLLING_ACTIVE', isSynthetic: true },
     });
-    const otherElection = await prisma.election.create({
-      data: { title: `Phase8 PA ${suffix}`, type: ElectionType.PROVINCIAL_ASSEMBLY, date: new Date('2026-11-20'), status: 'POLLING_ACTIVE', isSynthetic: true },
+    const otherElection = await openElection(prisma, {
+      data: { title: `Phase8 PA ${suffix}`, typeIds: [(await catalogType(prisma, 'Provincial Assembly')).id], date: new Date('2026-11-20'), status: 'POLLING_ACTIVE', isSynthetic: true },
     });
-    const seat = await prisma.constituency.create({
-      data: { electionId: election.id, code: `NA-8${suffix.slice(-4)}`, name: 'Phase8 Halqa', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore', isSynthetic: true },
+    const seat = await openSeat(prisma, {
+      data: { electionId: election.id, code: `NA-8${suffix.slice(-4)}`, name: 'Phase8 Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000, isSynthetic: true },
     });
-    const otherSeat = await prisma.constituency.create({
-      data: { electionId: otherElection.id, code: `PP-8${suffix.slice(-4)}`, name: 'Phase8 Halqa', assembly: 'Provincial Assembly', province: 'Punjab', district: 'Lahore', isSynthetic: true },
+    const otherSeat = await openSeat(prisma, {
+      data: { electionId: otherElection.id, code: `PP-8${suffix.slice(-4)}`, name: 'Phase8 Halqa', electionTypeId: (await catalogType(prisma, 'Provincial Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000, isSynthetic: true },
     });
     const contest = await prisma.electionContest.create({ data: { constituencyId: seat.id, contestTitle: 'Phase8 contest' } });
     const otherContest = await prisma.electionContest.create({ data: { constituencyId: otherSeat.id, contestTitle: 'Phase8 other contest' } });
@@ -118,16 +119,16 @@ async function main() {
       data: { userId: candidateUser.id, organizationId: organization.id, assignedContestId: contest.id },
     });
     const station = await prisma.pollingStation.create({
-      data: { constituencyId: seat.id, stationNumber: `P8${suffix.slice(-4)}`, name: 'Phase8 Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '8 Phase Road', isSynthetic: true },
+      data: { constituencyId: seat.id, stationNumber: `P8${suffix.slice(-4)}`, name: 'Phase8 Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '8 Phase Road', registeredVoters: 10000, isSynthetic: true },
     });
     const tieStation = await prisma.pollingStation.create({
-      data: { constituencyId: seat.id, stationNumber: `T8${suffix.slice(-4)}`, name: 'Tie Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '8 Tie Road', isSynthetic: true },
+      data: { constituencyId: seat.id, stationNumber: `T8${suffix.slice(-4)}`, name: 'Tie Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '8 Tie Road', registeredVoters: 10000, isSynthetic: true },
     });
     const raceStation = await prisma.pollingStation.create({
-      data: { constituencyId: seat.id, stationNumber: `R8${suffix.slice(-4)}`, name: 'Race Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '8 Race Road', isSynthetic: true },
+      data: { constituencyId: seat.id, stationNumber: `R8${suffix.slice(-4)}`, name: 'Race Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '8 Race Road', registeredVoters: 10000, isSynthetic: true },
     });
     const otherStation = await prisma.pollingStation.create({
-      data: { constituencyId: otherSeat.id, stationNumber: `O8${suffix.slice(-4)}`, name: 'Other Election Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '8 Other Road', isSynthetic: true },
+      data: { constituencyId: otherSeat.id, stationNumber: `O8${suffix.slice(-4)}`, name: 'Other Election Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '8 Other Road', registeredVoters: 10000, isSynthetic: true },
     });
     await prisma.stationContestLink.createMany({
       data: [

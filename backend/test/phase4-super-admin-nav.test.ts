@@ -1,8 +1,9 @@
+import { catalogType } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ElectionType, PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 
 const envFile = path.join(__dirname, '../.env');
@@ -53,8 +54,8 @@ async function main() {
   const superNav = routing.split('SUPER_ADMIN: [')[1].split('PARTY_ADMIN:')[0];
   const labels = [...superNav.matchAll(/label: "([^"]+)"/g)].map((match) => match[1]);
   record(
-    'Super Admin sidebar has the six setup entries',
-    labels.join('|') === 'Overview|Parties|Elections|Constituencies|Polling Stations|Activity Log',
+    'Super Admin sidebar lists Election Types below Elections',
+    labels.join('|') === 'Overview|Parties|Elections|Election Types|Constituencies|Polling Stations|Activity Log',
     labels.join(', '),
   );
   const partyNav = routing.split('PARTY_ADMIN: [')[1].split('CANDIDATE:')[0];
@@ -108,15 +109,15 @@ async function main() {
     const headers = { Authorization: `Bearer ${superLogin.data.accessToken}` };
     const overviewData = await axios.get(`${baseURL}/results/command-overview`, { headers });
     record('Overview data includes setup counts', (overviewData.data.kpis || []).some((row: { label: string }) => row.label === 'Elections'));
-    const election = await axios.post(`${baseURL}/elections`, { title: `Nav Election ${suffix}`, type: ElectionType.NATIONAL_ASSEMBLY, date: '2026-11-28', isSynthetic: true }, { headers });
-    const seat = await axios.post(`${baseURL}/constituencies`, { electionId: election.data.id, code: `NA-N${suffix}`, name: 'Nav Halqa', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore' }, { headers });
+    const election = await axios.post(`${baseURL}/elections`, { title: `Nav Election ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true }, { headers });
+    const seat = await axios.post(`${baseURL}/constituencies`, { electionId: election.data.id, code: `NA-N${suffix}`, name: 'Nav Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000 }, { headers });
     const contest = await prisma.electionContest.findFirst({ where: { constituencyId: seat.data.id } });
     record('A constituency still creates its contest', contest?.contestTitle === `Nav Election ${suffix} - NA-N${suffix}`);
-    const station = await axios.post(`${baseURL}/polling/contests/${contest!.id}/stations`, { stationNumber: `N4${suffix}`, name: 'Nav Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'Nav Road' }, { headers, validateStatus: () => true });
+    const station = await axios.post(`${baseURL}/polling/contests/${contest!.id}/stations`, { stationNumber: `N4${suffix}`, name: 'Nav Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'Nav Road', registeredVoters: 10000 }, { headers, validateStatus: () => true });
     const party = await axios.post(`${baseURL}/admin/parties`, { code: `N${suffix}`, name: `Nav ${suffix}`, adminFullName: 'Nav Admin', adminEmail: `nav_${suffix}@party.pk` }, { headers });
     await forceActivateUser(prisma, party.data.partyAdmin.id, 'Password123!Secure');
     const partyLogin = await axios.post(`${baseURL}/auth/login`, { emailOrPhone: `nav_${suffix}@party.pk`, password: 'Password123!Secure' });
-    const denied = await axios.post(`${baseURL}/polling/contests/${contest!.id}/stations`, { stationNumber: `X4${suffix}`, name: 'Denied', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No' }, { headers: { Authorization: `Bearer ${partyLogin.data.accessToken}` }, validateStatus: () => true });
+    const denied = await axios.post(`${baseURL}/polling/contests/${contest!.id}/stations`, { stationNumber: `X4${suffix}`, name: 'Denied', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No', registeredVoters: 10000 }, { headers: { Authorization: `Bearer ${partyLogin.data.accessToken}` }, validateStatus: () => true });
     const parties = await axios.get(`${baseURL}/admin/parties`, { headers });
     const row = (parties.data as { id: string; partyAdmins?: { id: string }[] }[]).find((item) => item.id === party.data.organization.id);
     record('Super Admin can create a station and a Party Admin cannot', station.status === 201 && denied.status === 403, `${station.status}/${denied.status}`);

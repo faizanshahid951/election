@@ -1,8 +1,9 @@
+import { catalogType, openElection, openSeat } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AccountStatus, ContestantAffiliation, ElectionType, PrismaClient, UserRole } from '@prisma/client';
+import { AccountStatus, ContestantAffiliation, PrismaClient, UserRole } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 
 const envFile = path.join(__dirname, '../.env');
@@ -111,10 +112,10 @@ async function main() {
     const adminToken = await login(baseURL, admin.email, 'Password123!Secure');
     const agentToken = await login(baseURL, agent.email, 'Password123!Secure');
     const otherToken = await login(baseURL, otherAgent.email, 'Password123!Secure');
-    const election = await prisma.election.create({
+    const election = await openElection(prisma, {
       data: {
         title: `Station NA ${suffix}`,
-        type: ElectionType.NATIONAL_ASSEMBLY,
+        typeIds: [(await catalogType(prisma, 'National Assembly')).id],
         date: new Date('2026-11-27'),
         status: 'POLLING_ACTIVE',
         isSynthetic: true,
@@ -122,14 +123,14 @@ async function main() {
     });
 
     async function build(size: number) {
-      const constituency = await prisma.constituency.create({
+      const constituency = await openSeat(prisma, {
         data: {
           electionId: election.id,
           code: `NA-S${suffix}-${size}`,
           name: `Station Halqa ${size}`,
-          assembly: 'National Assembly',
+          electionTypeId: (await catalogType(prisma, 'National Assembly')).id,
           province: 'Punjab',
-          district: 'Lahore',
+          district: 'Lahore', registeredVoters: 500000,
           isSynthetic: true,
         },
       });
@@ -196,7 +197,7 @@ async function main() {
           province: 'Punjab',
           district: 'Lahore',
           area: 'Block',
-          fullAddress: '1 Result Road',
+          fullAddress: '1 Result Road', registeredVoters: 10000,
           isSynthetic: true,
         },
       });

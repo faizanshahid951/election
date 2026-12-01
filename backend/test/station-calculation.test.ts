@@ -1,8 +1,9 @@
+import { catalogType, openElection, openSeat } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { AccountStatus, ContestantAffiliation, ElectionType, PrismaClient, UserRole } from '@prisma/client';
+import { AccountStatus, ContestantAffiliation, PrismaClient, UserRole } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 import { stationComparison } from '../src/results/station-standing';
 
@@ -102,11 +103,11 @@ async function main() {
     const agentToken = await login(baseURL, agent.email, 'Password123!Secure');
     const otherToken = await login(baseURL, otherAgent.email, 'Password123!Secure');
     const headers = { Authorization: `Bearer ${agentToken}` };
-    const election = await prisma.election.create({
-      data: { title: `Calc NA ${suffix}`, type: ElectionType.NATIONAL_ASSEMBLY, date: new Date('2026-11-27'), status: 'POLLING_ACTIVE', isSynthetic: true },
+    const election = await openElection(prisma, {
+      data: { title: `Calc NA ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: new Date('2026-11-27'), status: 'POLLING_ACTIVE', isSynthetic: true },
     });
-    const seat = await prisma.constituency.create({
-      data: { electionId: election.id, code: `NA-C${suffix}`, name: 'Calc Halqa', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore', isSynthetic: true },
+    const seat = await openSeat(prisma, {
+      data: { electionId: election.id, code: `NA-C${suffix}`, name: 'Calc Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000, isSynthetic: true },
     });
     const contest = await prisma.electionContest.create({ data: { constituencyId: seat.id, contestTitle: 'Calc contest' } });
     const profile = await prisma.candidateProfile.create({
@@ -131,7 +132,7 @@ async function main() {
     );
     async function station(name: string) {
       const row = await prisma.pollingStation.create({
-        data: { constituencyId: seat.id, stationNumber: `${name}${suffix.slice(-4)}`, name, province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '1 Calc Road', isSynthetic: true },
+        data: { constituencyId: seat.id, stationNumber: `${name}${suffix.slice(-4)}`, name, province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: '1 Calc Road', registeredVoters: 10000, isSynthetic: true },
       });
       await prisma.stationContestLink.create({ data: { pollingStationId: row.id, contestId: contest.id } });
       const assignment = await prisma.pollingAgentAssignment.create({

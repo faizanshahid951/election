@@ -61,14 +61,36 @@ export class StationsService {
   contests(u: Actor) {
     return this.db.electionContest.findMany({
       where: this.scope(u),
-      include: { constituency: { include: { election: true } } },
+      include: {
+        constituency: {
+          include: {
+            electionType: { select: { id: true, name: true } },
+            election: {
+              include: {
+                typeSelections: { include: { electionType: { select: { id: true, name: true } } } },
+              },
+            },
+          },
+        },
+      },
       orderBy: [{ contestTitle: "asc" }, { id: "asc" }],
     });
   }
   private async contest(tx: Tx, u: Actor, id: string, write = false) {
     const c = await tx.electionContest.findFirst({
       where: { id, AND: [this.scope(u)] },
-      include: { constituency: { include: { election: true } } },
+      include: {
+        constituency: {
+          include: {
+            electionType: { select: { id: true, name: true } },
+            election: {
+              include: {
+                typeSelections: { include: { electionType: { select: { id: true, name: true } } } },
+              },
+            },
+          },
+        },
+      },
     });
     if (!c) throw new NotFoundException("Contest unavailable.");
     if (

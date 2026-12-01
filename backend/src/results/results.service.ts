@@ -102,7 +102,16 @@ export class ResultsService {
         },
         contest: {
           include: {
-            constituency: { include: { election: true } },
+            constituency: {
+              include: {
+                electionType: { select: { id: true, name: true } },
+                election: {
+                  include: {
+                    typeSelections: { include: { electionType: { select: { id: true, name: true } } } },
+                  },
+                },
+              },
+            },
             candidates: {
               orderBy: { ballotNumber: 'asc' },
               include: { candidateProfile: { select: { id: true, organizationId: true } } },

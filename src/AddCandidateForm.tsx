@@ -2,11 +2,17 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, authStorage } from "./api";
 
-type ElectionOption = { id: string; title: string; status: string };
+type ElectionOption = { id: string; title: string; status: string; types?: { name: string }[] };
 type ContestOption = {
   id: string;
   contestTitle: string;
-  constituency: { id: string; code: string; name: string; election?: { status: string } };
+  constituency: {
+    id: string;
+    code: string;
+    name: string;
+    electionType?: { name: string } | null;
+    election?: { status: string };
+  };
 };
 
 const AUTHORIZED = new Set(["SCHEDULED", "POLLING_ACTIVE"]);
@@ -96,12 +102,14 @@ export function AddCandidateForm({
     return [...grouped.values()].flatMap((rows) =>
       rows.map((row) => {
         const seat = seatLabel(row.constituency);
+        const electionType = row.constituency.electionType?.name || "";
         const title = row.contestTitle?.trim();
         const needsTitle = rows.length > 1 && title && title !== seat;
+        const label = [seat, electionType, needsTitle ? title : ""].filter(Boolean).join(" · ");
         return {
           id: row.id,
           constituencyId: row.constituency.id,
-          label: needsTitle ? `${seat} · ${title}` : seat,
+          label,
         };
       }),
     );
@@ -175,7 +183,7 @@ export function AddCandidateForm({
           <option value="">{loadingOptions ? "Loading elections…" : "Select election"}</option>
           {elections.map((row) => (
             <option key={row.id} value={row.id}>
-              {row.title}
+              {row.types?.length ? `${row.title} · ${row.types.map((type) => type.name).join(", ")}` : row.title}
             </option>
           ))}
         </select>

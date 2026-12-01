@@ -1,8 +1,9 @@
+import { catalogType } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ElectionType, PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 
 const envFile = path.join(__dirname, '../.env');
 if (fs.existsSync(envFile)) {
@@ -68,11 +69,11 @@ async function main() {
     const token = (await axios.post(`${baseURL}/auth/login`, { emailOrPhone: process.env.SUPER_ADMIN_EMAIL || 'superadmin@electioncommand.internal', password })).data.accessToken as string;
     const headers = { Authorization: `Bearer ${token}` };
     const election = await axios.post(`${baseURL}/elections`, {
-      title: `Setup Election ${suffix}`, type: ElectionType.NATIONAL_ASSEMBLY, date: '2026-11-28', isSynthetic: true,
+      title: `Setup Election ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true,
     }, { headers });
     const code = `NA-S${suffix}`;
     const seat = await axios.post(`${baseURL}/constituencies`, {
-      electionId: election.data.id, code, name: 'Setup Halqa', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore',
+      electionId: election.data.id, code, name: 'Setup Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000,
     }, { headers });
     const detail = await axios.get(`${baseURL}/elections/${election.data.id}`, { headers });
     const listed = await axios.get(`${baseURL}/constituencies`, { headers, params: { search: code, limit: 20 } });
@@ -89,7 +90,7 @@ async function main() {
     const scheduled = await axios.patch(`${baseURL}/elections/${election.data.id}/status`, { status: 'SCHEDULED' }, { headers });
     record('Election status can move from draft to scheduled', scheduled.data.status === 'SCHEDULED');
     const station = await axios.post(`${baseURL}/polling/contests/${row.contests[0].id}/stations`, {
-      stationNumber: `P4${suffix}`, name: 'Setup Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'Setup Road',
+      stationNumber: `P4${suffix}`, name: 'Setup Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'Setup Road', registeredVoters: 10000,
     }, { headers });
     record('Super Admin can create a station on the automatic contest', station.status === 201 && Boolean(station.data.id));
     const manual = await axios.post(`${baseURL}/contests`, { constituencyId: seat.data.id, contestTitle: expected }, { headers, validateStatus: () => true });

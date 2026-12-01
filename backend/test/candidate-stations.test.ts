@@ -88,7 +88,7 @@ async function makeStation(contest: { id: string; constituencyId: string }, numb
       province: 'Punjab',
       district: 'Lahore',
       area: 'Test',
-      fullAddress: 'Test',
+      fullAddress: 'Test', registeredVoters: 10000,
       isSynthetic: true,
     },
   });
@@ -276,7 +276,7 @@ async function main() {
         province: 'Punjab',
         district: 'Lahore',
         area: 'Test',
-        fullAddress: 'Test',
+        fullAddress: 'Test', registeredVoters: 10000,
       },
       { headers: candAuth, validateStatus: () => true },
     );
@@ -290,7 +290,7 @@ async function main() {
         province: 'Punjab',
         district: 'Lahore',
         area: 'Test',
-        fullAddress: 'Test',
+        fullAddress: 'Test', registeredVoters: 10000,
       },
       { headers: candAuth, validateStatus: () => true },
     );

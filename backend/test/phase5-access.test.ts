@@ -1,8 +1,9 @@
+import { catalogType } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
-import { ElectionType, PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 
 const envFile = path.join(__dirname, '../.env');
@@ -90,12 +91,12 @@ async function main() {
       overview.status === 200 && Array.isArray(overview.data.contests) && overview.data.contests.length === 0 && (overview.data.kpis || []).some((row: { label: string }) => row.label === 'Elections'),
     );
     record('Super Admin keeps the audit log', audit.status === 200 && Array.isArray(audit.data.rows));
-    const election = await axios.post(`${baseURL}/elections`, { title: `Access Election ${suffix}`, type: ElectionType.NATIONAL_ASSEMBLY, date: '2026-11-28', isSynthetic: true }, { headers: saHeaders });
+    const election = await axios.post(`${baseURL}/elections`, { title: `Access Election ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true }, { headers: saHeaders });
     await axios.patch(`${baseURL}/elections/${election.data.id}/status`, { status: 'SCHEDULED' }, { headers: saHeaders });
     await axios.patch(`${baseURL}/elections/${election.data.id}/status`, { status: 'POLLING_ACTIVE' }, { headers: saHeaders });
-    const seat = await axios.post(`${baseURL}/constituencies`, { electionId: election.data.id, code: `NA-P${suffix}`, name: 'Access Halqa', assembly: 'National Assembly', province: 'Punjab', district: 'Lahore' }, { headers: saHeaders });
+    const seat = await axios.post(`${baseURL}/constituencies`, { electionId: election.data.id, code: `NA-P${suffix}`, name: 'Access Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 1000 }, { headers: saHeaders });
     const contest = await prisma.electionContest.findFirstOrThrow({ where: { constituencyId: seat.data.id } });
-    const station = await axios.post(`${baseURL}/polling/contests/${contest.id}/stations`, { stationNumber: `A5${suffix}`, name: 'Access Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'Access Road' }, { headers: saHeaders });
+    const station = await axios.post(`${baseURL}/polling/contests/${contest.id}/stations`, { stationNumber: `A5${suffix}`, name: 'Access Station', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'Access Road', registeredVoters: 500 }, { headers: saHeaders });
     async function party(letter: string) {
       const created = await axios.post(`${baseURL}/admin/parties`, { code: `${letter}${suffix}`, name: `Access ${letter} ${suffix}`, adminFullName: `Admin ${letter}`, adminEmail: `a5${letter}_${suffix}@party.pk` }, { headers: saHeaders });
       await forceActivateUser(prisma, created.data.partyAdmin.id, known);
@@ -105,7 +106,7 @@ async function main() {
     const partyA = await party('a');
     const partyB = await party('b');
     const deniedContest = await axios.post(`${baseURL}/contests`, { constituencyId: seat.data.id, contestTitle: `Manual ${suffix}` }, { headers: partyA.headers, validateStatus: () => true });
-    const deniedStation = await axios.post(`${baseURL}/polling/contests/${contest.id}/stations`, { stationNumber: `Z5${suffix}`, name: 'Denied', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No' }, { headers: partyA.headers, validateStatus: () => true });
+    const deniedStation = await axios.post(`${baseURL}/polling/contests/${contest.id}/stations`, { stationNumber: `Z5${suffix}`, name: 'Denied', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No', registeredVoters: 10000 }, { headers: partyA.headers, validateStatus: () => true });
     record('Unauthorized contest and station creation are rejected', deniedContest.status === 403 && deniedStation.status === 403, `${deniedContest.status}/${deniedStation.status}`);
     const candidate = await axios.post(`${baseURL}/party/candidates`, { fullName: `Access Candidate ${suffix}`, email: `a5c_${suffix}@party.pk`, electionId: election.data.id, constituencyId: seat.data.id }, { headers: partyA.headers, validateStatus: () => true });
     record('Party Admin can create a candidate on the automatic contest', candidate.status < 300 && candidate.data.candidate?.assignedContestId === contest.id, `${candidate.status}`);
