@@ -12,6 +12,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { assertRegisteredContest } from '../common/candidate-contest-access';
 import { PARTY_REPORTED_LABEL, PARTY_REPORTED_LATEST } from './report-kind';
+import { constituencyTile, voteSummary } from './tile-standing';
 
 @Injectable()
 export class PartyReportedAggregationService {
@@ -54,6 +55,12 @@ export class PartyReportedAggregationService {
       stationsPending: detail.pendingStations,
       reportingProgressPercent: detail.reportingPercent,
       lastReportedAt: detail.lastUpdated,
+      provisional: contest.constituency.election.status !== 'ARCHIVED',
+      tile: detail.tile,
+      summary: detail.summary,
+      countingCompletedStations: detail.countingCompletedStations,
+      form45Stations: detail.form45Stations,
+      verifiedStations: detail.verifiedStations,
       stations: detail.stations,
       recentSubmissions: detail.recentSubmissions,
       submissionHistory: detail.submissionHistory,
@@ -84,11 +91,21 @@ export class PartyReportedAggregationService {
         contestCandidateId: own.id,
         election: contest.constituency.election.title,
         electionId: contest.constituency.electionId,
+        electionTypeId: contest.constituency.electionType?.id || null,
+        electionTypeName: contest.constituency.electionType?.name || null,
         reportedVotes: detail.reportedVotes,
         stationsReported: detail.reportedStations,
         totalStations: detail.expectedStations,
         reportingPercent: detail.reportingPercent,
         lastUpdated: detail.lastUpdated,
+        tileStanding: detail.tile.standing,
+        tilePercentage: detail.tile.percentage,
+        tileRank: detail.tile.rank,
+        tileProvisional: contest.constituency.election.status !== 'ARCHIVED',
+        province: contest.constituency.province,
+        countingCompletedStations: detail.countingCompletedStations,
+        form45Stations: detail.form45Stations,
+        verifiedStations: detail.verifiedStations,
       });
     }
     return {
@@ -121,6 +138,9 @@ export class PartyReportedAggregationService {
       totalStations: detail.expectedStations,
       stationsPending: detail.pendingStations,
       reportingProgressPercent: detail.reportingPercent,
+      provisional: contest.constituency.election.status !== 'ARCHIVED',
+      tile: detail.tile,
+      summary: detail.summary,
       lastReportedAt: detail.lastUpdated,
       stations: detail.stations,
       submissionHistory: detail.submissionHistory,
@@ -168,7 +188,7 @@ export class PartyReportedAggregationService {
       },
       include: {
         candidates: { include: { candidateProfile: { select: { organizationId: true } } }, orderBy: { ballotNumber: 'asc' } },
-        constituency: { include: { election: true, electionType: { select: { name: true } } } },
+        constituency: { include: { election: true, electionType: { select: { id: true, name: true } } } },
       },
       orderBy: { contestTitle: 'asc' },
     });
@@ -179,7 +199,7 @@ export class PartyReportedAggregationService {
       where: { id: contestId },
       include: {
         candidates: { include: { candidateProfile: { select: { organizationId: true } } }, orderBy: { ballotNumber: 'asc' } },
-        constituency: { include: { election: true, electionType: { select: { name: true } } } },
+        constituency: { include: { election: true, electionType: { select: { id: true, name: true } } } },
       },
     });
     if (!contest) throw new NotFoundException('Contest not found.');
@@ -188,7 +208,11 @@ export class PartyReportedAggregationService {
 
   private async contestDetail(
     organizationId: string,
-    contest: { id: string; constituency: { code: string; name: string } },
+    contest: {
+      id: string;
+      constituency: { code: string; name: string };
+      candidates?: { id: string; candidateName: string; partyName: string }[];
+    },
     contestCandidateId: string,
     candidateName: string,
   ) {
@@ -249,7 +273,10 @@ export class PartyReportedAggregationService {
       }
     }
     const halqa = `${contest.constituency.code} · ${contest.constituency.name}`;
+    const candidateById = new Map((contest.candidates || []).map((row) => [row.id, row]));
     const stations = links.map((link) => {
+      const assignedAgent = (agentsByStation.get(link.pollingStationId) || []).join(', ') || null;
+      const registeredVoters = link.pollingStation.registeredVoters;
       const assignedAgents = agentsByStation.get(link.pollingStationId) || [];
       const submission = byStation.get(link.pollingStationId);
       const counting = countingByStation.get(link.pollingStationId);
@@ -262,6 +289,9 @@ export class PartyReportedAggregationService {
           area: link.pollingStation.area,
           reportingStatus: 'pending' as const,
           votes: null as number | null,
+          registeredVoters,
+          assignedAgent,
+          contestants: [] as { contestantId: string; name: string; party: string; votes: number; isOwn: boolean }[],
           acceptedAdditions: 0,
           photoStatus: 'Photo Pending',
           form45EvidenceStatus: 'Form-45 Pending',
@@ -280,6 +310,20 @@ export class PartyReportedAggregationService {
       }
       const ownEntries = submission.voteEntries.filter((entry) => entry.contestCandidateId === contestCandidateId);
       const votes = ownEntries.length ? ownEntries.reduce((total, entry) => total + entry.votesReceived, 0) : null;
+      const seenContestants = new Set<string>();
+      const contestants = [];
+      for (const entry of submission.voteEntries) {
+        if (!entry.contestCandidateId || seenContestants.has(entry.contestCandidateId)) continue;
+        seenContestants.add(entry.contestCandidateId);
+        const candidate = candidateById.get(entry.contestCandidateId);
+        contestants.push({
+          contestantId: entry.contestCandidateId,
+          name: candidate?.candidateName || 'Contestant',
+          party: candidate?.partyName || '',
+          votes: entry.votesReceived,
+          isOwn: entry.contestCandidateId === contestCandidateId,
+        });
+      }
       const evidenceAttached = evidenceByStation.get(link.pollingStationId);
       return {
         pollingStationId: link.pollingStationId,
@@ -288,6 +332,9 @@ export class PartyReportedAggregationService {
         area: link.pollingStation.area,
         reportingStatus: votes === null ? ('pending' as const) : ('reported' as const),
         votes,
+        registeredVoters,
+        assignedAgent,
+        contestants,
         acceptedAdditions: additionsByStation.get(link.pollingStationId) || 1,
         photoStatus: evidenceAttached ? 'Photo Attached' : 'Photo Pending',
         form45EvidenceStatus: evidenceAttached ? 'Form-45 Attached' : 'Form-45 Pending',
@@ -308,6 +355,17 @@ export class PartyReportedAggregationService {
     const expectedStations = links.length;
     const reportedStations = reported.length;
     const reportedVotes = reported.reduce((total, row) => total + (row.votes || 0), 0);
+    const countingCompletedStations = stations.filter((row) => row.countingStatus === CountingStatus.COMPLETED).length;
+    const form45Stations = stations.filter((row) => row.form45EvidenceStatus === 'Form-45 Attached').length;
+    const verifiedStations = stations.filter((row) => row.verificationStatus === VerificationStatus.VERIFIED).length;
+    const tileStations = [...byStation.values()].map((row) => ({
+      verificationStatus: row.verificationStatus,
+      entries: row.voteEntries.map((entry) => ({ contestantId: entry.contestCandidateId, votes: entry.votesReceived })),
+    }));
+    const tile = constituencyTile(contestCandidateId, tileStations);
+    const names: Record<string, string> = {};
+    for (const candidate of contest.candidates || []) names[candidate.id] = candidate.candidateName;
+    const summary = voteSummary(contestCandidateId, tileStations, names);
     const lastUpdated = reported.reduce<string | null>((latest, row) => {
       if (!row.submittedAt) return latest;
       if (!latest || row.submittedAt > latest) return row.submittedAt;
@@ -389,6 +447,11 @@ export class PartyReportedAggregationService {
       pendingStations: Math.max(0, expectedStations - reportedStations),
       reportingPercent: expectedStations ? Math.round((reportedStations / expectedStations) * 100) : 0,
       reportedVotes,
+      summary,
+      countingCompletedStations,
+      form45Stations,
+      verifiedStations,
+      tile,
       lastUpdated,
       stations,
       recentSubmissions: history.slice(0, 8),

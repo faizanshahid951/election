@@ -107,7 +107,7 @@ export class StationComparisonService {
     const contest = await this.prisma.electionContest.findUnique({
       where: { id: contestId },
       include: {
-        constituency: { include: { election: true, electionType: { select: { name: true } } } },
+        constituency: { include: { election: true, electionType: { select: { id: true, name: true } } } },
         stationLinks: { include: { pollingStation: true } },
       },
     });
@@ -130,7 +130,7 @@ export class StationComparisonService {
         ],
       },
       include: {
-        constituency: { include: { election: true, electionType: { select: { name: true } } } },
+        constituency: { include: { election: true, electionType: { select: { id: true, name: true } } } },
         stationLinks: { include: { pollingStation: true } },
       },
       orderBy: [{ constituency: { election: { date: 'desc' } } }, { constituency: { code: 'asc' } }],
@@ -143,6 +143,8 @@ export class StationComparisonService {
       contestId: contest.id,
       election: contest.constituency.election.title,
       electionId: contest.constituency.electionId,
+      electionTypeId: contest.constituency.electionType?.id || null,
+      electionTypeName: contest.constituency.electionType?.name || null,
       constituency: `${contest.constituency.code} · ${contest.constituency.name}${contest.constituency.electionType?.name ? ` · ${contest.constituency.electionType.name}` : ""}`,
       ownCandidate: built.ownCandidate,
       ownVotes: built.coverage.ownVotes,

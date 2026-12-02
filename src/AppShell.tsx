@@ -12,6 +12,7 @@ export type ShellContext = {
   notify: (msg: string) => void;
   live: Record<string, unknown> | null;
   liveError: string;
+  language: "EN" | "UR";
 };
 
 const ShellReactContext = createContext<ShellContext | null>(null);
@@ -112,8 +113,8 @@ export function AppShell() {
   }, [user]);
 
   const shellValue = useMemo(
-    () => ({ notify, live, liveError }),
-    [notify, live, liveError],
+    () => ({ notify, live, liveError, language }),
+    [notify, live, liveError, language],
   );
 
   if (!user) return null;
