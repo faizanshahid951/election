@@ -10,7 +10,7 @@ import {
   VoteEventKind,
 } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertRegisteredContest } from '../common/candidate-contest-access';
+import { assertRegisteredContest, registeredContestIds } from '../common/candidate-contest-access';
 import { PARTY_REPORTED_LABEL, PARTY_REPORTED_LATEST } from './report-kind';
 import { constituencyTile, voteSummary } from './tile-standing';
 
@@ -65,6 +65,77 @@ export class PartyReportedAggregationService {
       recentSubmissions: detail.recentSubmissions,
       submissionHistory: detail.submissionHistory,
       fullForm45Records: detail.fullForm45Records,
+    };
+  }
+
+  async candidateOverview(user: any) {
+    if (user.role !== UserRole.CANDIDATE) throw new ForbiddenException('Only a candidate can open this dashboard.');
+    const profileId = user.candidateProfile?.id as string | undefined;
+    const organizationId = user.organizationId as string | undefined;
+    if (!profileId || !organizationId) throw new ForbiddenException('Organization scope is required.');
+    const profile = await this.prisma.candidateProfile.findFirst({
+      where: { id: profileId, organizationId },
+      select: { user: { select: { fullName: true } }, organization: { select: { name: true } } },
+    });
+    if (!profile) throw new NotFoundException('Candidate profile not found.');
+    const candidateName = profile.user.fullName;
+    const contestIds = await registeredContestIds(this.prisma, user);
+    if (!contestIds.length) {
+      return {
+        candidateName,
+        politicalParty: profile.organization?.name || '',
+        uniqueAgents: 0,
+        rows: [],
+      };
+    }
+    const contests = await this.prisma.electionContest.findMany({
+      where: {
+        id: { in: contestIds },
+        candidates: { some: { candidateProfileId: profileId } },
+      },
+      include: {
+        candidates: { include: { candidateProfile: { select: { organizationId: true } } }, orderBy: { ballotNumber: 'asc' } },
+        constituency: { include: { election: true, electionType: { select: { id: true, name: true } } } },
+      },
+    });
+    const rows = [];
+    for (const contest of contests) {
+      const own = contest.candidates.find((row) => row.candidateProfileId === profileId);
+      if (!own) continue;
+      const detail = await this.contestDetail(organizationId, contest, own.id, own.candidateName);
+      rows.push({
+        contestId: contest.id,
+        constituencyCode: contest.constituency.code,
+        constituencyName: contest.constituency.name,
+        election: contest.constituency.election.title,
+        electionId: contest.constituency.electionId,
+        electionTypeId: contest.constituency.electionType?.id || null,
+        electionTypeName: contest.constituency.electionType?.name || null,
+        province: contest.constituency.province,
+        candidateName: own.candidateName,
+        stationsReported: detail.reportedStations,
+        totalStations: detail.expectedStations,
+        reportingPercent: detail.reportingPercent,
+        tileStanding: detail.tile.standing,
+        tilePercentage: detail.tile.percentage,
+        tileRank: detail.tile.rank,
+        tileProvisional: contest.constituency.election.status !== 'ARCHIVED',
+      });
+    }
+    rows.sort((left, right) => left.constituencyCode.localeCompare(right.constituencyCode, undefined, { numeric: true, sensitivity: 'base' }));
+    const assignments = await this.prisma.pollingAgentAssignment.findMany({
+      where: {
+        organizationId,
+        contestId: { in: rows.map((row) => row.contestId) },
+        status: AccountStatus.ACTIVE,
+      },
+      select: { userId: true },
+    });
+    return {
+      candidateName: rows[0]?.candidateName || candidateName,
+      politicalParty: profile.organization?.name || '',
+      uniqueAgents: new Set(assignments.map((row) => row.userId)).size,
+      rows,
     };
   }
 

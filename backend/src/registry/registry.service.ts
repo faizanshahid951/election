@@ -653,6 +653,9 @@ export class RegistryService {
   private async insertSeat(tx: Tx, input: SeatInput) {
     const election = await tx.election.findUniqueOrThrow({ where: { id: input.electionId } });
     this.editable(election.status);
+    if (!Number.isInteger(input.registeredVoters) || input.registeredVoters < 1) {
+      throw new BadRequestException("Registered voters must be a positive whole number.");
+    }
     const type = await this.resolveSeatType(tx, election, input);
     const { electionTypeId: _electionTypeId, electionId: _electionId, ...fields } = input;
     return tx.constituency.create({

@@ -48,9 +48,11 @@ export class SeatInput {
   @ApiProperty() @IsUUID("4") electionTypeId: string;
   @ApiProperty() @IsString() @Matches(/\S/) province: string;
   @ApiProperty() @IsString() @Matches(/\S/) district: string;
-  @ApiPropertyOptional() @IsOptional() @IsInt() @Min(0) registeredVoters?: number;
+  @ApiProperty() @Type(() => Number) @IsInt() @Min(1) registeredVoters: number;
 }
-export class SeatEdit extends PartialType(OmitType(SeatInput, ["electionId"])) {}
+export class SeatEdit extends PartialType(OmitType(SeatInput, ["electionId", "registeredVoters"])) {
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) registeredVoters?: number;
+}
 export class SeatBatchInput {
   @ApiProperty({ type: [SeatInput] })
   @ValidateNested({ each: true })

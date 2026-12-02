@@ -72,6 +72,12 @@ export class ResultsDashboardController {
     return this.aggregation.candidateDashboard(user, contestId);
   }
 
+  @Get('party-reported/candidate/overview')
+  @Roles(UserRole.CANDIDATE)
+  partyReportedCandidateOverview(@CurrentUser() user) {
+    return this.partyReported.candidateOverview(user);
+  }
+
   @Get('party-reported/candidate')
   @Roles(UserRole.CANDIDATE)
   partyReportedCandidate(@CurrentUser() user, @Query('contestId') contestId?: string) {

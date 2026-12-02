@@ -393,6 +393,7 @@ function ConstituencyCreateDrawer({
   const [seatName, setSeatName] = useState("");
   const [province, setProvince] = useState("");
   const [district, setDistrict] = useState("");
+  const [registeredVoters, setRegisteredVoters] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -423,6 +424,7 @@ function ConstituencyCreateDrawer({
     if (!seatName.trim()) problems.name = "Constituency name is required.";
     if (!province) problems.province = "Province is required.";
     if (!district.trim()) problems.district = "District is required.";
+    if (!/^[1-9]\d*$/.test(registeredVoters.trim())) problems.registeredVoters = "Registered voters must be a positive whole number.";
     setFieldErrors(problems);
     setError("");
     if (Object.keys(problems).length) return;
@@ -436,6 +438,7 @@ function ConstituencyCreateDrawer({
         name: seatName.trim(),
         province,
         district: district.trim(),
+        registeredVoters: Number(registeredVoters.trim()),
       });
       notify("Constituency created.");
       onCreated(storedCode);
@@ -545,6 +548,18 @@ function ConstituencyCreateDrawer({
               onChange={(event) => setDistrict(event.target.value)}
             />
             {fieldErrors.district ? <span className="field-error">{fieldErrors.district}</span> : null}
+          </label>
+          <label>
+            Registered voters
+            <input
+              required
+              inputMode="numeric"
+              value={registeredVoters}
+              placeholder="Enter the registered voters"
+              aria-invalid={Boolean(fieldErrors.registeredVoters)}
+              onChange={(event) => setRegisteredVoters(event.target.value)}
+            />
+            {fieldErrors.registeredVoters ? <span className="field-error">{fieldErrors.registeredVoters}</span> : null}
           </label>
           {error ? <p className="field-error" role="alert">{error}</p> : null}
           <div className="election-drawer-actions">
