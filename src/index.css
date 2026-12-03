@@ -9387,7 +9387,7 @@ tbody tr:hover {
 .party-candidate-cols,
 .party-candidate-list li {
   display: grid;
-  grid-template-columns: minmax(190px, 1.45fr) minmax(108px, 0.9fr) minmax(148px, 1fr) minmax(156px, 1.15fr) 136px 120px;
+  grid-template-columns: minmax(190px, 1.45fr) minmax(108px, 0.9fr) minmax(148px, 1fr) minmax(156px, 1.15fr) 136px 228px;
   gap: 16px;
   align-items: center;
   justify-items: start;
@@ -9470,9 +9470,14 @@ tbody tr:hover {
   font-size: 14px;
   overflow-wrap: anywhere;
 }
+.party-candidate-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-self: end;
+}
 .party-candidate-list .button {
   height: 36px;
-  justify-self: end;
   font-size: 14px;
 }
 .party-candidate-board .setup-pager {
@@ -14200,6 +14205,9 @@ tbody tr:hover {
 }
 .party-halqa-drawer .halqa-station-grid .cand-tile strong {
   font-size: 22px;
+}
+.party-halqa-drawer .halqa-station-grid .cand-tile.is-compact strong {
+  font-size: 16px;
 }
 .party-halqa-drawer .halqa-station-grid .cand-tile small {
   font-size: 11px;

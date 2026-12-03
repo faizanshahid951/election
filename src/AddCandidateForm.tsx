@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, authStorage } from "./api";
 
@@ -18,6 +18,26 @@ type ContestOption = {
 
 const AUTHORIZED = new Set(["SCHEDULED", "POLLING_ACTIVE"]);
 
+export type CandidateEditSeat = {
+  contestId: string;
+  constituencyId: string;
+  code: string;
+  name: string;
+  electionId: string;
+  electionTitle: string;
+  electionTypeId: string;
+  electionTypeName: string;
+  lockedReason?: string | null;
+};
+
+export type CandidateEditTarget = {
+  userId: string;
+  fullName: string;
+  email: string;
+  phone: string | null;
+  seats: CandidateEditSeat[];
+};
+
 function constituencyLabel(row: ContestOption, rows: ContestOption[]) {
   const seat = `${row.constituency.code} · ${row.constituency.name}`;
   const shared = rows.filter((item) => item.constituency.id === row.constituency.id).length > 1;
@@ -34,17 +54,20 @@ export function AddCandidateForm({
   notify,
   variant = "page",
   onCreated,
+  candidate,
 }: {
   notify: (msg: string) => void;
   variant?: "page" | "drawer";
   onCreated?: () => void;
+  candidate?: CandidateEditTarget;
 }) {
+  const editing = Boolean(candidate);
   const user = authStorage.getUser();
   const partyName = user?.organizationName || "Your party";
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [electionId, setElectionId] = useState("");
+  const [fullName, setFullName] = useState(candidate?.fullName || "");
+  const [email, setEmail] = useState(candidate?.email || "");
+  const [phone, setPhone] = useState(candidate?.phone || "");
+  const [electionId, setElectionId] = useState(candidate?.seats[0]?.electionId || "");
   const [typeIds, setTypeIds] = useState<string[]>([]);
   const [contestIds, setContestIds] = useState<string[]>([]);
   const [typeQuery, setTypeQuery] = useState("");
@@ -114,21 +137,63 @@ export function AddCandidateForm({
     };
   }, [electionId]);
 
+  const lockedContestIds = useMemo(
+    () => new Set((candidate?.seats || []).filter((seat) => seat.lockedReason).map((seat) => seat.contestId)),
+    [candidate],
+  );
+
+  const appliedElection = useRef("");
+  useEffect(() => {
+    if (!candidate || !electionId || loadingContests) return;
+    if (appliedElection.current === electionId) return;
+    const seats = candidate.seats.filter((seat) => seat.electionId === electionId);
+    if (!contests.length && seats.length) return;
+    const known = new Set(contests.map((row) => row.id));
+    setTypeIds([...new Set(seats.map((seat) => seat.electionTypeId).filter(Boolean))]);
+    setContestIds(seats.map((seat) => seat.contestId).filter((id) => known.has(id) || lockedContestIds.has(id)));
+    appliedElection.current = electionId;
+  }, [candidate, contests, electionId, loadingContests, lockedContestIds]);
+
+  const electionOptions = useMemo(() => {
+    const options = [...elections];
+    for (const seat of candidate?.seats || []) {
+      if (!options.some((row) => row.id === seat.electionId)) {
+        options.push({ id: seat.electionId, title: seat.electionTitle, status: "SCHEDULED" });
+      }
+    }
+    return options;
+  }, [candidate, elections]);
+
   const electionTypes = useMemo(() => {
-    const selected = elections.find((row) => row.id === electionId);
-    return [...(selected?.types || [])].sort((left, right) => left.name.localeCompare(right.name));
-  }, [electionId, elections]);
+    const selected = electionOptions.find((row) => row.id === electionId);
+    const catalog = new Map((selected?.types || []).map((type) => [type.id, type]));
+    for (const row of contests) {
+      const type = row.constituency.electionType;
+      if (type && !catalog.has(type.id)) catalog.set(type.id, type);
+    }
+    for (const seat of candidate?.seats || []) {
+      if (seat.electionId === electionId && seat.electionTypeId && !catalog.has(seat.electionTypeId)) {
+        catalog.set(seat.electionTypeId, { id: seat.electionTypeId, name: seat.electionTypeName || "Election type" });
+      }
+    }
+    return [...catalog.values()].sort((left, right) => left.name.localeCompare(right.name));
+  }, [candidate, contests, electionId, electionOptions]);
 
   const selectedTypes = electionTypes.filter((type) => typeIds.includes(type.id));
   const visibleTypes = electionTypes.filter((type) => matches(typeQuery, type.name));
   const selectedContests = contests.filter((row) => contestIds.includes(row.id));
-  const electionTitle = elections.find((row) => row.id === electionId)?.title || "";
+  const electionTitle = electionOptions.find((row) => row.id === electionId)?.title || "";
 
   function toggleType(id: string) {
+    const typeLocked = (candidate?.seats || []).some(
+      (seat) => seat.electionId === electionId && seat.electionTypeId === id && seat.lockedReason,
+    );
     setTypeIds((current) => {
+      if (current.includes(id) && typeLocked) return current;
       const next = current.includes(id) ? current.filter((item) => item !== id) : [...current, id];
       setContestIds((selected) =>
         selected.filter((contestId) => {
+          if (lockedContestIds.has(contestId)) return true;
           const row = contests.find((item) => item.id === contestId);
           return Boolean(row?.constituency.electionType?.id && next.includes(row.constituency.electionType.id));
         }),
@@ -138,6 +203,7 @@ export function AddCandidateForm({
   }
 
   function toggleContest(id: string) {
+    if (lockedContestIds.has(id)) return;
     setContestIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   }
 
@@ -160,21 +226,40 @@ export function AddCandidateForm({
     if (problem) return;
     try {
       setSubmitting(true);
-      const res = await api.post("/party/candidates", {
-        fullName: fullName.trim(),
-        email: email.trim().toLowerCase(),
-        phone: phone.trim() || undefined,
-        electionId,
-        constituencies: selectedContests.map((row) => ({
+      const retained = (candidate?.seats || []).filter(
+        (seat) => seat.electionId === electionId && seat.lockedReason && !selectedContests.some((row) => row.id === seat.contestId),
+      );
+      const constituencies = [
+        ...selectedContests.map((row) => ({
           constituencyId: row.constituency.id,
           electionTypeId: row.constituency.electionType?.id,
         })),
-      });
-      notify(res.message || "Candidate saved.");
-      setFullName("");
-      setEmail("");
-      setPhone("");
-      setContestIds([]);
+        ...retained.map((seat) => ({
+          constituencyId: seat.constituencyId,
+          electionTypeId: seat.electionTypeId,
+        })),
+      ];
+      const res = editing
+        ? await api.patch(`/party/candidates/${candidate?.userId}`, {
+            fullName: fullName.trim(),
+            phone: phone.trim() || undefined,
+            electionId,
+            constituencies,
+          })
+        : await api.post("/party/candidates", {
+            fullName: fullName.trim(),
+            email: email.trim().toLowerCase(),
+            phone: phone.trim() || undefined,
+            electionId,
+            constituencies,
+          });
+      notify(res.message || (editing ? "Candidate updated." : "Candidate saved."));
+      if (!editing) {
+        setFullName("");
+        setEmail("");
+        setPhone("");
+        setContestIds([]);
+      }
       if (variant === "drawer") {
         onCreated?.();
         return;
@@ -184,7 +269,7 @@ export function AddCandidateForm({
         message: res.message || "Candidate saved.",
       });
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Could not create candidate.";
+      const message = err instanceof Error ? err.message : editing ? "Could not update candidate." : "Could not create candidate.";
       setError(message);
       notify(message);
     } finally {
@@ -200,7 +285,7 @@ export function AddCandidateForm({
       </label>
       <label>
         <span>Email</span>
-        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
+        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" readOnly={editing} disabled={editing} />
       </label>
       <label>
         <span>Phone (optional)</span>
@@ -210,7 +295,7 @@ export function AddCandidateForm({
         <span>Election</span>
         <select required value={electionId} onChange={(e) => setElectionId(e.target.value)} disabled={loadingOptions}>
           <option value="">{loadingOptions ? "Loading elections…" : "Select election"}</option>
-          {elections.map((row) => (
+          {electionOptions.map((row) => (
             <option key={row.id} value={row.id}>
               {row.title}
             </option>
@@ -256,12 +341,23 @@ export function AddCandidateForm({
               <div key={type.id} className="candidate-multi-group">
                 <strong>{type.name}</strong>
                 {!rows.length && !loadingContests ? <p>No constituencies for this election type.</p> : null}
-                {visible.map((row) => (
-                  <label key={row.id}>
-                    <input type="checkbox" checked={contestIds.includes(row.id)} onChange={() => toggleContest(row.id)} />
-                    <span>{constituencyLabel(row, rows)}</span>
-                  </label>
-                ))}
+                {visible.map((row) => {
+                  const locked = candidate?.seats.find((seat) => seat.contestId === row.id)?.lockedReason;
+                  return (
+                    <label key={row.id}>
+                      <input
+                        type="checkbox"
+                        checked={contestIds.includes(row.id)}
+                        disabled={Boolean(locked)}
+                        onChange={() => toggleContest(row.id)}
+                      />
+                      <span>
+                        {constituencyLabel(row, rows)}
+                        {locked ? ` · ${locked}` : ""}
+                      </span>
+                    </label>
+                  );
+                })}
                 {rows.length > 0 && !visible.length ? <p>No matching constituencies.</p> : null}
               </div>
             );
@@ -286,7 +382,7 @@ export function AddCandidateForm({
               </div>
             );
           })}
-          <p>One candidate account and one password setup email will be created.</p>
+          <p>{editing ? "The existing login stays the same." : "One candidate account and one password setup email will be created."}</p>
         </section>
       ) : null}
       {fieldError ? (
@@ -307,7 +403,7 @@ export function AddCandidateForm({
       ) : null}
       <div className="sa-modal-footer">
         <button className="button primary" type="submit" disabled={submitting || loadingOptions}>
-          {submitting ? "Saving…" : "Add Candidate"}
+          {submitting ? "Saving…" : editing ? "Save changes" : "Add Candidate"}
         </button>
       </div>
     </>
@@ -325,10 +421,11 @@ export function AddCandidateForm({
     <section className="sa-portal ops-panel add-candidate-form">
       <div className="sa-portal-head">
         <div>
-          <h2>Add Candidate</h2>
+          <h2>{editing ? "Edit Candidate" : "Add Candidate"}</h2>
           <p>
-            Create a candidate for {partyName}. Party is taken from your signed-in account. A welcome email with a
-            one-time temporary password is sent to the candidate — credentials are not shown here.
+            {editing
+              ? `Update ${partyName}'s candidate. Email, username, and login credentials stay the same.`
+              : `Create a candidate for ${partyName}. Party is taken from your signed-in account. A welcome email with a one-time temporary password is sent to the candidate — credentials are not shown here.`}
           </p>
         </div>
         <div className="sa-head-actions">

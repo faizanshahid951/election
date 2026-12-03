@@ -6,7 +6,7 @@ import { groupHalqas, overviewTotals, type HalqaStanding } from "./candidateOver
 import { useCandidateContest } from "./candidateContest";
 import { Icon } from "./Icon";
 import { watchContests } from "./liveResults";
-import { classify, KIND_LABEL, shareLabel, stationSort, tileVotes, type Standing, type StationRow, type TileKind } from "./stationTiles";
+import { stationCandidatePlace, stationSort, type StationRow } from "./stationTiles";
 
 type StandingState = HalqaStanding;
 
@@ -93,7 +93,7 @@ type ComparisonStation = {
   submittedAt?: string | null;
   submissionId?: string | null;
   verificationStatus?: string | null;
-  contestants?: { contestantId?: string; displayName?: string | null }[];
+  contestants?: { contestantId?: string; displayName?: string | null; votes?: number | null; isOwn?: boolean }[];
 };
 
 const TILE: Record<StandingState, { mark: string; color: string; ink: string }> = {
@@ -271,19 +271,6 @@ function stationFromComparison(row: ComparisonStation, halqa: string): StationRo
   };
 }
 
-function toStanding(row: ComparisonStation): Standing {
-  return {
-    pollingStationId: row.pollingStationId,
-    status: row.status || "",
-    ownVotes: row.ownVotes ?? null,
-    ownVoteShare: row.ownVoteShare ?? null,
-    mismatch: Boolean(row.mismatch),
-    reportingStatuses: row.reportingStatuses,
-    assignedAgent: row.assignedAgent ?? null,
-    contestants: row.contestants,
-  };
-}
-
 export function CandidateOverview() {
   const { language } = useShell();
   const selection = useCandidateContest();
@@ -445,10 +432,12 @@ export function CandidateOverview() {
         const station = partyStation
           ? stationFromParty(partyStation, halqa)
           : stationFromComparison(comparisonStation as ComparisonStation, halqa);
-        const standing = comparisonStation ? toStanding(comparisonStation) : undefined;
-        const kind = classify(station, standing);
-        const share = kind === "leading" || kind === "trailing" || kind === "tied" ? shareLabel(standing?.ownVoteShare) : null;
-        return { station, partyStation: partyStation || null, kind, votes: tileVotes(station, standing, kind), share };
+        const lines = (partyStation?.contestants?.length ? partyStation.contestants : comparisonStation?.contestants || []).map((row) => ({
+          votes: "votes" in row ? row.votes ?? null : null,
+          isOwn: Boolean(row.isOwn),
+        }));
+        const place = stationCandidatePlace(lines, station.verificationStatus === "DISPUTED");
+        return { station, partyStation: partyStation || null, kind: place.kind, votes: place.votes, share: place.share, rank: place.rank };
       })
       .sort((left, right) => stationSort(left.station.stationNumber, right.station.stationNumber));
   }, [openRow, partyStations, comparisonStations]);
@@ -682,14 +671,14 @@ export function CandidateOverview() {
                           key={row.station.pollingStationId}
                           type="button"
                           role="listitem"
-                          className={`cand-tile is-${row.kind}`}
-                          aria-label={`${row.station.stationNumber} ${row.station.name}, ${KIND_LABEL[row.kind as TileKind]}, ${row.votes === null ? "no votes" : `${row.votes} votes`}${row.share ? `, ${row.share}` : ""}`}
+                          className={`cand-tile is-${row.kind}${row.rank && row.rank.length > 4 ? " is-compact" : ""}`}
+                          aria-label={`${row.station.stationNumber} ${row.station.name}, ${row.rank || "waiting"}, ${row.votes === null ? "no votes" : `${row.votes} votes`}${row.share ? `, ${row.share}` : ""}`}
                           onClick={() => setOpenStationId(row.station.pollingStationId)}
                         >
                           <span className="cand-tile-no">{row.station.stationNumber}</span>
                           <span className="cand-tile-name">{row.station.name}</span>
-                          <strong>{row.votes === null ? "—" : row.votes}</strong>
-                          <small>{row.share ? `${KIND_LABEL[row.kind as TileKind]} · ${row.share}` : KIND_LABEL[row.kind as TileKind]}</small>
+                          <strong>{row.rank || "—"}</strong>
+                          <small>{row.votes === null ? "—" : row.votes}{row.share ? ` · ${row.share}` : ""}</small>
                         </button>
                       ))}
                     </div>

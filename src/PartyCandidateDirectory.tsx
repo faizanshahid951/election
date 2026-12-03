@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, authStorage } from "./api";
-import { AddCandidateForm } from "./AddCandidateForm";
+import { AddCandidateForm, type CandidateEditTarget } from "./AddCandidateForm";
 import { EmptyState, SetupBadge, SetupPager } from "./ui";
 
 type PartyCandidate = {
@@ -28,17 +28,20 @@ type PartyCandidate = {
   } | null;
   contestRegistrations?: {
     contest: PartyCandidate["assignedContest"];
+    lockedReason?: string | null;
   }[];
 };
 
 type CandidateSeat = {
   contestId: string;
+  constituencyId: string;
   code: string;
   name: string;
   electionId: string;
   electionTitle: string;
   electionTypeId: string;
   electionTypeName: string;
+  lockedReason?: string | null;
 };
 
 const PAGE_SIZE = 20;
@@ -74,12 +77,14 @@ function seatsOf(row: PartyCandidate): CandidateSeat[] {
   const contests = registered.length ? registered : row.assignedContest ? [row.assignedContest] : [];
   return contests.map((contest) => ({
     contestId: contest.id,
+    constituencyId: contest.constituency.id,
     code: contest.constituency.code?.trim() || "",
     name: contest.constituency.name?.trim() || "",
     electionId: contest.constituency.election.id,
     electionTitle: contest.constituency.election.title,
     electionTypeId: contest.constituency.electionType?.id || "",
     electionTypeName: contest.constituency.electionType?.name || "",
+    lockedReason: row.contestRegistrations?.find((item) => item.contest?.id === contest.id)?.lockedReason || null,
   }));
 }
 
@@ -97,6 +102,16 @@ function stacked(values: string[], empty: string) {
       ))}
     </span>
   );
+}
+
+function editTarget(row: PartyCandidate): CandidateEditTarget {
+  return {
+    userId: row.user.id,
+    fullName: row.user.fullName,
+    email: row.user.email,
+    phone: row.user.phone,
+    seats: seatsOf(row),
+  };
 }
 
 function halqaText(seat: CandidateSeat) {
@@ -134,6 +149,7 @@ export function PartyCandidateDirectory({
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<PartyCandidate | null>(null);
   const [adding, setAdding] = useState(false);
+  const [editing, setEditing] = useState<PartyCandidate | null>(null);
   const [resendId, setResendId] = useState<string | null>(null);
   const [agents, setAgents] = useState<AgentAssignment[]>([]);
   const [agentsError, setAgentsError] = useState("");
@@ -213,18 +229,22 @@ export function PartyCandidateDirectory({
   }, [navigate, selectedId]);
 
   useEffect(() => {
-    if (!adding && !detailOpen) return;
+    if (!adding && !editing && !detailOpen) return;
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
       if (adding) {
         setAdding(false);
         return;
       }
+      if (editing) {
+        setEditing(null);
+        return;
+      }
       closeDetails();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [adding, closeDetails, detailOpen]);
+  }, [adding, closeDetails, detailOpen, editing]);
 
   const elections = useMemo(() => {
     const map = new Map<string, string>();
@@ -302,7 +322,6 @@ export function PartyCandidateDirectory({
   const selectedSeats = selected ? seatsOf(selected) : [];
   const electionTitles = unique(selectedSeats.map((seat) => seat.electionTitle));
   const electionTypeNames = unique(selectedSeats.map((seat) => seat.electionTypeName));
-  const halqaNames = selectedSeats.map(halqaText);
 
   return (
     <section className="party-candidate-board" aria-labelledby="party-candidates-title">
@@ -407,9 +426,22 @@ export function PartyCandidateDirectory({
                   <div className="party-candidate-status">
                     <SetupBadge tone={rowStatus.tone}>{rowStatus.label}</SetupBadge>
                   </div>
-                  <button type="button" className="button secondary" onClick={() => openDetails(row)}>
-                    View Details
-                  </button>
+                  <div className="party-candidate-row-actions">
+                    <button type="button" className="button secondary" onClick={() => openDetails(row)}>
+                      View Details
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => {
+                        setSelected(null);
+                        setAdding(false);
+                        setEditing(row);
+                      }}
+                    >
+                      Edit
+                    </button>
+                  </div>
                 </li>
               );
             })}
@@ -440,7 +472,30 @@ export function PartyCandidateDirectory({
         </div>
       ) : null}
 
-      {detailOpen && !adding ? (
+      {editing ? (
+        <div className="agent-drawer-layer">
+          <button type="button" className="agent-drawer-scrim" aria-label="Close edit candidate" onClick={() => setEditing(null)} />
+          <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-candidate-title">
+            <header className="agent-drawer-head">
+              <h2 id="edit-candidate-title">Edit Candidate</h2>
+              <button type="button" className="button secondary" onClick={() => setEditing(null)}>
+                Close
+              </button>
+            </header>
+            <AddCandidateForm
+              variant="drawer"
+              notify={notify}
+              candidate={editTarget(editing)}
+              onCreated={() => {
+                setEditing(null);
+                void load();
+              }}
+            />
+          </aside>
+        </div>
+      ) : null}
+
+      {detailOpen && !adding && !editing ? (
         <div className="agent-drawer-layer">
           <button type="button" className="agent-drawer-scrim" aria-label="Close candidate details" onClick={closeDetails} />
           <aside className="agent-drawer candidate-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="candidate-detail-title">
@@ -479,10 +534,6 @@ export function PartyCandidateDirectory({
                       <dt>Election type</dt>
                       <dd>{stacked(electionTypeNames, "No election type")}</dd>
                     </div>
-                    <div>
-                      <dt>Halqa</dt>
-                      <dd>{stacked(halqaNames, "No halqa")}</dd>
-                    </div>
                     {showUsername ? (
                       <div>
                         <dt>Username</dt>
@@ -499,6 +550,18 @@ export function PartyCandidateDirectory({
                     >
                       {resendId === selected.user.id ? "Sending…" : "Resend credentials"}
                     </button>
+                  ) : null}
+                  <h3>Assigned Halqas</h3>
+                  {selectedSeats.length === 0 ? <p className="candidate-detail-empty">No halqa is assigned.</p> : null}
+                  {selectedSeats.length ? (
+                    <ul className="candidate-detail-agents">
+                      {selectedSeats.map((seat) => (
+                        <li key={seat.contestId}>
+                          <strong>{halqaText(seat)}</strong>
+                          <p>{[seat.electionTitle, seat.electionTypeName].filter(Boolean).join(" · ")}</p>
+                        </li>
+                      ))}
+                    </ul>
                   ) : null}
                   <h3>Assigned agents</h3>
                   {agentsLoading ? <p role="status">Loading assigned agents…</p> : null}

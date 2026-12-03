@@ -5,7 +5,7 @@ import { useShell } from "./AppShell";
 import { Icon } from "./Icon";
 import { watchContests } from "./liveResults";
 import { GeographicReporting } from "./GeographicReporting";
-import { KIND_LABEL, classify, shareLabel, stationSort, tileVotes, type Standing, type StationRow } from "./stationTiles";
+import { stationCandidatePlace, stationSort, type StationRow } from "./stationTiles";
 
 export type ComparisonRow = {
   contestId: string;
@@ -140,7 +140,7 @@ type ComparisonStation = {
   submittedAt?: string | null;
   submissionId?: string | null;
   verificationStatus?: string | null;
-  contestants?: { contestantId?: string; displayName?: string | null }[];
+  contestants?: { contestantId?: string; displayName?: string | null; votes?: number | null; isOwn?: boolean }[];
 };
 
 const TILE: Record<StandingState, { mark: string; color: string; ink: string }> = {
@@ -256,19 +256,6 @@ function rankLabel(votes: number | null, rows: { votes: number | null }[]) {
   const ten = place % 10;
   const suffix = hundred >= 11 && hundred <= 13 ? "th" : ten === 1 ? "st" : ten === 2 ? "nd" : ten === 3 ? "rd" : "th";
   return `${tied ? "=" : ""}${place}${suffix}`;
-}
-
-function toStanding(row: ComparisonStation): Standing {
-  return {
-    pollingStationId: row.pollingStationId,
-    status: row.status || "",
-    ownVotes: row.ownVotes ?? null,
-    ownVoteShare: row.ownVoteShare ?? null,
-    mismatch: Boolean(row.mismatch),
-    reportingStatuses: row.reportingStatuses,
-    assignedAgent: row.assignedAgent ?? null,
-    contestants: row.contestants,
-  };
 }
 
 function stationFromParty(row: PartyStation, halqa: string): StationRow {
@@ -715,10 +702,12 @@ export function PartyHalqaMap({
         const station = partyStation
           ? stationFromParty(partyStation, openRow.halqa)
           : stationFromComparison(comparisonStation as ComparisonStation, openRow.halqa);
-        const standing = comparisonStation ? toStanding(comparisonStation) : undefined;
-        const kind = classify(station, standing);
-        const share = kind === "leading" || kind === "trailing" || kind === "tied" ? shareLabel(standing?.ownVoteShare) : null;
-        return { station, partyStation: partyStation || null, standing, kind, votes: tileVotes(station, standing, kind), share };
+        const lines = (partyStation?.contestants?.length ? partyStation.contestants : comparisonStation?.contestants || []).map((row) => ({
+          votes: "votes" in row ? row.votes ?? null : null,
+          isOwn: Boolean(row.isOwn),
+        }));
+        const place = stationCandidatePlace(lines, station.verificationStatus === "DISPUTED");
+        return { station, partyStation: partyStation || null, kind: place.kind, votes: place.votes, share: place.share, rank: place.rank };
       })
       .sort((left, right) => stationSort(left.station.stationNumber, right.station.stationNumber));
   }, [openRow, partyStations, comparisonStations]);
@@ -1095,14 +1084,14 @@ export function PartyHalqaMap({
                           key={row.station.pollingStationId}
                           type="button"
                           role="listitem"
-                          className={`cand-tile is-${row.kind}`}
-                          aria-label={`${row.station.stationNumber} ${row.station.name}, ${KIND_LABEL[row.kind]}, ${row.votes === null ? "no votes" : `${row.votes} votes`}${row.share ? `, ${row.share}` : ""}`}
+                          className={`cand-tile is-${row.kind}${row.rank && row.rank.length > 4 ? " is-compact" : ""}`}
+                          aria-label={`${row.station.stationNumber} ${row.station.name}, ${row.rank || "waiting"}, ${row.votes === null ? "no votes" : `${row.votes} votes`}${row.share ? `, ${row.share}` : ""}`}
                           onClick={() => setOpenStationId(row.station.pollingStationId)}
                         >
                           <span className="cand-tile-no">{row.station.stationNumber}</span>
                           <span className="cand-tile-name">{row.station.name}</span>
-                          <strong>{row.votes === null ? "—" : row.votes}</strong>
-                          <small>{row.share ? `${KIND_LABEL[row.kind]} · ${row.share}` : KIND_LABEL[row.kind]}</small>
+                          <strong>{row.rank || "—"}</strong>
+                          <small>{row.votes === null ? "—" : row.votes}{row.share ? ` · ${row.share}` : ""}</small>
                         </button>
                       ))}
                     </div>

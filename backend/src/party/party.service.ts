@@ -11,6 +11,7 @@ import {
   ApproveCandidateDto,
   AssignExistingCandidateDto,
   CreateCandidateDto,
+  UpdateCandidateDto,
   InviteCandidateDto,
   RejectCandidateDto,
 } from './dto/party.dto';
@@ -74,7 +75,7 @@ export class PartyService {
   }
 
   async getAllCandidates(organizationId: string) {
-    return this.prisma.candidateProfile.findMany({
+    const rows = await this.prisma.candidateProfile.findMany({
       where: { organizationId },
       include: {
         user: {
@@ -108,6 +109,14 @@ export class PartyService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    const locks = await this.contestAssignmentLocks(organizationId, rows);
+    return rows.map((row) => ({
+      ...row,
+      contestRegistrations: row.contestRegistrations.map((registration) => ({
+        ...registration,
+        lockedReason: locks.get(`${row.id}:${registration.contestId}`) || null,
+      })),
+    }));
   }
 
   async approveCandidate(
@@ -669,6 +678,194 @@ export class PartyService {
     return result;
   }
 
+  async updateCandidate(userId: string, dto: UpdateCandidateDto, partyAdminId: string, organizationId: string) {
+    if (!organizationId) throw new ForbiddenException('Organization scope is required.');
+    const fullName = dto.fullName.trim();
+    const phone = this.normalizePhone(dto.phone);
+    const updated = await this.prisma.$transaction(
+      async (tx) => {
+        const user = await tx.user.findFirst({
+          where: { id: userId, organizationId, role: UserRole.CANDIDATE },
+          include: {
+            candidateProfile: {
+              include: {
+                contestRegistrations: {
+                  include: { contest: { include: { constituency: { select: { electionId: true, code: true } } } } },
+                },
+              },
+            },
+          },
+        });
+        if (!user) throw new NotFoundException('Candidate not found in this party.');
+        this.assertEligibleExistingCandidate(user, organizationId);
+        const profile = user.candidateProfile;
+        if (!profile) throw new ConflictException('Candidate account is missing a profile and cannot be assigned.');
+        const org = await tx.organization.findUnique({ where: { id: organizationId } });
+        if (!org || org.status !== AccountStatus.ACTIVE) throw new BadRequestException('The political party is not active.');
+
+        const held = new Set(profile.contestRegistrations.map((row) => row.contestId));
+        if (profile.assignedContestId && !held.has(profile.assignedContestId)) {
+          await tx.candidateContestRegistration.create({
+            data: { candidateProfileId: profile.id, contestId: profile.assignedContestId },
+          });
+          held.add(profile.assignedContestId);
+        }
+
+        const seen = new Set<string>();
+        const requested: ContestWithSeat[] = [];
+        for (const selection of dto.constituencies) {
+          const { contest } = await this.resolveAuthorizedContest(tx, {
+            electionId: dto.electionId,
+            constituencyId: selection.constituencyId,
+            electionTypeId: selection.electionTypeId,
+          });
+          if (seen.has(contest.id)) throw new BadRequestException('Each constituency can be registered once.');
+          seen.add(contest.id);
+          requested.push(contest);
+        }
+
+        const registrations = await tx.candidateContestRegistration.findMany({
+          where: { candidateProfileId: profile.id },
+          include: { contest: { include: { constituency: { select: { electionId: true, code: true } } } } },
+        });
+        const outsideElection = registrations
+          .filter((row) => row.contest.constituency.electionId !== dto.electionId)
+          .map((row) => row.contestId);
+        const removing = registrations.filter(
+          (row) => row.contest.constituency.electionId === dto.electionId && !seen.has(row.contestId),
+        );
+        const blocks: string[] = [];
+        for (const row of removing) {
+          const reason = await this.halqaRemovalBlock(
+            tx,
+            organizationId,
+            profile.id,
+            row.contestId,
+            row.contest.constituency.code,
+          );
+          if (reason) blocks.push(reason);
+        }
+        if (blocks.length) throw new ConflictException(blocks.join(' '));
+
+        const lockIds = [...seen, ...removing.map((row) => row.contestId)].sort();
+        for (const contestId of lockIds) {
+          await tx.$queryRaw`SELECT id FROM "ElectionContest" WHERE id = ${contestId} FOR UPDATE`;
+        }
+
+        const added = [];
+        for (const contest of requested) {
+          if (held.has(contest.id)) continue;
+          await this.assertNoActiveContestConflict(tx, organizationId, contest.id, profile.id);
+          await tx.candidateContestRegistration.create({
+            data: { candidateProfileId: profile.id, contestId: contest.id },
+          });
+          await this.ensureContestCandidate(tx, {
+            contestId: contest.id,
+            organizationId,
+            profileId: profile.id,
+            candidateName: fullName,
+            partyName: org.name,
+            partySymbol: org.officialSymbol,
+          });
+          await tx.auditLog.create({
+            data: {
+              userId: partyAdminId,
+              organizationId,
+              action: 'CANDIDATE_ASSIGNED_TO_CONTEST',
+              entityType: 'CandidateProfile',
+              entityId: profile.id,
+              metadata: {
+                candidateUserId: user.id,
+                contestId: contest.id,
+                constituencyId: contest.constituencyId,
+                constituencyCode: contest.constituency.code,
+                electionId: contest.constituency.electionId,
+                existingAccount: true,
+                credentialsUnchanged: true,
+                invitationSent: false,
+              },
+            },
+          });
+          added.push(contest.id);
+        }
+
+        const removed = [];
+        for (const row of removing) {
+          await this.releaseContestRegistration(tx, profile.id, row.contestId);
+          await tx.auditLog.create({
+            data: {
+              userId: partyAdminId,
+              organizationId,
+              action: 'CANDIDATE_CONTEST_UNASSIGNED',
+              entityType: 'CandidateProfile',
+              entityId: profile.id,
+              metadata: {
+                candidateUserId: user.id,
+                contestId: row.contestId,
+                constituencyCode: row.contest.constituency.code,
+                electionId: dto.electionId,
+                credentialsUnchanged: true,
+              },
+            },
+          });
+          removed.push(row.contestId);
+        }
+
+        const remaining = new Set([...outsideElection, ...seen]);
+        let assignedContestId = profile.assignedContestId;
+        if (!assignedContestId || !remaining.has(assignedContestId)) {
+          assignedContestId = [...remaining][0] || null;
+          await tx.candidateProfile.update({
+            where: { id: profile.id },
+            data: { assignedContestId },
+          });
+        }
+        await tx.user.update({
+          where: { id: user.id },
+          data: { fullName, phone },
+        });
+        await tx.contestCandidate.updateMany({
+          where: { candidateProfileId: profile.id },
+          data: { candidateName: fullName },
+        });
+        await tx.auditLog.create({
+          data: {
+            userId: partyAdminId,
+            organizationId,
+            action: 'CANDIDATE_UPDATED',
+            entityType: 'User',
+            entityId: user.id,
+            metadata: {
+              nameChanged: user.fullName !== fullName,
+              phoneChanged: user.phone !== phone,
+              addedContestIds: added,
+              removedContestIds: removed,
+              credentialsUnchanged: true,
+              emailUnchanged: true,
+            },
+          },
+        });
+        return {
+          message: 'Candidate updated. The login was not changed.',
+          created: false,
+          credentialsChanged: false,
+          invitationSent: false,
+          candidateUserId: user.id,
+          profileId: profile.id,
+          assignedContestId,
+          contestIds: [...remaining],
+        };
+      },
+      { isolationLevel: 'Serializable' },
+    ).catch((error) => {
+      if (error?.code === 'P2002') throw new ConflictException('This constituency is already assigned to the candidate.');
+      if (error?.code === 'P2003') throw new ConflictException('A selected halqa has dependent records and was not changed.');
+      if (error?.code === 'P2034') throw new ConflictException('Candidate or contest changed. Refresh and try again.');
+      throw error;
+    });
+    return updated;
+  }
+
   async resendCandidateCredentials(candidateUserId: string, organizationId: string, adminId: string) {
     if (!organizationId) throw new ForbiddenException('Organization scope is required.');
     const user = await this.prisma.user.findFirst({
@@ -1038,6 +1235,150 @@ export class PartyService {
     }
     if (!user.candidateProfile) {
       throw new ConflictException('Candidate account is missing a profile and cannot be assigned.');
+    }
+  }
+
+  private async contestAssignmentLocks(
+    organizationId: string,
+    profiles: {
+      id: string;
+      contestRegistrations: { contestId: string; contest: { constituency: { code: string } } }[];
+    }[],
+  ) {
+    const reasons = new Map<string, string>();
+    const contestIds = [...new Set(profiles.flatMap((row) => row.contestRegistrations.map((item) => item.contestId)))];
+    const profileIds = profiles.map((row) => row.id);
+    if (!contestIds.length || !profileIds.length) return reasons;
+    const ballots = await this.prisma.contestCandidate.findMany({
+      where: { candidateProfileId: { in: profileIds }, contestId: { in: contestIds } },
+      select: { id: true, contestId: true, candidateProfileId: true },
+    });
+    const ballotIds = ballots.map((row) => row.id);
+    const [votes, corrections, agents, invitations, submissions, rosters] = await Promise.all([
+      ballotIds.length
+        ? this.prisma.candidateVoteEntry.groupBy({
+            by: ['contestCandidateId'],
+            where: { contestCandidateId: { in: ballotIds } },
+            _count: { _all: true },
+          })
+        : [],
+      ballotIds.length
+        ? this.prisma.contestantCorrectionRequest.groupBy({
+            by: ['contestCandidateId'],
+            where: { contestCandidateId: { in: ballotIds } },
+            _count: { _all: true },
+          })
+        : [],
+      this.prisma.pollingAgentAssignment.groupBy({
+        by: ['contestId'],
+        where: { organizationId, contestId: { in: contestIds } },
+        _count: { _all: true },
+      }),
+      this.prisma.pollingAgentInvitation.groupBy({
+        by: ['contestId'],
+        where: { organizationId, contestId: { in: contestIds } },
+        _count: { _all: true },
+      }),
+      this.prisma.resultSubmission.groupBy({
+        by: ['contestId'],
+        where: { organizationId, contestId: { in: contestIds } },
+        _count: { _all: true },
+      }),
+      this.prisma.contestantRoster.groupBy({
+        by: ['contestId'],
+        where: { organizationId, contestId: { in: contestIds } },
+        _count: { _all: true },
+      }),
+    ]);
+    const voteIds = new Set(votes.map((row) => row.contestCandidateId));
+    const correctionIds = new Set(corrections.map((row) => row.contestCandidateId));
+    const agentContests = new Set(agents.map((row) => row.contestId));
+    const invitationContests = new Set(invitations.map((row) => row.contestId));
+    const submissionContests = new Set(submissions.map((row) => row.contestId));
+    const rosterContests = new Set(rosters.map((row) => row.contestId));
+    for (const profile of profiles) {
+      for (const registration of profile.contestRegistrations) {
+        const ballot = ballots.find(
+          (row) => row.candidateProfileId === profile.id && row.contestId === registration.contestId,
+        );
+        const reason = this.halqaLockLabel({
+          code: registration.contest.constituency.code,
+          votes: Boolean(ballot && voteIds.has(ballot.id)),
+          corrections: Boolean(ballot && correctionIds.has(ballot.id)),
+          agents: agentContests.has(registration.contestId),
+          invitations: invitationContests.has(registration.contestId),
+          submissions: submissionContests.has(registration.contestId),
+          roster: rosterContests.has(registration.contestId),
+        });
+        if (reason) reasons.set(`${profile.id}:${registration.contestId}`, reason);
+      }
+    }
+    return reasons;
+  }
+
+  private halqaLockLabel(input: {
+    code: string;
+    votes: boolean;
+    corrections: boolean;
+    agents: boolean;
+    invitations: boolean;
+    submissions: boolean;
+    roster: boolean;
+  }) {
+    if (input.votes) return `${input.code} has reported votes and cannot be removed.`;
+    if (input.agents) return `${input.code} has polling agent assignments and cannot be removed.`;
+    if (input.submissions) return `${input.code} has result records and cannot be removed.`;
+    if (input.invitations) return `${input.code} has polling agent invitations and cannot be removed.`;
+    if (input.corrections) return `${input.code} has contestant correction records and cannot be removed.`;
+    if (input.roster) return `${input.code} has a contestant roster and cannot be removed.`;
+    return null;
+  }
+
+  private async halqaRemovalBlock(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    profileId: string,
+    contestId: string,
+    code: string,
+  ) {
+    const ballot = await tx.contestCandidate.findFirst({
+      where: { contestId, candidateProfileId: profileId },
+      select: { id: true },
+    });
+    const [votes, corrections, agents, invitations, submissions, rosters] = await Promise.all([
+      ballot ? tx.candidateVoteEntry.count({ where: { contestCandidateId: ballot.id } }) : 0,
+      ballot ? tx.contestantCorrectionRequest.count({ where: { contestCandidateId: ballot.id } }) : 0,
+      tx.pollingAgentAssignment.count({ where: { organizationId, contestId } }),
+      tx.pollingAgentInvitation.count({ where: { organizationId, contestId } }),
+      tx.resultSubmission.count({ where: { organizationId, contestId } }),
+      tx.contestantRoster.count({ where: { organizationId, contestId } }),
+    ]);
+    return this.halqaLockLabel({
+      code,
+      votes: votes > 0,
+      corrections: corrections > 0,
+      agents: agents > 0,
+      invitations: invitations > 0,
+      submissions: submissions > 0,
+      roster: rosters > 0,
+    });
+  }
+
+  private async releaseContestRegistration(tx: Prisma.TransactionClient, profileId: string, contestId: string) {
+    const ballot = await tx.contestCandidate.findFirst({
+      where: { contestId, candidateProfileId: profileId },
+      select: { id: true, identityId: true },
+    });
+    await tx.candidateContestRegistration.deleteMany({
+      where: { candidateProfileId: profileId, contestId },
+    });
+    if (!ballot) return;
+    const sharedIdentities = ballot.identityId
+      ? await tx.contestCandidate.count({ where: { identityId: ballot.identityId } })
+      : 0;
+    await tx.contestCandidate.delete({ where: { id: ballot.id } });
+    if (ballot.identityId && sharedIdentities === 1) {
+      await tx.contestantIdentity.delete({ where: { id: ballot.identityId } });
     }
   }
 

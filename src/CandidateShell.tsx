@@ -118,7 +118,7 @@ function CandidateFrame({
                 <strong>Election Command</strong>
               </span>
             </Link>
-            {selection && selection.contests.length > 1 ? (
+            {selection && selection.contests.length > 1 && location.pathname !== "/candidate/dashboard" ? (
               <label className="candidate-contest-switch">
                 Constituency
                 <select

@@ -82,6 +82,25 @@ export class CreateCandidateDto {
   constituencies?: CreateCandidateConstituencyDto[];
 }
 
+export class UpdateCandidateDto {
+  @IsString()
+  @IsNotEmpty()
+  fullName: string;
+
+  @IsOptional()
+  @IsString()
+  phone?: string;
+
+  @IsUUID('4')
+  electionId: string;
+
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => CreateCandidateConstituencyDto)
+  constituencies: CreateCandidateConstituencyDto[];
+}
+
 export class AssignExistingCandidateDto {
   @IsOptional()
   @IsString()

@@ -9,6 +9,7 @@ import {
   ApproveCandidateDto,
   AssignExistingCandidateDto,
   CreateCandidateDto,
+  UpdateCandidateDto,
   InviteCandidateDto,
   RejectCandidateDto,
 } from './dto/party.dto';
@@ -200,6 +201,16 @@ export class PartyController {
     @CurrentUser('organizationId') organizationId: string,
   ) {
     return this.partyService.resendCandidateCredentials(userId, organizationId, adminId);
+  }
+
+  @Patch('candidates/:userId')
+  async updateCandidate(
+    @Param('userId') userId: string,
+    @Body() dto: UpdateCandidateDto,
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+  ) {
+    return this.partyService.updateCandidate(userId, dto, adminId, organizationId);
   }
 
   @Post('candidates/assign')
