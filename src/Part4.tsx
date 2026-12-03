@@ -1049,6 +1049,30 @@ const auditRows = [
   },
 ];
 
+function auditMeta(row: { metadata?: unknown }) {
+  return row.metadata && typeof row.metadata === "object" ? (row.metadata as Record<string, unknown>) : null;
+}
+
+function auditReason(row: { metadata?: unknown; action?: string }) {
+  const reason = auditMeta(row)?.reason;
+  return typeof reason === "string" && reason.trim() ? reason : "—";
+}
+
+function auditField(row: { metadata?: unknown }, key: "previousStatus" | "newStatus") {
+  const value = auditMeta(row)?.[key];
+  return typeof value === "string" && value ? value : "—";
+}
+
+function auditChange(row: { metadata?: unknown }) {
+  const meta = auditMeta(row);
+  const previous = meta?.previousStatus;
+  const next = meta?.newStatus;
+  if (typeof previous === "string" || typeof next === "string") {
+    return `${typeof previous === "string" ? previous : "—"} → ${typeof next === "string" ? next : "—"}`;
+  }
+  return meta ? JSON.stringify(meta).slice(0, 80) : "—";
+}
+
 function ActivityLog({ notify }: Pick<Props, "notify">) {
   const [rows, setRows] = useState<any[]>([]);
   const [total, setTotal] = useState(0);
@@ -1162,10 +1186,10 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
                     <strong>{row.entityId}</strong>
                     <small>{row.entityType}</small>
                   </td>
-                  <td>{row.action}</td>
+                  <td>{auditReason(row)}</td>
                   <td>
                     <span className="change-summary">
-                      <ins>{row.metadata ? JSON.stringify(row.metadata).slice(0, 80) : "—"}</ins>
+                      <ins>{auditChange(row)}</ins>
                     </span>
                   </td>
                   <td>
@@ -1234,7 +1258,7 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
                 </div>
                 <div>
                   <dt>Reason</dt>
-                  <dd>{selected.action}</dd>
+                  <dd>{auditReason(selected)}</dd>
                 </div>
                 <div>
                   <dt>Timestamp</dt>
@@ -1249,12 +1273,12 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
                 <h3>Recorded change</h3>
                 <div>
                   <span>Previous value</span>
-                  <p>{selected.metadata ? JSON.stringify(selected.metadata) : "—"}</p>
+                  <p>{auditField(selected, "previousStatus") === "—" && selected.metadata ? JSON.stringify(selected.metadata) : auditField(selected, "previousStatus")}</p>
                 </div>
                 <Icon name="arrow" />
                 <div>
                   <span>New value</span>
-                  <p>—</p>
+                  <p>{auditField(selected, "newStatus")}</p>
                 </div>
               </div>
               <div className="audit-context">

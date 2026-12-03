@@ -46,10 +46,7 @@ export function stationSort(left: string, right: string) {
 }
 
 export function classify(station: StationRow, standing?: Standing): TileKind {
-  const disputed =
-    station.verificationStatus === "DISPUTED" ||
-    Boolean(standing?.mismatch) ||
-    Boolean(standing?.reportingStatuses?.includes("Discrepancy Flagged"));
+  const disputed = station.verificationStatus === "DISPUTED";
   if (disputed && (station.reportingStatus === "reported" || standing?.ownVotes !== null)) return "disputed";
   const status = standing?.status || "";
   if (status.startsWith("Leading")) return "leading";

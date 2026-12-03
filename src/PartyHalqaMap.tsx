@@ -89,8 +89,11 @@ type PartyStation = {
   form45EvidenceStatus?: string;
   verificationStatus?: string | null;
   verificationStatusLabel?: string | null;
+  countingStatus?: string;
   submittedAt?: string | null;
   submissionId?: string | null;
+  reviewSubmissionId?: string | null;
+  evidenceFiles?: { id: string; submissionId: string; createdAt?: string | null }[];
   reportingStatus?: string;
   registeredVoters?: number | null;
   assignedAgent?: string | null;
@@ -385,6 +388,13 @@ const TEXT = {
     countingStatus: "Counting status",
     form45Evidence: "Form-45 evidence",
     verificationStatus: "Verification status",
+    form45Photos: "Form-45 attachments",
+    noForm45: "No Form-45 photo is attached.",
+    viewPhoto: "View photo",
+    verify: "Mark as Verified",
+    dispute: "Mark as Disputed",
+    disputeReason: "Reason for dispute",
+    verifyWaiting: "Verification is available after counting is completed and a Form-45 photo is attached.",
     noContestants: "No contestant votes yet.",
     fullDetails: "View Full Details",
     reportedOfStations: "reported",
@@ -470,6 +480,13 @@ const TEXT = {
     countingStatus: "گنتی کی صورتحال",
     form45Evidence: "فارم 45",
     verificationStatus: "تصدیق",
+    form45Photos: "فارم 45 منسلکات",
+    noForm45: "فارم 45 کی تصویر منسلک نہیں۔",
+    viewPhoto: "تصویر دیکھیں",
+    verify: "تصدیق شدہ قرار دیں",
+    dispute: "متنازع قرار دیں",
+    disputeReason: "تنازع کی وجہ",
+    verifyWaiting: "تصدیق گنتی مکمل ہونے اور فارم 45 کی تصویر کے بعد دستیاب ہے۔",
     noContestants: "ابھی کسی امیدوار کے ووٹ نہیں۔",
     fullDetails: "مکمل تفصیل",
     reportedOfStations: "رپورٹ شدہ",
@@ -500,6 +517,11 @@ export function PartyHalqaMap({
   const [partyStations, setPartyStations] = useState<PartyStation[] | null>(null);
   const [comparisonStations, setComparisonStations] = useState<ComparisonStation[] | null>(null);
   const [stationsError, setStationsError] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
+  const [photoId, setPhotoId] = useState("");
+  const [disputeReason, setDisputeReason] = useState("");
+  const [reviewError, setReviewError] = useState("");
+  const [reviewing, setReviewing] = useState(false);
 
   const tiles = useMemo(() => {
     const partyById = new Map(partyRows.map((row) => [row.contestId, row]));
@@ -601,6 +623,16 @@ export function PartyHalqaMap({
       .sort((left, right) => left.name.localeCompare(right.name));
   }, [scoped]);
   const openRow = tiles.find((row) => row.contestId === openId) || null;
+
+  useEffect(() => {
+    setPhotoUrl((current) => {
+      if (current) URL.revokeObjectURL(current);
+      return "";
+    });
+    setPhotoId("");
+    setDisputeReason("");
+    setReviewError("");
+  }, [openStationId, openId]);
 
   useEffect(() => {
     if (!openId) return;
@@ -717,6 +749,46 @@ export function PartyHalqaMap({
   const selectedTotal = selectedContestants.some((row) => row.votes !== null)
     ? selectedContestants.reduce((total, row) => total + (row.votes || 0), 0)
     : null;
+
+  const stationFiles = selected?.partyStation?.evidenceFiles || [];
+  const canVerify = selected?.partyStation?.countingStatus === "COMPLETED" && stationFiles.length > 0 && Boolean(selected.partyStation.reviewSubmissionId);
+
+  async function viewPhoto(file: { id: string; submissionId: string }) {
+    setReviewError("");
+    try {
+      const response = await api.file(`/agents/results/${file.submissionId}/evidence/${file.id}`);
+      const blob = await response.blob();
+      const url = URL.createObjectURL(blob);
+      setPhotoUrl((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return url;
+      });
+      setPhotoId(file.id);
+    } catch (err: unknown) {
+      setReviewError(err instanceof Error ? err.message : "The Form-45 photo could not be opened.");
+    }
+  }
+
+  async function reviewStation(status: "VERIFIED" | "DISPUTED") {
+    const submissionId = selected?.partyStation?.reviewSubmissionId;
+    if (!openId || !submissionId || !canVerify) return;
+    setReviewing(true);
+    setReviewError("");
+    try {
+      await api.post(`/agents/results/${submissionId}/review`, {
+        status,
+        reason: status === "DISPUTED" ? disputeReason.trim() : undefined,
+      });
+      const payload = await api.get(`/results/party-reported/contests/${openId}/stations`);
+      setPartyReport(payload);
+      setPartyStations(Array.isArray(payload.stations) ? payload.stations : []);
+      if (status === "DISPUTED") setDisputeReason("");
+    } catch (err: unknown) {
+      setReviewError(err instanceof Error ? err.message : "Verification could not be saved.");
+    } finally {
+      setReviewing(false);
+    }
+  }
 
   function closeDrawer() {
     setOpenId("");
@@ -906,15 +978,15 @@ export function PartyHalqaMap({
             <div className="cand-drawer-body">
               {selected ? (
                 <section className="halqa-station-detail" aria-label={selected.station.stationNumber}>
-                  <button type="button" className="halqa-back" onClick={() => setOpenStationId("")}>{text.back}</button>
+                  <button type="button" className="halqa-back is-right" onClick={() => setOpenStationId("")}>{text.back}</button>
                   <h3>{selected.station.stationNumber}</h3>
                   <p>{selected.station.name}</p>
                   <dl className="halqa-facts">
                     <div><dt>{text.assignedAgent}</dt><dd>{selected.partyStation?.assignedAgent || text.unassigned}</dd></div>
                     <div><dt>{text.registeredVoters}</dt><dd>{countLabel(selected.partyStation?.registeredVoters)}</dd></div>
+                  </dl>
+                  <dl className="halqa-facts">
                     <div><dt>{text.countingStatus}</dt><dd>{selected.station.countingStatusLabel || "—"}</dd></div>
-                    <div><dt>{text.form45Evidence}</dt><dd>{selected.station.form45EvidenceStatus || "—"}</dd></div>
-                    <div><dt>{text.verificationStatus}</dt><dd>{selected.station.verificationStatusLabel || selected.station.verificationStatus || "—"}</dd></div>
                   </dl>
                   <h4>{text.contestants}</h4>
                   {selectedContestants.length === 0 ? <p className="cand-drawer-note">{text.noContestants}</p> : null}
@@ -930,6 +1002,39 @@ export function PartyHalqaMap({
                   ))}
                   <p className="halqa-station-total"><span>{text.stationTotal}</span><strong>{countLabel(selectedTotal)}</strong></p>
                   <Link className="button primary" to={`/party-admin/results/contests/${openRow.contestId}/stations/${selected.station.pollingStationId}`}>{text.fullDetails}</Link>
+                  <h4>{text.form45Photos}</h4>
+                  <dl className="halqa-facts">
+                    <div><dt>{text.form45Evidence}</dt><dd>{selected.station.form45EvidenceStatus || "—"}</dd></div>
+                  </dl>
+                  {stationFiles.length === 0 ? <p className="cand-drawer-note">{text.noForm45}</p> : null}
+                  {stationFiles.length > 0 ? (
+                    <div className="halqa-evidence-list">
+                      {stationFiles.map((file, index) => (
+                        <button key={file.id} type="button" className={photoId === file.id ? "is-open" : ""} onClick={() => void viewPhoto(file)}>
+                          {text.viewPhoto} {stationFiles.length > 1 ? index + 1 : ""}
+                          {file.createdAt ? <small>{new Date(file.createdAt).toLocaleString()}</small> : null}
+                        </button>
+                      ))}
+                    </div>
+                  ) : null}
+                  {photoUrl ? <img className="halqa-evidence-preview" src={photoUrl} alt="" /> : null}
+                  <h4>{text.verificationStatus}</h4>
+                  <p>{selected.station.verificationStatusLabel || selected.station.verificationStatus || "—"}</p>
+                  {reviewError ? <p className="cand-drawer-note" role="alert">{reviewError}</p> : null}
+                  {canVerify ? (
+                    <div className="halqa-verify">
+                      <label>
+                        {text.disputeReason}
+                        <textarea value={disputeReason} onChange={(event) => setDisputeReason(event.target.value)} maxLength={1000} />
+                      </label>
+                      <div className="halqa-verify-actions">
+                        <button type="button" className="button secondary" disabled={reviewing || selected.partyStation?.verificationStatus === "DISPUTED" || disputeReason.trim().length < 3} onClick={() => void reviewStation("DISPUTED")}>{text.dispute}</button>
+                        <button type="button" className="button primary" disabled={reviewing || selected.partyStation?.verificationStatus === "VERIFIED"} onClick={() => void reviewStation("VERIFIED")}>{text.verify}</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <p className="cand-drawer-note">{text.verifyWaiting}</p>
+                  )}
                 </section>
               ) : (
                 <>

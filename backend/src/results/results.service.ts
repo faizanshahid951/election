@@ -23,7 +23,6 @@ import {
   CompleteCountingDto,
   AcceptCumulativeFinalDto,
   ConfirmStationResultDto,
-  ApplyFinalCorrectionDto,
   CorrectContestantCountDto,
   CorrectPartyCandidateVotesDto,
   RequestFinalCorrectionDto,
@@ -39,7 +38,7 @@ import { EvidenceStore } from './evidence-store';
 import { ResultsPublisher } from './results.publisher';
 import { ContestantPublicationService } from '../party/contestant-publication.service';
 import { PARTY_REPORTED_LABEL } from './report-kind';
-import { evidenceReviewLabel, form45Discrepancy, stationComparison } from './station-standing';
+import { completedStationVoteTotals, evidenceReviewLabel, form45Discrepancy, stationComparison, stationForm45Attachment, verificationBlockReason } from './station-standing';
 
 type RosterContestant = {
   id: string;
@@ -767,16 +766,18 @@ export class ResultsService {
           form45ValidVotes: true,
           stationDiscrepancy: true,
           evidenceFiles: { select: { id: true, createdAt: true }, orderBy: { createdAt: 'asc' as const } },
+          voteEntries: { select: { contestCandidateId: true, votesReceived: true } },
         },
       }),
     ]);
     const derived =
       counting?.status || (latest ? CountingStatus.IN_PROGRESS : CountingStatus.NOT_STARTED);
-    const votes = latest
-      ? latest.voteEntries
-          .filter((entry) => entry.contestCandidateId === contestCandidate.id)
-          .reduce((total, entry) => total + entry.votesReceived, 0)
-      : 0;
+    const displayedVotes = completedStationVoteTotals({
+      countingCompleted: derived === CountingStatus.COMPLETED,
+      finalEntries: finalResult?.voteEntries,
+      provisionalEntries: latest?.voteEntries,
+    });
+    const votes = displayedVotes.votesByContestant.get(contestCandidate.id) || 0;
     let rosterContestants: RosterContestant[] = [];
     try {
       const roster = await this.publication.forAgent(user, assignment.contestId);
@@ -784,10 +785,7 @@ export class ResultsService {
     } catch {
       rosterContestants = [];
     }
-    const votesById = new Map<string, number>();
-    for (const entry of latest?.voteEntries || []) {
-      votesById.set(entry.contestCandidateId, (votesById.get(entry.contestCandidateId) || 0) + entry.votesReceived);
-    }
+    const votesById = displayedVotes.votesByContestant;
     const contestants = rosterContestants.map((row) => {
       const reported = votesById.has(row.id);
       return {
@@ -801,9 +799,9 @@ export class ResultsService {
         cumulativeVotes: reported ? votesById.get(row.id)! : null,
       };
     });
-    const totalReportedVotes = contestants.reduce((total, row) => total + (row.cumulativeVotes ?? 0), 0);
-    const evidenceAttached =
-      latest?.evidenceStatus === EvidenceStatus.EVIDENCE_ATTACHED || Boolean(latest?.evidenceFiles?.length);
+    const rosterTotal = contestants.reduce((total, row) => total + (row.cumulativeVotes ?? 0), 0);
+    const totalReportedVotes = displayedVotes.useFinal ? displayedVotes.totalReportedVotes : rosterTotal;
+    const form45 = stationForm45Attachment({ party: latest, finalResult });
     return {
       countingStatus: derived,
       countingStatusLabel: this.countingLabel(derived),
@@ -824,10 +822,11 @@ export class ResultsService {
       currentResultId: latest?.id || null,
       currentVersion: latest?.version || null,
       lastSubmissionAt: latest?.submissionTime || null,
-      form45EvidenceStatus: evidenceAttached ? 'Form-45 Attached' : 'Form-45 Pending',
+      form45EvidenceStatus: form45.form45EvidenceStatus,
       countStatus: finalResult ? 'Final Submitted' : 'Counting In Progress',
-      evidenceReviewStatus: evidenceReviewLabel(finalResult || latest),
-      evidenceUploadedAt: finalResult?.evidenceAttachedAt || finalResult?.evidenceFiles[0]?.createdAt || null,
+      evidenceReviewStatus: form45.evidenceReviewStatus,
+      evidenceUploadedAt: form45.evidenceUploadedAt,
+      evidenceFiles: form45.evidenceFiles,
       mismatch: Boolean(finalResult?.stationDiscrepancy),
       completedAt: counting?.completedAt || null,
       completedByUserId: counting?.completedByUserId || null,
@@ -1276,7 +1275,7 @@ export class ResultsService {
           select: { id: true },
         });
         if (finalResult) {
-          throw new ConflictException('A final station result is accepted. Request an authorized final correction instead of changing the provisional total.');
+          throw new ConflictException('A final station result is accepted. Correct that result instead of changing the provisional total.');
         }
         const latest = await tx.resultSubmission.findFirst({
           where: {
@@ -1382,176 +1381,86 @@ export class ResultsService {
     }
   }
 
-  async requestFinalCorrection(user: any, dto: RequestFinalCorrectionDto, meta: { ip?: string; ua?: string }) {
+  async correctFinalResult(user: any, dto: RequestFinalCorrectionDto, meta: { ip?: string; ua?: string }) {
     this.assertAgent(user);
     if (!Number.isInteger(dto.correctedVotes) || dto.correctedVotes < 0) {
       throw new BadRequestException('A corrected count must be a non-negative whole number.');
     }
+    if (!dto.reason?.trim() || dto.reason.trim().length < 3) throw new BadRequestException('A correction reason is required.');
     const { assignment } = await this.resolvePartyAssignment(user, dto.assignmentId);
-    const existing = await this.prisma.auditLog.findFirst({
-      where: { action: 'FINAL_CORRECTION_REQUESTED', entityId: dto.idempotencyKey, organizationId: user.organizationId },
-    });
-    if (existing) {
-      const metaData = existing.metadata as { contestantId?: string; correctedCount?: number; requestedByUserId?: string } | null;
-      if (metaData?.requestedByUserId !== user.id || metaData.contestantId !== dto.contestantId || metaData.correctedCount !== dto.correctedVotes) {
-        throw new ConflictException('This idempotency key was already used for a different correction request.');
-      }
-      return { id: existing.entityId, replayed: true, status: await this.finalCorrectionStatus(existing.entityId) };
+    const roster = await this.publication.forAgent(user, assignment.contestId);
+    if (!this.orderedRoster(roster.contestants).some((row) => row.id === dto.contestantId)) {
+      throw new BadRequestException('That contestant is not on the published roster for this polling station.');
     }
-    const finalResult = await this.prisma.resultSubmission.findFirst({
-      where: {
-        organizationId: user.organizationId,
-        contestId: assignment.contestId,
-        pollingStationId: assignment.pollingStationId,
-        reportKind: ResultReportKind.STATION_COMPLETE_RESULT,
-        isLatestAccepted: true,
-      },
+    const existing = await this.prisma.resultSubmission.findUnique({
+      where: { idempotencyKey: dto.idempotencyKey },
       include: { voteEntries: true },
     });
-    if (!finalResult) throw new ConflictException('No accepted final station result exists to correct.');
-    const current = finalResult.voteEntries.find((entry) => entry.contestCandidateId === dto.contestantId);
-    if (!current) throw new BadRequestException('That contestant is not on the accepted final snapshot.');
-    if (current.votesReceived === dto.correctedVotes) throw new BadRequestException('The corrected count is the same as the accepted count.');
-    const projected = finalResult.voteEntries.reduce(
-      (sum, entry) => sum + (entry.contestCandidateId === dto.contestantId ? dto.correctedVotes : entry.votesReceived),
-      0,
-    );
-    await this.assertStationVoteCap(this.prisma, assignment.pollingStationId, projected);
-    await this.prisma.auditLog.create({
-      data: {
-        userId: user.id,
-        organizationId: user.organizationId,
-        action: 'FINAL_CORRECTION_REQUESTED',
-        entityType: 'FinalCorrectionRequest',
-        entityId: dto.idempotencyKey,
-        ipAddress: meta.ip,
-        userAgent: meta.ua,
-        metadata: {
-          contestId: assignment.contestId,
-          pollingStationId: assignment.pollingStationId,
-          contestantId: dto.contestantId,
-          previousCount: current.votesReceived,
-          correctedCount: dto.correctedVotes,
-          difference: dto.correctedVotes - current.votesReceived,
-          reason: dto.reason.trim(),
-          requestedByUserId: user.id,
-          baseSubmissionId: finalResult.id,
-          baseVersion: finalResult.version,
-          status: 'PENDING',
-        },
-      },
-    });
-    return {
-      id: dto.idempotencyKey,
-      contestId: assignment.contestId,
-      pollingStationId: assignment.pollingStationId,
-      contestantId: dto.contestantId,
-      previousVotes: current.votesReceived,
-      correctedVotes: dto.correctedVotes,
-      reason: dto.reason.trim(),
-      baseVersion: finalResult.version,
-      status: 'PENDING',
-      replayed: false,
-      message: 'Final correction requested. A party admin must approve it before the result changes.',
-    };
-  }
-
-  async listFinalCorrections(user: { role: UserRole; organizationId: string }) {
-    if (user.role !== UserRole.PARTY_ADMIN) throw new ForbiddenException('Only a party admin can review final corrections.');
-    const requests = await this.prisma.auditLog.findMany({
-      where: { organizationId: user.organizationId, action: 'FINAL_CORRECTION_REQUESTED' },
-      orderBy: { createdAt: 'desc' },
-      take: 100,
-    });
-    const pending = [];
-    for (const request of requests) {
-      if ((await this.finalCorrectionStatus(request.entityId)) !== 'PENDING') continue;
-      const metaData = request.metadata as Record<string, unknown>;
-      pending.push({
-        id: request.entityId,
-        contestId: metaData.contestId,
-        pollingStationId: metaData.pollingStationId,
-        contestantId: metaData.contestantId,
-        previousVotes: metaData.previousCount,
-        correctedVotes: metaData.correctedCount,
-        reason: metaData.reason,
-        baseVersion: metaData.baseVersion,
-        requestedByUserId: metaData.requestedByUserId,
-      });
-    }
-    return pending;
-  }
-
-  async applyFinalCorrection(user: any, requestId: string, dto: ApplyFinalCorrectionDto, meta: { ip?: string; ua?: string }) {
-    if (user.role !== UserRole.PARTY_ADMIN) throw new ForbiddenException('Only a party admin can approve a final correction.');
-    const requestLog = await this.prisma.auditLog.findFirst({
-      where: { action: 'FINAL_CORRECTION_REQUESTED', entityId: requestId, organizationId: user.organizationId },
-    });
-    if (!requestLog) throw new NotFoundException('Correction request not found.');
-    const request = requestLog.metadata as {
-      contestId: string;
-      pollingStationId: string;
-      contestantId: string;
-      previousCount: number;
-      correctedCount: number;
-      reason: string;
-      requestedByUserId: string;
-      baseSubmissionId: string;
-      baseVersion: number;
-    };
+    if (existing) return this.replayFinalCorrection(existing, user, dto);
     const applied = await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`final-correction:${requestId}`}))`;
-      const decision = await tx.auditLog.findFirst({
-        where: { entityId: requestId, action: { in: ['FINAL_CORRECTION_APPLIED', 'FINAL_CORRECTION_REJECTED'] } },
-        orderBy: { createdAt: 'desc' },
+      await this.lockPartyStation(tx, user.organizationId, assignment.contestId, assignment.pollingStationId);
+      const replay = await tx.resultSubmission.findUnique({
+        where: { idempotencyKey: dto.idempotencyKey },
+        include: { voteEntries: true },
       });
-      if (decision?.action === 'FINAL_CORRECTION_APPLIED') {
-        const priorKey = (decision.metadata as { applyIdempotencyKey?: string } | null)?.applyIdempotencyKey;
-        if (priorKey === dto.idempotencyKey) {
-          return { replayed: true as const, resultingSubmissionId: (decision.metadata as { resultingSubmissionId?: string }).resultingSubmissionId, version: null, validBallots: null };
-        }
-        throw new ConflictException('This correction was already applied.');
+      if (replay) return { replayed: true as const, row: replay, previousVotes: null as number | null, countingStatus: CountingStatus.COMPLETED };
+      const counting = await tx.stationCountingState.findUnique({
+        where: {
+          organizationId_contestId_pollingStationId: {
+            organizationId: user.organizationId,
+            contestId: assignment.contestId,
+            pollingStationId: assignment.pollingStationId,
+          },
+        },
+      });
+      if (counting?.status !== CountingStatus.COMPLETED) {
+        throw new ConflictException('Counting must be completed before this result can be corrected.');
       }
-      if (decision) throw new ConflictException('This correction request is no longer pending.');
-      await this.lockPartyStation(tx, user.organizationId, request.contestId, request.pollingStationId);
       const finalResult = await tx.resultSubmission.findFirst({
         where: {
           organizationId: user.organizationId,
-          contestId: request.contestId,
-          pollingStationId: request.pollingStationId,
+          contestId: assignment.contestId,
+          pollingStationId: assignment.pollingStationId,
           reportKind: ResultReportKind.STATION_COMPLETE_RESULT,
           isLatestAccepted: true,
         },
         include: { voteEntries: true, evidenceFiles: true },
       });
-      if (!finalResult || finalResult.id !== request.baseSubmissionId || finalResult.version !== request.baseVersion) {
-        throw new ConflictException(COUNTING_VERSION_CONFLICT);
+      if (!finalResult) throw new ConflictException('No accepted final station result exists to correct.');
+      const current = finalResult.voteEntries.find((entry) => entry.contestCandidateId === dto.contestantId);
+      if (!current) throw new BadRequestException('That contestant is not on the accepted final result.');
+      if (current.votesReceived === dto.correctedVotes) {
+        throw new BadRequestException('The corrected count is the same as the accepted count.');
       }
       const nextEntries = finalResult.voteEntries.map((entry) => ({
         contestCandidateId: entry.contestCandidateId,
-        votesReceived: entry.contestCandidateId === request.contestantId ? request.correctedCount : entry.votesReceived,
+        votesReceived: entry.contestCandidateId === dto.contestantId ? dto.correctedVotes : entry.votesReceived,
       }));
       const total = nextEntries.reduce((sum, entry) => sum + entry.votesReceived, 0);
-      await this.assertStationVoteCap(tx, request.pollingStationId, total);
+      await this.assertStationVoteCap(tx, assignment.pollingStationId, total);
       const figures = form45Discrepancy({
         candidateTotal: total,
         form45ValidVotes: finalResult.form45ValidVotes,
         form45ExcludedVotes: finalResult.form45ExcludedVotes,
         form45VotesPolled: finalResult.form45VotesPolled,
       });
-      await tx.resultSubmission.update({ where: { id: finalResult.id }, data: { isLatestAccepted: false, numericalStatus: NumericalStatus.SUPERSEDED } });
+      await tx.resultSubmission.update({
+        where: { id: finalResult.id },
+        data: { isLatestAccepted: false, numericalStatus: NumericalStatus.SUPERSEDED },
+      });
+      const now = new Date();
       const row = await tx.resultSubmission.create({
         data: {
           organizationId: user.organizationId,
-          contestId: request.contestId,
-          pollingStationId: request.pollingStationId,
-          submittingUserId: request.requestedByUserId,
+          contestId: assignment.contestId,
+          pollingStationId: assignment.pollingStationId,
+          submittingUserId: user.id,
           contestantRosterVersionId: finalResult.contestantRosterVersionId,
           version: finalResult.version + 1,
           isLatestAccepted: true,
           reportKind: ResultReportKind.STATION_COMPLETE_RESULT,
           voteEventKind: VoteEventKind.CORRECTION,
-          previousTotal: request.previousCount,
+          previousTotal: current.votesReceived,
           numericalStatus: NumericalStatus.PROVISIONAL_ACCEPTED,
           evidenceStatus: finalResult.evidenceStatus,
           evidenceAttachedAt: finalResult.evidenceAttachedAt,
@@ -1578,87 +1487,122 @@ export class ResultsService {
           },
         },
       });
-      const now = new Date();
       await tx.resultCorrectionLog.create({
         data: {
           submissionId: row.id,
           previousVersion: finalResult.version,
           revisedVersion: row.version,
-          reason: request.reason,
+          reason: dto.reason.trim(),
           correctedByUserId: user.id,
-          previousVoteSnapshot: { contestantId: request.contestantId, votes: request.previousCount, submissionId: finalResult.id, requestedByUserId: request.requestedByUserId },
-          revisedVoteSnapshot: { contestantId: request.contestantId, votes: request.correctedCount, submissionId: row.id, approvedByUserId: user.id },
+          previousVoteSnapshot: {
+            contestantId: dto.contestantId,
+            votes: current.votesReceived,
+            submissionId: finalResult.id,
+          },
+          revisedVoteSnapshot: {
+            contestantId: dto.contestantId,
+            votes: dto.correctedVotes,
+            submissionId: row.id,
+          },
         },
       });
+      if (finalResult.verificationStatus !== VerificationStatus.PENDING_REVIEW) {
+        await this.recordVerificationReset(tx, {
+          user,
+          submission: finalResult,
+          reason: 'Vote correction applied',
+          meta,
+        });
+      }
       await tx.auditLog.create({
         data: {
           userId: user.id,
           organizationId: user.organizationId,
-          action: 'FINAL_CORRECTION_APPLIED',
-          entityType: 'FinalCorrectionRequest',
-          entityId: requestId,
+          action: 'FINAL_RESULT_CORRECTED',
+          entityType: 'ResultSubmission',
+          entityId: row.id,
           ipAddress: meta.ip,
           userAgent: meta.ua,
           metadata: {
-            requestId,
-            applyIdempotencyKey: dto.idempotencyKey,
+            contestId: assignment.contestId,
+            pollingStationId: assignment.pollingStationId,
+            contestantId: dto.contestantId,
+            previousCount: current.votesReceived,
+            correctedCount: dto.correctedVotes,
+            difference: dto.correctedVotes - current.votesReceived,
+            reason: dto.reason.trim(),
+            correctedByUserId: user.id,
+            previousSubmissionId: finalResult.id,
             resultingSubmissionId: row.id,
-            contestId: request.contestId,
-            pollingStationId: request.pollingStationId,
-            contestantId: request.contestantId,
-            previousCount: request.previousCount,
-            correctedCount: request.correctedCount,
-            difference: request.correctedCount - request.previousCount,
-            reason: request.reason,
-            requestedByUserId: request.requestedByUserId,
-            approvedByUserId: user.id,
             previousVersion: finalResult.version,
             correctedVersion: row.version,
+            previousVerificationStatus: finalResult.verificationStatus,
+            verificationStatus: VerificationStatus.PENDING_REVIEW,
+            countingStatus: counting.status,
+            evidencePreserved: finalResult.evidenceFiles.length,
             appliedAt: now.toISOString(),
           },
         },
       });
-      return { replayed: false as const, resultingSubmissionId: row.id, version: row.version, validBallots: row.validBallots, contestId: request.contestId, pollingStationId: request.pollingStationId };
+      return {
+        replayed: false as const,
+        row,
+        previousVotes: current.votesReceived,
+        stationTotal: total,
+        countingStatus: counting.status,
+        contestId: assignment.contestId,
+        pollingStationId: assignment.pollingStationId,
+      };
     });
     if (!applied.replayed && applied.contestId) {
       this.publisher.emit(user.organizationId, applied.contestId, 'result.corrected', applied.pollingStationId);
       this.publisher.emit(user.organizationId, applied.contestId, 'result.accepted', applied.pollingStationId);
       this.publisher.emit(user.organizationId, applied.contestId, 'dashboard.refresh_required', applied.pollingStationId);
     }
-    return { requestId, resultingSubmissionId: applied.resultingSubmissionId, replayed: applied.replayed, correctedVersion: applied.version, validBallots: applied.validBallots };
+    if (applied.replayed) return this.replayFinalCorrection(applied.row, user, dto);
+    return {
+      submissionId: applied.row.id,
+      version: applied.row.version,
+      contestantId: dto.contestantId,
+      previousVotes: applied.previousVotes,
+      correctedVotes: dto.correctedVotes,
+      stationTotal: applied.stationTotal,
+      verificationStatus: VerificationStatus.PENDING_REVIEW,
+      countingStatus: applied.countingStatus,
+      replayed: false,
+      message: 'Result corrected. The contestant total was replaced. Verification returned to Pending Review, and counting stays completed.',
+    };
   }
 
-  async rejectFinalCorrection(user: any, requestId: string, meta: { ip?: string; ua?: string }) {
-    if (user.role !== UserRole.PARTY_ADMIN) throw new ForbiddenException('Only a party admin can reject a final correction.');
-    const requestLog = await this.prisma.auditLog.findFirst({
-      where: { action: 'FINAL_CORRECTION_REQUESTED', entityId: requestId, organizationId: user.organizationId },
-    });
-    if (!requestLog) throw new NotFoundException('Correction request not found.');
-    if ((await this.finalCorrectionStatus(requestId)) !== 'PENDING') throw new ConflictException('This correction request is no longer pending.');
-    await this.prisma.auditLog.create({
-      data: {
-        userId: user.id,
-        organizationId: user.organizationId,
-        action: 'FINAL_CORRECTION_REJECTED',
-        entityType: 'FinalCorrectionRequest',
-        entityId: requestId,
-        ipAddress: meta.ip,
-        userAgent: meta.ua,
-        metadata: { requestedByUserId: requestLog.userId, approvedByUserId: user.id },
-      },
-    });
-    return { id: requestId, status: 'REJECTED' };
+  private replayFinalCorrection(
+    existing: { id: string; organizationId: string; submittingUserId: string; reportKind: ResultReportKind; voteEventKind: VoteEventKind; version: number; verificationStatus: VerificationStatus; validBallots: number; voteEntries: { contestCandidateId: string; votesReceived: number }[] },
+    user: { id: string; organizationId: string },
+    dto: RequestFinalCorrectionDto,
+  ) {
+    const entry = existing.voteEntries.find((row) => row.contestCandidateId === dto.contestantId);
+    if (
+      existing.organizationId !== user.organizationId ||
+      existing.submittingUserId !== user.id ||
+      existing.reportKind !== ResultReportKind.STATION_COMPLETE_RESULT ||
+      existing.voteEventKind !== VoteEventKind.CORRECTION ||
+      !entry ||
+      entry.votesReceived !== dto.correctedVotes
+    ) {
+      throw new ConflictException('This idempotency key was already used for a different correction.');
+    }
+    return {
+      submissionId: existing.id,
+      version: existing.version,
+      contestantId: dto.contestantId,
+      previousVotes: null,
+      correctedVotes: dto.correctedVotes,
+      stationTotal: existing.validBallots,
+      verificationStatus: existing.verificationStatus,
+      countingStatus: CountingStatus.COMPLETED,
+      replayed: true,
+      message: 'This correction was already applied.',
+    };
   }
-
-  private async finalCorrectionStatus(requestId: string) {
-    const decision = await this.prisma.auditLog.findFirst({
-      where: { entityId: requestId, action: { in: ['FINAL_CORRECTION_APPLIED', 'FINAL_CORRECTION_REJECTED'] } },
-      orderBy: { createdAt: 'desc' },
-    });
-    if (!decision) return 'PENDING';
-    return decision.action === 'FINAL_CORRECTION_APPLIED' ? 'APPLIED' : 'REJECTED';
-  }
-
 
   private replayContestantCorrection(existing: any, user: any, dto: CorrectContestantCountDto) {
     if (existing.organizationId !== user.organizationId || existing.submittingUserId !== user.id || existing.voteEventKind !== VoteEventKind.CORRECTION) {
@@ -1973,9 +1917,18 @@ export class ResultsService {
         where: { id: target.id },
         data: {
           evidenceStatus: EvidenceStatus.EVIDENCE_ATTACHED,
+          verificationStatus: VerificationStatus.PENDING_REVIEW,
           ...(target.evidenceAttachedAt ? {} : { evidenceAttachedAt: new Date() }),
         },
       });
+      if (target.verificationStatus !== VerificationStatus.PENDING_REVIEW) {
+        await this.recordVerificationReset(tx, {
+          user,
+          submission: target,
+          reason: 'Form-45 evidence changed',
+          meta,
+        });
+      }
       await tx.auditLog.create({
         data: {
           userId: user.id,
@@ -2013,7 +1966,7 @@ export class ResultsService {
       submissionId: target.id,
       evidenceStatus: EvidenceStatus.EVIDENCE_ATTACHED,
       evidenceReviewStatus: 'Attached',
-      verificationStatus: target.verificationStatus,
+      verificationStatus: VerificationStatus.PENDING_REVIEW,
       previousEvidencePreserved,
       votesUnchanged: true,
       message: previousEvidencePreserved
@@ -2054,15 +2007,27 @@ export class ResultsService {
       form45ExcludedVotes: dto.excludedVotes,
       form45VotesPolled: dto.votesPolled,
     });
-    await this.prisma.resultSubmission.update({
-      where: { id: submission.id },
-      data: {
-        form45ValidVotes: dto.validVotes,
-        form45ExcludedVotes: dto.excludedVotes,
-        form45VotesPolled: dto.votesPolled,
-        stationDiscrepancy: check.flagged,
-        stationDiscrepancyDetail: check.notes.join('\n') || null,
-      },
+    const resetVerification = submission.verificationStatus !== VerificationStatus.PENDING_REVIEW;
+    await this.prisma.$transaction(async (tx) => {
+      await tx.resultSubmission.update({
+        where: { id: submission.id },
+        data: {
+          form45ValidVotes: dto.validVotes,
+          form45ExcludedVotes: dto.excludedVotes,
+          form45VotesPolled: dto.votesPolled,
+          stationDiscrepancy: check.flagged,
+          stationDiscrepancyDetail: check.notes.join('\n') || null,
+          ...(resetVerification ? { verificationStatus: VerificationStatus.PENDING_REVIEW } : {}),
+        },
+      });
+      if (resetVerification) {
+        await this.recordVerificationReset(tx, {
+          user,
+          submission,
+          reason: 'Form-45 figures changed',
+          meta,
+        });
+      }
     });
     const after = await this.prisma.candidateVoteEntry.findMany({
       where: { submissionId: submission.id },
@@ -2101,12 +2066,12 @@ export class ResultsService {
       notes: check.notes,
       evidenceReviewStatus: evidenceReviewLabel({
         evidenceStatus: submission.evidenceStatus,
-        verificationStatus: submission.verificationStatus,
+        verificationStatus: resetVerification ? VerificationStatus.PENDING_REVIEW : submission.verificationStatus,
         form45ValidVotes: dto.validVotes,
         stationDiscrepancy: check.flagged,
       }),
       message: check.flagged
-        ? 'The Form-45 figures do not match the reported candidate votes. Both records are kept. An authorized correction is required before verification.'
+        ? 'The Form-45 figures do not match the reported candidate votes. Both records are kept for comparison.'
         : 'Form-45 figures recorded. They are not verified until a party admin reviews them. Vote counts were not changed.',
     };
   }
@@ -2126,22 +2091,42 @@ export class ResultsService {
     submissionId: string,
     status: VerificationStatus,
     meta: { ip?: string; ua?: string },
+    reason?: string,
   ) {
     if (user.role !== UserRole.PARTY_ADMIN) throw new ForbiddenException('Only a party admin can review submissions.');
     if (status === VerificationStatus.PENDING_REVIEW) throw new BadRequestException('Choose verified or disputed.');
     const current = await this.owned(user, submissionId);
-    if (!current.isLatestAccepted) throw new ConflictException('Only the current accepted version can be reviewed.');
     if (current.submittingUserId === user.id) throw new ForbiddenException('You cannot review your own submission.');
-    if (status === VerificationStatus.VERIFIED && current.stationDiscrepancy) {
-      throw new ConflictException('Form-45 figures do not match the reported candidate votes. Use an authorized correction before verification.');
+    const counting = await this.prisma.stationCountingState.findUnique({
+      where: {
+        organizationId_contestId_pollingStationId: {
+          organizationId: current.organizationId,
+          contestId: current.contestId,
+          pollingStationId: current.pollingStationId,
+        },
+      },
+      select: { status: true },
+    });
+    const evidenceCount = await this.prisma.resultEvidence.count({ where: { submissionId: current.id } });
+    const block = verificationBlockReason({
+      latestFinal: current.reportKind === ResultReportKind.STATION_COMPLETE_RESULT && current.isLatestAccepted,
+      countingCompleted: counting?.status === CountingStatus.COMPLETED,
+      evidenceCount,
+      status: status === VerificationStatus.DISPUTED ? 'DISPUTED' : 'VERIFIED',
+      reason,
+    });
+    if (block) {
+      throw block.startsWith('A reason') ? new BadRequestException(block) : new ConflictException(block);
     }
+    const previousStatus = current.verificationStatus;
     const beforeVotes = current.voteEntries.map((entry) => entry.votesReceived).join();
     const event = await this.prisma.$transaction(async (tx) => {
-      await tx.resultSubmission.update({ where: { id: submissionId }, data: { verificationStatus: status } });
+      await tx.resultSubmission.update({ where: { id: current.id }, data: { verificationStatus: status } });
       const created = await tx.resultReviewEvent.create({
         data: {
-          submissionId,
+          submissionId: current.id,
           status,
+          reason: reason?.trim() || null,
           reviewedByUserId: user.id,
         },
       });
@@ -2152,7 +2137,14 @@ export class ResultsService {
           action: status === VerificationStatus.VERIFIED ? 'RESULT_VERIFIED' : 'RESULT_DISPUTED',
           entityType: 'ResultReviewEvent',
           entityId: created.id,
-          metadata: { contestId: current.contestId, pollingStationId: current.pollingStationId, submissionId } as Prisma.InputJsonValue,
+          metadata: {
+            contestId: current.contestId,
+            pollingStationId: current.pollingStationId,
+            submissionId: current.id,
+            previousStatus,
+            newStatus: status,
+            reason: reason?.trim() || null,
+          } as Prisma.InputJsonValue,
           ipAddress: meta.ip,
           userAgent: meta.ua,
         },
@@ -2160,13 +2152,16 @@ export class ResultsService {
       return created;
     });
     const afterVotes = (await this.prisma.candidateVoteEntry.findMany({
-      where: { submissionId },
+      where: { submissionId: current.id },
       orderBy: { contestCandidate: { ballotNumber: 'asc' } },
     })).map((entry) => entry.votesReceived).join();
     if (beforeVotes !== afterVotes) throw new ConflictException('Verification changed vote totals.');
     this.publisher.emit(current.organizationId, current.contestId, 'dashboard.refresh_required', current.pollingStationId);
     return {
       message: 'Review recorded without changing submitted numbers.',
+      submissionId: current.id,
+      previousStatus,
+      verificationStatus: status,
       evidenceReviewStatus: evidenceReviewLabel({ ...current, verificationStatus: status }),
       review: event,
     };
@@ -2450,6 +2445,43 @@ export class ResultsService {
         await tx.stationResultDraft.deleteMany({
           where: { userId: user.id, assignmentId: assignment.id },
         });
+        const counting = await tx.stationCountingState.findUnique({
+          where: {
+            organizationId_contestId_pollingStationId: {
+              organizationId: user.organizationId,
+              contestId: assignment.contestId,
+              pollingStationId: assignment.pollingStationId,
+            },
+          },
+        });
+        if (counting?.status !== CountingStatus.COMPLETED) {
+          const now = new Date();
+          if (counting) {
+            await tx.stationCountingState.update({
+              where: { id: counting.id },
+              data: {
+                status: CountingStatus.COMPLETED,
+                completedAt: now,
+                completedByUserId: user.id,
+                completedSubmissionId: row.id,
+                completedVersion: row.version,
+              },
+            });
+          } else {
+            await tx.stationCountingState.create({
+              data: {
+                organizationId: user.organizationId,
+                contestId: assignment.contestId,
+                pollingStationId: assignment.pollingStationId,
+                status: CountingStatus.COMPLETED,
+                completedAt: now,
+                completedByUserId: user.id,
+                completedSubmissionId: row.id,
+                completedVersion: row.version,
+              },
+            });
+          }
+        }
         await tx.auditLog.create({
           data: {
             userId: user.id,
@@ -2951,6 +2983,44 @@ export class ResultsService {
       return buffer.toString('ascii', 0, 4) === 'RIFF' && buffer.toString('ascii', 8, 12) === 'WEBP';
     }
     return false;
+  }
+
+  private async recordVerificationReset(
+    tx: Prisma.TransactionClient,
+    input: {
+      user: { id: string; organizationId: string };
+      submission: { id: string; contestId: string; pollingStationId: string; verificationStatus: VerificationStatus };
+      reason: string;
+      meta?: { ip?: string; ua?: string };
+    },
+  ) {
+    const created = await tx.resultReviewEvent.create({
+      data: {
+        submissionId: input.submission.id,
+        status: VerificationStatus.PENDING_REVIEW,
+        reason: input.reason,
+        reviewedByUserId: input.user.id,
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        userId: input.user.id,
+        organizationId: input.user.organizationId,
+        action: 'RESULT_VERIFICATION_RESET',
+        entityType: 'ResultReviewEvent',
+        entityId: created.id,
+        ipAddress: input.meta?.ip,
+        userAgent: input.meta?.ua,
+        metadata: {
+          contestId: input.submission.contestId,
+          pollingStationId: input.submission.pollingStationId,
+          submissionId: input.submission.id,
+          previousStatus: input.submission.verificationStatus,
+          newStatus: VerificationStatus.PENDING_REVIEW,
+          reason: input.reason,
+        },
+      },
+    });
   }
 
   private async owned(

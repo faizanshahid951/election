@@ -178,13 +178,6 @@ async function main() {
     record('Coverage is labeled from registered stations', primary.reportingProgress === 67 && primary.coverageLabel === 'Registered Stations Reporting' && party.data.officialCertification === false);
     record('A second halqa is aggregated separately', secondary.ownVotes === 7 && secondary.highestOpponentVotes === 4 && secondary.constituency !== primary.constituency);
     record('Provisional votes are not mixed into the final total', primary.ownVotes === 40);
-    const request = await axios.post(`${baseURL}/agents/results/final-corrections`, {
-      assignmentId: first.assignment.id,
-      contestantId: rows[0].id,
-      correctedVotes: 10,
-      reason: 'Recount of the own candidate bundle',
-      idempotencyKey: `req-${suffix}`,
-    }, { headers });
     const socket = io(baseURL, { auth: { token: adminToken }, transports: ['websocket'] });
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('socket connect timeout')), 8000);
@@ -199,13 +192,19 @@ async function main() {
     });
     socket.emit('subscribe', { contestId: contest.id });
     await new Promise((resolve) => setTimeout(resolve, 300));
-    await axios.post(`${baseURL}/results/final-corrections/${request.data.id}/apply`, { idempotencyKey: `apply-${suffix}` }, { headers: adminHeaders });
+    await axios.post(`${baseURL}/agents/results/final-corrections`, {
+      assignmentId: first.assignment.id,
+      contestantId: rows[0].id,
+      correctedVotes: 10,
+      reason: 'Recount of the own candidate bundle',
+      idempotencyKey: `req-${suffix}`,
+    }, { headers });
     const live = await corrected;
     const refreshed = await axios.get(`${baseURL}/results/comparison/constituencies`, { headers: adminHeaders });
     const again = await axios.get(`${baseURL}/results/comparison/constituencies`, { headers: adminHeaders });
     const updated = refreshed.data.rows.find((row: { contestId: string }) => row.contestId === contest.id);
     const repeated = again.data.rows.find((row: { contestId: string }) => row.contestId === contest.id);
-    record('An approved correction replaces the station total once', live && updated.ownVotes === 30 && updated.highestOpponentVotes === 20 && updated.voteDifference === 10);
+    record('A direct correction replaces the station total once', live && updated.ownVotes === 30 && updated.highestOpponentVotes === 20 && updated.voteDifference === 10);
     record('Refreshing returns the same server totals', repeated.ownVotes === updated.ownVotes && repeated.highestOpponentContestantId === updated.highestOpponentContestantId);
     socket.close();
     const candidateStations = await axios.get(`${baseURL}/results/comparison/contests/${contest.id}/stations`, { headers: { Authorization: `Bearer ${candidateToken}` } });

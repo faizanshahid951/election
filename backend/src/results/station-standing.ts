@@ -90,6 +90,56 @@ export function stationComparison(input: {
   };
 }
 
+type Form45EvidenceRow = {
+  id?: string;
+  evidenceStatus?: string | null;
+  evidenceFiles?: { id: string; createdAt?: Date | string | null }[] | null;
+  evidenceAttachedAt?: Date | string | null;
+  verificationStatus?: string | null;
+  form45ValidVotes?: number | null;
+  stationDiscrepancy?: boolean | null;
+};
+
+function evidenceRowAttached(row?: Form45EvidenceRow | null) {
+  return row?.evidenceStatus === "EVIDENCE_ATTACHED" || Boolean(row?.evidenceFiles?.length);
+}
+
+export function stationForm45Attachment(input: { party?: Form45EvidenceRow | null; finalResult?: Form45EvidenceRow | null }) {
+  const record = evidenceRowAttached(input.finalResult)
+    ? input.finalResult
+    : evidenceRowAttached(input.party)
+      ? input.party
+      : null;
+  const files = record?.evidenceFiles || [];
+  return {
+    attached: Boolean(record),
+    form45EvidenceStatus: record ? "Form-45 Attached" : "Form-45 Pending",
+    evidenceReviewStatus: evidenceReviewLabel(record),
+    evidenceUploadedAt: record?.evidenceAttachedAt || files[0]?.createdAt || null,
+    evidenceFiles: files.map((file) => ({
+      id: file.id,
+      submissionId: record?.id || "",
+      createdAt: file.createdAt || null,
+    })),
+  };
+}
+
+export function verificationBlockReason(input: {
+  latestFinal: boolean;
+  countingCompleted: boolean;
+  evidenceCount: number;
+  status: "VERIFIED" | "DISPUTED";
+  reason?: string | null;
+}) {
+  if (!input.latestFinal) return "Only the current completed station result can be reviewed.";
+  if (!input.countingCompleted) return "Counting must be completed before this result can be verified.";
+  if (input.evidenceCount < 1) return "At least one Form-45 attachment is required before verification.";
+  if (input.status === "DISPUTED" && (input.reason?.trim().length || 0) < 3) {
+    return "A reason is required to mark a result as disputed.";
+  }
+  return null;
+}
+
 export function evidenceReviewLabel(row: {
   evidenceStatus?: string | null;
   evidenceFiles?: { id: string }[] | null;
@@ -98,12 +148,31 @@ export function evidenceReviewLabel(row: {
   stationDiscrepancy?: boolean | null;
 } | null) {
   if (!row) return 'Pending';
-  if (row.stationDiscrepancy || row.verificationStatus === 'DISPUTED') return 'Reconciliation Required';
   if (row.verificationStatus === 'VERIFIED') return 'Verified';
   const attached = row.evidenceStatus === 'EVIDENCE_ATTACHED' || Boolean(row.evidenceFiles?.length);
   if (!attached) return 'Pending';
   if (row.form45ValidVotes !== null && row.form45ValidVotes !== undefined) return 'Verification Pending';
   return 'Attached';
+}
+
+export function completedStationVoteTotals(input: {
+  countingCompleted: boolean;
+  finalEntries?: { contestCandidateId: string; votesReceived: number }[] | null;
+  provisionalEntries?: { contestCandidateId: string; votesReceived: number }[] | null;
+}) {
+  const finalEntries = input.finalEntries || [];
+  const useFinal = input.countingCompleted && finalEntries.length > 0;
+  const entries = useFinal ? finalEntries : input.provisionalEntries || [];
+  const votesByContestant = new Map<string, number>();
+  for (const entry of entries) {
+    votesByContestant.set(
+      entry.contestCandidateId,
+      (votesByContestant.get(entry.contestCandidateId) || 0) + entry.votesReceived,
+    );
+  }
+  let totalReportedVotes = 0;
+  for (const votes of votesByContestant.values()) totalReportedVotes += votes;
+  return { useFinal, votesByContestant, totalReportedVotes };
 }
 
 export function form45Discrepancy(input: {

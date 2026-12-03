@@ -1,21 +1,12 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
+import { AddStationForm } from "./AddStationForm";
 import { api, authStorage } from "./api";
 import { useCandidateContest } from "./candidateContest";
 import { filterStations, stationReportingProgress } from "./stationFilters";
+import type { StationContestOption } from "./stationFormOptions";
 import { EmptyState, SetupPager } from "./ui";
-type Context = {
-  id: string;
-  contestTitle: string;
-  constituency: {
-    id: string;
-    code: string;
-    name: string;
-    registeredVoters: number;
-    electionType?: { id: string; name: string } | null;
-    election: { id: string; title: string; status: string; typeSelections?: { electionType: { name: string } }[] };
-  };
-};
+type Context = StationContestOption & { contestTitle: string };
 type Agent = { id: string; fullName: string; email: string };
 type Link = { id: string; userId: string; user: Agent };
 type Station = {
@@ -132,6 +123,8 @@ export function StationWorkspace({
         <StationPanel
           key={id + teams}
           context={contexts.find((c) => c.id === id)!}
+          contests={contexts}
+          onSelect={select}
           teams={teams}
           stationMode={stationMode}
           selectedStationId={selectedStationId}
@@ -185,18 +178,22 @@ export function StationWorkspace({
 }
 function evidenceText(value?: string) {
   if (!value || value === "Photo Pending" || value === "Form-45 Pending" || value === "Pending") return "Not attached";
-  if (value === "Photo Uploaded" || value === "Form-45 Attached" || value === "Attached" || value === "Form-45 Uploaded") return "Uploaded";
+  if (value === "Photo Uploaded" || value === "Form-45 Attached" || value === "Attached" || value === "Form-45 Uploaded") return "Attached";
   return value.replace(/^Form-45\s+/i, "").replace(/^Photo\s+/i, "");
 }
 
 function StationPanel({
   context,
+  contests,
+  onSelect,
   teams,
   stationMode,
   selectedStationId,
   toolbar,
 }: {
   context: Context;
+  contests: Context[];
+  onSelect: (id: string) => void;
   teams: boolean;
   stationMode?: string;
   selectedStationId?: string;
@@ -328,6 +325,13 @@ function StationPanel({
     setMessage(text);
     reload((v) => v + 1);
   }
+  async function createStation(contestId: string, data: Record<string, string | number>) {
+    await run(async () => {
+      await api.post(`/polling/contests/${contestId}/stations`, data);
+      if (contestId !== context.id) onSelect(contestId);
+      else saved("Station saved.");
+    });
+  }
   async function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const input = new FormData(e.currentTarget);
@@ -347,9 +351,10 @@ function StationPanel({
           throw new Error(
             `Polling station registered voters (${sum}) cannot exceed this constituency's registered voters (${cap}).`,
           );
-        if (station) await api.patch(base + "/stations/" + station.id, data);
-        else await api.post(base + "/stations", data);
-        saved("Station saved.");
+        if (station) {
+          await api.patch(base + "/stations/" + station.id, data);
+          saved("Station saved.");
+        }
       } else if (mode === "assign") {
         const data = Object.fromEntries(input);
         if (link) await api.patch(base + "/assignments/" + link.id, data);
@@ -967,12 +972,15 @@ function StationPanel({
         <SuperStationDrawer
           mode={mode}
           station={station}
+          contests={contests}
+          preset={context}
           halqa={halqa}
           busy={busy}
           error={error}
           canEdit={canManageStations}
           onClose={() => open("")}
           onEdit={() => open("station", station)}
+          onCreate={createStation}
           onSubmit={save}
         />
       ) : null}
@@ -1021,22 +1029,28 @@ function StationField({ name, label, station }: { name: string; label: string; s
 function SuperStationDrawer({
   mode,
   station,
+  contests,
+  preset,
   halqa,
   busy,
   error,
   canEdit,
   onClose,
   onEdit,
+  onCreate,
   onSubmit,
 }: {
   mode: string;
   station: Station | null;
+  contests: Context[];
+  preset: Context;
   halqa: string;
   busy: boolean;
   error: string;
   canEdit: boolean;
   onClose: () => void;
   onEdit: () => void;
+  onCreate: (contestId: string, data: Record<string, string | number>) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
   const details = mode === "details" && station;
@@ -1078,8 +1092,8 @@ function SuperStationDrawer({
               </button>
             ) : null}
           </div>
-        ) : (
-          <form className="agent-drawer-form sa-station-form" onSubmit={onSubmit} key={station?.id || "new"}>
+        ) : station ? (
+          <form className="agent-drawer-form sa-station-form" onSubmit={onSubmit} key={station.id}>
             {stationMainFields.map(([key, label]) => (
               <StationField key={key} name={key} label={label} station={station} />
             ))}
@@ -1093,6 +1107,8 @@ function SuperStationDrawer({
               Save
             </button>
           </form>
+        ) : (
+          <AddStationForm contests={contests} preset={preset} busy={busy} error={error} onSubmit={onCreate} />
         )}
       </aside>
     </div>

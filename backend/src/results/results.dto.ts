@@ -10,6 +10,7 @@ import {
   IsString,
   IsUUID,
   Max,
+  MaxLength,
   Min,
   MinLength,
   ValidateNested,
@@ -268,13 +269,6 @@ export class Form45FiguresDto {
   votesPolled: number;
 }
 
-export class ApplyFinalCorrectionDto {
-  @ApiProperty()
-  @IsString()
-  @MinLength(8)
-  idempotencyKey: string;
-}
-
 export class CorrectPartyCandidateVotesDto {
   @ApiProperty()
   @IsUUID()
@@ -370,6 +364,12 @@ export class ReviewResultDto {
   @ApiProperty({ enum: ['VERIFIED', 'DISPUTED'] })
   @IsIn(['VERIFIED', 'DISPUTED'])
   status: 'VERIFIED' | 'DISPUTED';
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
 }
 
 export class CorrectResultDto extends SubmitResultDto {

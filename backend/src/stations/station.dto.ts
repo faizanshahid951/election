@@ -8,6 +8,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -25,6 +26,11 @@ export class StationFields {
   @IsOptional() @IsNumber() @Min(-90) @Max(90) latitude?: number;
   @IsOptional() @IsNumber() @Min(-180) @Max(180) longitude?: number;
   @IsOptional() @IsInt() @Min(0) @Max(2147483647) registeredVoters?: number;
+}
+export class CreateStation extends StationFields {
+  @IsOptional() @IsUUID() electionId?: string;
+  @IsOptional() @IsUUID() electionTypeId?: string;
+  @IsOptional() @IsUUID() constituencyId?: string;
 }
 export class EditStation extends PartialType(StationFields) {}
 export class ImportRow extends StationFields {

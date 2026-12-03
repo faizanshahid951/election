@@ -27,7 +27,6 @@ import {
   AcceptCumulativeFinalDto,
   Form45FiguresDto,
   ConfirmStationResultDto,
-  ApplyFinalCorrectionDto,
   CorrectContestantCountDto,
   CorrectPartyCandidateVotesDto,
   RequestFinalCorrectionDto,
@@ -134,8 +133,8 @@ export class ResultsController {
 
   @Post('final-corrections')
   @Roles(UserRole.POLLING_AGENT)
-  requestFinalCorrection(@CurrentUser() user, @Body() dto: RequestFinalCorrectionDto, @Req() req) {
-    return this.results.requestFinalCorrection(user, dto, { ip: req.ip, ua: req.headers['user-agent'] });
+  correctFinalResult(@CurrentUser() user, @Body() dto: RequestFinalCorrectionDto, @Req() req) {
+    return this.results.correctFinalResult(user, dto, { ip: req.ip, ua: req.headers['user-agent'] });
   }
 
   @Get('counting-status')
@@ -184,7 +183,7 @@ export class ResultsController {
     return this.results.setVerification(user, id, dto.status as VerificationStatus, {
       ip: req.ip,
       ua: req.headers['user-agent'],
-    });
+    }, dto.reason);
   }
 
   @Get('my-submissions')

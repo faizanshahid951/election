@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -9,8 +9,6 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { ResultsAggregationService } from './results-aggregation.service';
 import { PartyReportedAggregationService } from './party-reported-aggregation.service';
 import { StationComparisonService } from './station-comparison.service';
-import { ResultsService } from './results.service';
-import { ApplyFinalCorrectionDto } from './results.dto';
 
 @ApiTags('Provisional results')
 @ApiBearerAuth()
@@ -21,26 +19,7 @@ export class ResultsDashboardController {
     private aggregation: ResultsAggregationService,
     private partyReported: PartyReportedAggregationService,
     private comparison: StationComparisonService,
-    private results: ResultsService,
   ) {}
-
-  @Get('final-corrections')
-  @Roles(UserRole.PARTY_ADMIN)
-  listFinalCorrections(@CurrentUser() user) {
-    return this.results.listFinalCorrections(user);
-  }
-
-  @Post('final-corrections/:requestId/apply')
-  @Roles(UserRole.PARTY_ADMIN)
-  applyFinalCorrection(@CurrentUser() user, @Param('requestId') requestId: string, @Body() dto: ApplyFinalCorrectionDto, @Req() req) {
-    return this.results.applyFinalCorrection(user, requestId, dto, { ip: req.ip, ua: req.headers['user-agent'] });
-  }
-
-  @Post('final-corrections/:requestId/reject')
-  @Roles(UserRole.PARTY_ADMIN)
-  rejectFinalCorrection(@CurrentUser() user, @Param('requestId') requestId: string, @Req() req) {
-    return this.results.rejectFinalCorrection(user, requestId, { ip: req.ip, ua: req.headers['user-agent'] });
-  }
 
   @Get('comparison/constituencies')
   @Roles(UserRole.PARTY_ADMIN)

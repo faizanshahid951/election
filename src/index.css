@@ -10730,6 +10730,97 @@ tbody tr:hover {
   container-type: inline-size;
   overflow-x: auto;
 }
+.agent-card-final {
+  overflow-x: hidden;
+  padding: 14px 14px 12px;
+}
+.agent-card-final .agent-card-head {
+  margin-bottom: 6px;
+  flex-wrap: wrap;
+}
+.agent-card-final .agent-card-head h2 {
+  min-width: 0;
+}
+.agent-final-note {
+  margin: 0 0 8px;
+  color: #3e5560;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.final-results {
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.final-results li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px 12px;
+  align-items: center;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid #d5e0e4;
+  border-radius: 12px;
+  background: #fff;
+}
+.final-results li.is-own {
+  background: #eef8f1;
+  border-color: #b7dfc8;
+}
+.final-result-name,
+.final-result-votes {
+  min-width: 0;
+}
+.final-result-name strong {
+  display: block;
+  color: #1d3943;
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.final-result-name small {
+  display: block;
+  margin-top: 2px;
+  color: #5d7380;
+  font-size: 12px;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.final-result-votes {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.final-result-votes strong {
+  display: block;
+  color: #1d3943;
+  font-size: 18px;
+  line-height: 1.1;
+}
+.final-result-votes span {
+  display: block;
+  margin-top: 2px;
+  color: #5d7380;
+  font-size: 12px;
+}
+.final-results-total {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 10px;
+  color: #17313b;
+  font-size: 14px;
+}
+.final-results-total strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.agent-card-final .agent-correction {
+  margin-top: 0;
+  padding-top: 10px;
+}
 .agent-card-head {
   display: flex;
   align-items: center;
@@ -13901,6 +13992,12 @@ tbody tr:hover {
   color: #17313b;
   font-size: 13px;
 }
+.party-halqa-drawer .halqa-back.is-right {
+  display: block;
+  width: fit-content;
+  margin-left: auto;
+  margin-right: 0;
+}
 .halqa-back {
   height: 32px;
   margin-bottom: 8px;
@@ -13943,6 +14040,59 @@ tbody tr:hover {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 12px;
   align-items: baseline;
+}
+.halqa-evidence-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 8px;
+}
+.halqa-evidence-list button {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid #d7e0dc;
+  border-radius: 8px;
+  background: #fff;
+  color: #17313b;
+  text-align: left;
+  cursor: pointer;
+}
+.halqa-evidence-list button.is-open {
+  border-color: #16816d;
+}
+.halqa-evidence-list small {
+  color: #5d7178;
+}
+.halqa-evidence-preview {
+  width: 100%;
+  margin-top: 8px;
+  border-radius: 8px;
+  border: 1px solid #d7e0dc;
+}
+.halqa-verify {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+}
+.halqa-verify label {
+  display: grid;
+  gap: 6px;
+  color: #5d7178;
+  font-size: 12px;
+}
+.halqa-verify textarea {
+  min-height: 72px;
+  padding: 8px 10px;
+  border: 1px solid #d7e0dc;
+  border-radius: 8px;
+  color: #17313b;
+  resize: vertical;
+}
+.halqa-verify-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .party-halqa-drawer .halqa-facts dt {
   margin: 0;
@@ -14399,6 +14549,67 @@ tbody tr:hover {
   margin: 0;
   color: #9b2c2c;
   font-size: 14px;
+}
+.sa-station-form.is-create {
+  min-height: 0;
+  flex: 1;
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+}
+.sa-station-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 16px 20px 20px;
+}
+.sa-station-form abbr {
+  color: #9b2c2c;
+  font-weight: 700;
+  text-decoration: none;
+}
+.sa-station-form input[readonly] {
+  background: #f4f7f8;
+  color: #405865;
+}
+.sa-voter-capacity {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #e3ecee;
+  border-radius: 8px;
+  background: #f7fbfa;
+}
+.sa-voter-capacity p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+  color: #405865;
+  font-size: 13px;
+}
+.sa-voter-capacity strong {
+  color: #17313b;
+  font-variant-numeric: tabular-nums;
+}
+.sa-station-form.is-create .election-drawer-actions {
+  flex: none;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 12px 20px 16px;
+  border-top: 1px solid #e7eef0;
+  background: #fff;
+}
+.sa-station-form.is-create .election-drawer-actions .button {
+  align-self: flex-end;
+}
+.sa-station-form.is-create .election-drawer-actions .field-error {
+  margin: 0;
 }
 
 /* SUPER ADMIN ELECTIONS */

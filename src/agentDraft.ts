@@ -2,9 +2,6 @@ export type AgentDraft = {
   userId: string;
   assignmentId: string;
   additions: Record<string, string>;
-  form45Valid: string;
-  form45Excluded: string;
-  form45Polled: string;
   correctedVotes: string;
   correctReason: string;
   correctContestantId: string;

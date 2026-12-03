@@ -179,7 +179,7 @@ async function main() {
     const comparison = await axios.get(`${baseURL}/results/comparison/contests/${contest.id}/stations/${station.id}`, { headers: { Authorization: `Bearer ${adminToken}` } });
     const candidateView = await axios.get(`${baseURL}/results/comparison/contests/${contest.id}/stations/${directStation.id}`, { headers: { Authorization: `Bearer ${candidateToken}` } });
     const votesAfterFigures = await prisma.candidateVoteEntry.findMany({ where: { submissionId: finalId }, select: { votesReceived: true } });
-    record('A mismatch is flagged and blocks verification without changing votes', figures.data.discrepancy === true && figures.data.evidenceReviewStatus === 'Reconciliation Required' && verifyBlocked.status === 409 && votesAfterFigures.reduce((total, row) => total + row.votesReceived, 0) === 40);
+    record('A mismatch stays recorded and verification can still be saved without changing votes', figures.data.discrepancy === true && figures.data.evidenceReviewStatus !== 'Reconciliation Required' && verifyBlocked.status < 300 && votesAfterFigures.reduce((total, row) => total + row.votesReceived, 0) === 40);
     record('Matching figures can be verified and remain visible', matched.data.discrepancy === false && verified.data.evidenceReviewStatus === 'Verified' && candidateView.data.evidenceStatus === 'Verified' && comparison.data.mismatch === true && Boolean(comparison.data.evidenceUploadedAt));
     const after = JSON.stringify(await prisma.resultSubmission.findMany({
       where: { pollingStationId: { in: preservedIds } },

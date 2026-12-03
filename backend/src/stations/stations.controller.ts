@@ -18,7 +18,7 @@ import { RolesGuard } from "../common/guards/roles.guard";
 import { TenantScopeGuard } from "../common/guards/tenant-scope.guard";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
-import { Assignment, EditStation, StationFields } from "./station.dto";
+import { Assignment, CreateStation, EditStation } from "./station.dto";
 import { StationsService } from "./stations.service";
 import { template } from "./station-file";
 @ApiTags("Polling operations")
@@ -40,7 +40,7 @@ export class StationsController {
   }
   @Post("contests/:id/stations")
   @Roles("SUPER_ADMIN")
-  create(@CurrentUser() u, @Param("id") id: string, @Body() data: StationFields) {
+  create(@CurrentUser() u, @Param("id") id: string, @Body() data: CreateStation) {
     return this.stations.create(u, id, data);
   }
   @Patch("contests/:id/stations/:stationId")

@@ -8,7 +8,8 @@ import {
 import { Prisma, UserRole } from "@prisma/client";
 import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { PrismaService } from "../prisma/prisma.service";
-import { Assignment, EditStation, StationFields } from "./station.dto";
+import { Assignment, CreateStation, EditStation, StationFields } from "./station.dto";
+import { assignmentError, districtAllowed } from "./station-assignment";
 import { PreviewRow, readStations } from "./station-file";
 
 type Actor = {
@@ -252,18 +253,46 @@ export class StationsService {
     );
     return station;
   }
-  create(u: Actor, id: string, data: StationFields) {
+  create(u: Actor, id: string, data: CreateStation) {
     this.assertMasterManager(u);
     return this.transaction(async (tx) => {
       const contest = await this.contest(tx, u, id, true);
-      const stationNumber = data.stationNumber.trim();
+      const mismatch = assignmentError(
+        {
+          electionId: contest.constituency.electionId,
+          electionTypeId: contest.constituency.electionTypeId,
+          constituencyId: contest.constituencyId,
+        },
+        data,
+      );
+      if (mismatch) throw new BadRequestException(mismatch);
+      const station = this.stationFields(data);
+      if (data.electionId) {
+        if (station.province.trim() !== contest.constituency.province)
+          throw new BadRequestException("Province must match the selected constituency.");
+        const known = await tx.constituency.findMany({
+          where: { province: contest.constituency.province },
+          select: { district: true },
+          distinct: ["district"],
+        });
+        if (!districtAllowed(known.map((row) => row.district), station.district))
+          throw new BadRequestException("Choose a district in the selected province.");
+      }
+      const stationNumber = station.stationNumber.trim();
       const existing = await tx.pollingStation.findUnique({
         where: { constituencyId_stationNumber: { constituencyId: contest.constituencyId, stationNumber } },
       });
       if (!existing)
-        await this.assertVoterCap(tx, contest.constituencyId, [{ registeredVoters: data.registeredVoters ?? 0 }]);
-      return this.storeStation(tx, u, contest, data);
+        await this.assertVoterCap(tx, contest.constituencyId, [{ registeredVoters: station.registeredVoters ?? 0 }]);
+      return this.storeStation(tx, u, contest, station);
     });
+  }
+  private stationFields(data: CreateStation): StationFields {
+    const station = { ...data };
+    delete station.electionId;
+    delete station.electionTypeId;
+    delete station.constituencyId;
+    return station;
   }
   edit(u: Actor, id: string, stationId: string, data: EditStation) {
     this.assertMasterManager(u);

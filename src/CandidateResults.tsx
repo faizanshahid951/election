@@ -101,7 +101,6 @@ function countingTone(label?: string) {
 
 function form45Label(partyStatus?: string, reviewStatus?: string) {
   if (reviewStatus === "Verified") return "Verified";
-  if (reviewStatus === "Reconciliation Required") return "Reconciliation Required";
   if (reviewStatus === "Verification Pending") return "Verification Pending";
   if (partyStatus === "Form-45 Attached" || reviewStatus === "Attached") return "Form-45 Uploaded";
   return "Form-45 Pending";
@@ -128,7 +127,7 @@ function countingText(label?: string) {
 
 function form45Text(label: string) {
   if (label === "Form-45 Pending") return "Not attached";
-  if (label === "Form-45 Uploaded") return "Uploaded";
+  if (label === "Form-45 Uploaded") return "Attached";
   return label;
 }
 

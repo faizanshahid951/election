@@ -103,6 +103,7 @@ type CountingStatusResponse = {
   countStatus?: "Counting In Progress" | "Final Submitted";
   evidenceReviewStatus?: string;
   evidenceUploadedAt?: string | null;
+  evidenceFiles?: { id: string; submissionId: string; createdAt?: string | null }[];
   mismatch?: boolean;
   completedAt: string | null;
   canAddVotes: boolean;
@@ -159,7 +160,7 @@ function addedAmount(row: PartySubmission) {
   return voteCount(row);
 }
 
-function affiliationText(row: CountingContestant) {
+function affiliationText(row: { affiliation?: string | null; partyName?: string | null }) {
   if (row.affiliation === "OWN_PARTY") return row.partyName || "Your party";
   if (row.affiliation === "INDEPENDENT") return "Independent";
   return row.partyName || "Opposing party";
@@ -167,6 +168,15 @@ function affiliationText(row: CountingContestant) {
 
 function voteText(value: number | null | undefined) {
   return value === null || value === undefined ? "Not reported" : String(value);
+}
+
+function percentText(votes: number | null, share: string | null | undefined, total: number) {
+  if (share) return share.endsWith("%") ? share : `${share}%`;
+  if (votes === null || total <= 0) return "—";
+  const tenths = Math.round((votes * 1000) / total);
+  const whole = Math.trunc(tenths / 10);
+  const fraction = Math.abs(tenths % 10);
+  return fraction === 0 ? `${whole}%` : `${whole}.${fraction}%`;
 }
 
 function stationVoteCap(reported: number, registered: number | null | undefined) {
@@ -323,12 +333,11 @@ function countingStatusTone(status?: CountingStatusResponse["countingStatus"]) {
 }
 
 function form45Presentation(counting?: CountingStatusResponse | null) {
-  const attached = counting?.form45EvidenceStatus === "Form-45 Attached";
+  const attached = counting?.form45EvidenceStatus === "Form-45 Attached" || Boolean(counting?.evidenceFiles?.length);
   const review = counting?.evidenceReviewStatus || "";
-  if (review === "Verified" && attached) return { label: "Verified", tone: "is-ok" };
-  if (review === "Reconciliation Required") return { label: "Reconciliation Required", tone: "" };
+  if (review === "Verified") return { label: "Verified", tone: "is-ok" };
   if (review === "Verification Pending") return { label: "Verification Pending", tone: "is-progress" };
-  if (attached) return { label: "Uploaded", tone: "" };
+  if (attached || review === "Attached") return { label: "Attached", tone: "is-ok" };
   return { label: "Not attached", tone: "" };
 }
 
@@ -405,13 +414,10 @@ export function AgentSubmitVotesPage() {
   const [accepted, setAccepted] = useState<PartySubmission | null>(null);
   const [pendingPhoto, setPendingPhoto] = useState<File | null>(null);
   const [photoPreview, setPhotoPreview] = useState("");
+  const [uploadedPreview, setUploadedPreview] = useState("");
+  const [attachedNow, setAttachedNow] = useState(false);
   const [photoError, setPhotoError] = useState("");
   const [photoMessage, setPhotoMessage] = useState("");
-  const [form45Valid, setForm45Valid] = useState(restored?.form45Valid || "");
-  const [form45Excluded, setForm45Excluded] = useState(restored?.form45Excluded || "");
-  const [form45Polled, setForm45Polled] = useState(restored?.form45Polled || "");
-  const [figureMessage, setFigureMessage] = useState("");
-  const [figureError, setFigureError] = useState("");
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number | null>(null);
   const [counting, setCounting] = useState<CountingStatusResponse | null>(null);
@@ -432,9 +438,6 @@ export function AgentSubmitVotesPage() {
   const [correcting, setCorrecting] = useState(false);
   const draftDirty = Boolean(
     Object.values(additions).some((value) => value.trim()) ||
-    form45Valid ||
-    form45Excluded ||
-    form45Polled ||
     correctedVotes ||
     correctReason,
   );
@@ -444,9 +447,6 @@ export function AgentSubmitVotesPage() {
       userId: user.id,
       assignmentId,
       additions,
-      form45Valid,
-      form45Excluded,
-      form45Polled,
       correctedVotes,
       correctReason,
       correctContestantId,
@@ -455,9 +455,6 @@ export function AgentSubmitVotesPage() {
     user,
     assignmentId,
     additions,
-    form45Valid,
-    form45Excluded,
-    form45Polled,
     correctedVotes,
     correctReason,
     correctContestantId,
@@ -583,15 +580,33 @@ export function AgentSubmitVotesPage() {
           id: row.id,
           ballotNumber: row.ballotNumber,
           displayName: row.displayName,
+          affiliation: row.affiliation,
+          partyName: row.partyName,
+          symbol: row.symbol,
           cumulativeVotes: row.votes,
+          share: row.voteShare,
         }))
-      : contestantRows;
-  const totalReported = counting
-    ? counting.totalReportedVotes ?? contestantRows.reduce((total, row) => total + (row.cumulativeVotes ?? 0), 0)
-    : voteCount(existing);
-  const reportedAny = contestantRows.some((row) => row.cumulativeVotes !== null) || Boolean(existing);
-  const previousTotal = counting?.cumulativeVotes ?? 0;
+      : contestantRows.map((row) => ({ ...row, share: null as string | null }));
+  const finalResultRows = correctionRows.map((row) => ({
+    id: row.id,
+    displayName: row.displayName,
+    affiliation: row.affiliation,
+    partyName: row.partyName,
+    symbol: row.symbol,
+    votes: row.cumulativeVotes,
+    share: "share" in row ? row.share : null,
+  }));
+  const finalResultTotal = finalResultRows.reduce((total, row) => total + (row.votes ?? 0), 0);
   const votesLocked = counting ? !counting.canAddVotes : false;
+  const countingComplete = counting?.countingStatus === "COMPLETED";
+  const totalReported =
+    countingComplete && counting?.finalStationResultAccepted && finalResultRows.length
+      ? finalResultTotal
+      : counting
+        ? counting.totalReportedVotes ?? contestantRows.reduce((total, row) => total + (row.cumulativeVotes ?? 0), 0)
+        : voteCount(existing);
+  const reportedAny = contestantRows.some((row) => row.cumulativeVotes !== null) || Boolean(existing) || (countingComplete && finalResultRows.some((row) => row.votes !== null));
+  const previousTotal = counting?.cumulativeVotes ?? 0;
   const parsedAdditions = collectAdditions(contestantRows, additions);
   const reviewTotal = parsedAdditions.ok
     ? contestantRows.reduce((total, row) => {
@@ -599,8 +614,12 @@ export function AgentSubmitVotesPage() {
         return total + (change ? change.updated : row.cumulativeVotes ?? 0);
       }, 0)
     : totalReported;
-  const evidenceFiles = stationHistory.flatMap((row) => (row.evidenceFiles || []).map((file) => ({ ...file, submissionId: row.id })));
-  const form45Status = form45Presentation(counting);
+  const evidenceFiles = counting?.evidenceFiles?.length
+    ? counting.evidenceFiles
+    : stationHistory.flatMap((row) => (row.evidenceFiles || []).map((file) => ({ ...file, submissionId: row.id })));
+  const latestEvidence = evidenceFiles[evidenceFiles.length - 1];
+  const serverForm45 = form45Presentation(counting);
+  const form45Status = attachedNow && serverForm45.label === "Not attached" ? { label: "Attached", tone: "is-ok" } : serverForm45;
   const uploadTargetId = counting?.finalStationResultId || null;
   const electionStatus = assignment?.contest.constituency.election.status;
   const electionOpen = electionStatus === "SCHEDULED" || electionStatus === "POLLING_ACTIVE";
@@ -622,6 +641,28 @@ export function AgentSubmitVotesPage() {
   const waitingForList =
     Boolean(assignment) && electionOpen && !votesLocked && contestantRows.length === 0 && !blockReason && rosterState === "unknown";
   const canEnterVotes = Boolean(assignment) && electionOpen && !votesLocked && contestantRows.length > 0 && !blockReason;
+
+  useEffect(() => {
+    if (!latestEvidence?.id || !latestEvidence.submissionId || pendingPhoto) return;
+    let live = true;
+    api
+      .file(`/agents/results/${latestEvidence.submissionId}/evidence/${latestEvidence.id}`)
+      .then(async (response) => {
+        if (!response.ok) return;
+        const blob = await response.blob();
+        if (!live) return;
+        const url = URL.createObjectURL(blob);
+        setUploadedPreview((current) => {
+          if (current.startsWith("blob:")) URL.revokeObjectURL(current);
+          return url;
+        });
+        setAttachedNow(true);
+      })
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [latestEvidence?.id, latestEvidence?.submissionId, pendingPhoto]);
 
   useEffect(() => {
     if (!pendingPhoto) {
@@ -655,6 +696,8 @@ export function AgentSubmitVotesPage() {
     setFieldError("");
     setSubmitError("");
     setPendingPhoto(null);
+    setUploadedPreview("");
+    setAttachedNow(false);
     setPhotoError("");
     setPhotoMessage("");
     setUploadProgress(null);
@@ -708,6 +751,11 @@ export function AgentSubmitVotesPage() {
       const updated = (await api.get(`/agents/results/${submissionId}`)) as PartySubmission;
       setAccepted((current) => (current && current.id === submissionId ? updated : current));
       setSubmissions((rows) => [updated, ...rows.filter((row) => row.id !== updated.id)]);
+      setUploadedPreview((current) => {
+        if (current.startsWith("blob:")) URL.revokeObjectURL(current);
+        return URL.createObjectURL(file);
+      });
+      setAttachedNow(true);
       setPendingPhoto(null);
       setUploadProgress(100);
       setPhotoMessage(saved.message || "Form-45 photo attached. Vote counts were not changed.");
@@ -867,40 +915,6 @@ export function AgentSubmitVotesPage() {
     }
   }
 
-  function onCorrectReview() {
-    const contestant = correctionRows.find((row) => row.id === correctContestantId);
-    if (!contestant || contestant.cumulativeVotes === null) {
-      setCorrectFieldError("Select a contestant who already has a recorded count.");
-      return;
-    }
-    const parsed = parseCumulativeVotes(correctedVotes);
-    if (!parsed.ok) {
-      setCorrectFieldError(parsed.message);
-      return;
-    }
-    if (parsed.value === contestant.cumulativeVotes) {
-      setCorrectFieldError("The corrected count is the same as the accepted count.");
-      return;
-    }
-    const projected = correctionRows.reduce(
-      (total, row) => total + (row.id === contestant.id ? parsed.value : row.cumulativeVotes ?? 0),
-      0,
-    );
-    const capMessage = stationVoteCap(projected, counting?.registeredVoters);
-    if (capMessage) {
-      setCorrectFieldError(capMessage);
-      return;
-    }
-    const reason = correctReason.trim();
-    if (reason.length < 3) {
-      setCorrectFieldError("Enter a reason of at least 3 characters.");
-      return;
-    }
-    setCorrectFieldError("");
-    setCorrectError("");
-    setCorrectStep("confirm");
-  }
-
   async function onCorrectConfirm() {
     if (!assignment || !counting?.canCorrect || counting.currentVersion == null) return;
     const parsed = parseCumulativeVotes(correctedVotes);
@@ -951,6 +965,10 @@ export function AgentSubmitVotesPage() {
         setAccepted(saved);
         setSubmissions((rows) => [saved, ...rows.filter((row) => row.id !== saved.id)]);
       }
+      if (finalLocked) {
+        const review = (await api.get(`/agents/results/final-review?assignmentId=${encodeURIComponent(assignment.id)}`)) as FinalReview;
+        setAcceptedReview(review);
+      }
       setCorrectStep("idle");
       setCorrectContestantId("");
       setCorrectedVotes("");
@@ -958,7 +976,7 @@ export function AgentSubmitVotesPage() {
       if (user) clearAgentDraft(user.id);
       setCorrectMessage(
         finalLocked
-          ? "Final correction requested. A party admin must approve it before the result changes. Additions stay locked."
+          ? "Result corrected. The contestant total was replaced. Verification returned to Pending Review, and counting stays completed."
           : "Provisional count corrected. The earlier submission remains in the history.",
       );
       await load();
@@ -970,29 +988,6 @@ export function AgentSubmitVotesPage() {
       await load();
     } finally {
       setCorrecting(false);
-    }
-  }
-
-  async function submitFigures() {
-    if (!uploadTargetId) {
-      setFigureError("Accept the final station result before recording Form-45 figures.");
-      return;
-    }
-    const validVotes = Number(form45Valid);
-    const excludedVotes = Number(form45Excluded);
-    const votesPolled = Number(form45Polled);
-    if (![validVotes, excludedVotes, votesPolled].every((value) => Number.isInteger(value) && value >= 0)) {
-      setFigureError("Enter valid candidate votes, excluded ballots, and votes polled as whole numbers.");
-      return;
-    }
-    setFigureError("");
-    setFigureMessage("");
-    try {
-      const saved = await api.post(`/agents/results/${uploadTargetId}/form45-figures`, { validVotes, excludedVotes, votesPolled });
-      setFigureMessage(saved.message || "Form-45 figures recorded.");
-      if (assignmentId) await refreshCounting(assignmentId);
-    } catch (err: unknown) {
-      setFigureError(err instanceof Error ? err.message : "Could not record Form-45 figures.");
     }
   }
 
@@ -1038,8 +1033,14 @@ export function AgentSubmitVotesPage() {
         disabled={uploadingPhoto}
         onClick={() => fileInputRef.current?.click()}
       >
-        {photoPreview ? <img src={photoPreview} alt="Selected Form-45 preview" /> : <Icon name="camera" size={28} />}
-        <span>Choose photo</span>
+        {pendingPhoto && photoPreview ? (
+          <img src={photoPreview} alt="Selected Form-45 preview" />
+        ) : uploadedPreview ? (
+          <img src={uploadedPreview} alt="Uploaded Form-45 preview" />
+        ) : (
+          <Icon name="camera" size={28} />
+        )}
+        <span>{form45Status.label === "Not attached" ? "Choose photo" : "Replace photo"}</span>
       </button>
       <p className="agent-help">JPEG, PNG, or WebP, up to 8 MB.</p>
       {pendingPhoto ? (
@@ -1058,7 +1059,7 @@ export function AgentSubmitVotesPage() {
                 disabled={uploadingPhoto}
                 onClick={() => void uploadPhoto(uploadTargetId, pendingPhoto)}
               >
-                {uploadingPhoto ? "Uploading…" : "Upload Form-45"}
+                {uploadingPhoto ? "Uploading…" : form45Status.label === "Not attached" ? "Upload Form-45" : "Replace photo"}
               </button>
             ) : (
               <p className="agent-help">This photo is attached when the final station result is accepted. It is not sent with new vote counts.</p>
@@ -1084,43 +1085,6 @@ export function AgentSubmitVotesPage() {
           {photoMessage}
         </p>
       ) : null}
-      {counting?.finalStationResultAccepted ? (
-        <form
-          className="agent-preview"
-          onSubmit={(event) => {
-            event.preventDefault();
-            void submitFigures();
-          }}
-        >
-          <p className="agent-card-copy">Enter the figures printed on Form-45. The photo is not read automatically. Excluded ballots are only the excluded figure on the form.</p>
-          <label className="agent-vote-field agent-vote-field-sm">
-            <span>Valid candidate votes</span>
-            <input inputMode="numeric" value={form45Valid} onChange={(event) => setForm45Valid(event.target.value.replace(/[^\d]/g, ""))} />
-          </label>
-          <label className="agent-vote-field agent-vote-field-sm">
-            <span>Excluded ballots</span>
-            <input inputMode="numeric" value={form45Excluded} onChange={(event) => setForm45Excluded(event.target.value.replace(/[^\d]/g, ""))} />
-          </label>
-          <label className="agent-vote-field agent-vote-field-sm">
-            <span>Votes polled</span>
-            <input inputMode="numeric" value={form45Polled} onChange={(event) => setForm45Polled(event.target.value.replace(/[^\d]/g, ""))} />
-          </label>
-          {figureError ? (
-            <p className="agent-error" role="alert">
-              {figureError}
-            </p>
-          ) : null}
-          {figureMessage ? (
-            <p className="agent-ok" role="status">
-              {figureMessage}
-            </p>
-          ) : null}
-          {counting.mismatch ? <p className="agent-error">Reported candidate votes and the Form-45 figures do not match. Both records are kept.</p> : null}
-          <button type="submit" className="button secondary">
-            Record Form-45 figures
-          </button>
-        </form>
-      ) : null}
     </section>
   );
 
@@ -1131,6 +1095,133 @@ export function AgentSubmitVotesPage() {
   const stationNumber = counting?.pollingStationNumber || assignment?.pollingStation.stationNumber || "";
   const stationName = counting?.pollingStationName || assignment?.pollingStation.name || "";
   const assignedCandidate = counting?.assignedCandidate || candidate?.candidateName || "";
+  const correctionPanel = counting?.canCorrect ? (
+    <section className="agent-correction" aria-label="Correct Result">
+      {correctMessage ? (
+        <p className="agent-ok" role="status">
+          {correctMessage}
+        </p>
+      ) : null}
+      {correctStep === "confirm" ? (
+        <>
+          <dl className="agent-preview-facts">
+            <div>
+              <dt>Polling station</dt>
+              <dd>
+                {counting.pollingStationNumber} · {counting.pollingStationName}
+              </dd>
+            </div>
+            <div>
+              <dt>Contestant</dt>
+              <dd>{correctionRows.find((row) => row.id === correctContestantId)?.displayName}</dd>
+            </div>
+            <div>
+              <dt>Current vote count</dt>
+              <dd>{voteText(correctionRows.find((row) => row.id === correctContestantId)?.cumulativeVotes)}</dd>
+            </div>
+            <div>
+              <dt>Corrected total</dt>
+              <dd>{correctedVotes}</dd>
+            </div>
+            <div>
+              <dt>Difference</dt>
+              <dd>{Number(correctedVotes) - (correctionRows.find((row) => row.id === correctContestantId)?.cumulativeVotes ?? 0)}</dd>
+            </div>
+            <div>
+              <dt>Reason</dt>
+              <dd>{correctReason}</dd>
+            </div>
+          </dl>
+          {correctError ? <p className="agent-error" role="alert">{correctError}</p> : null}
+          <div className="agent-actions">
+            <button type="button" className="button secondary" onClick={() => setCorrectStep("form")} disabled={correcting}>Back</button>
+            <button type="button" className="button primary" onClick={() => void onCorrectConfirm()} disabled={correcting}>
+              {correcting ? "Saving correction…" : "Save Correction"}
+            </button>
+          </div>
+        </>
+      ) : correctStep === "form" ? (
+        <>
+          <label className="agent-station-select">
+            <span>Contestant</span>
+            <select value={correctContestantId} onChange={(event) => setCorrectContestantId(event.target.value)}>
+              <option value="">Select a contestant</option>
+              {correctionRows
+                .filter((row) => row.cumulativeVotes !== null)
+                .map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {row.ballotNumber ?? "—"}. {row.displayName} · {voteText(row.cumulativeVotes)}
+                  </option>
+                ))}
+            </select>
+          </label>
+          {correctContestantId ? (
+            <p className="agent-card-copy">
+              Current vote count: <strong>{voteText(correctionRows.find((row) => row.id === correctContestantId)?.cumulativeVotes)}</strong>
+            </p>
+          ) : null}
+          <label className="agent-vote-field agent-vote-field-sm">
+            <span>Corrected total</span>
+            <input
+              inputMode="numeric"
+              pattern="[0-9]*"
+              value={correctedVotes}
+              onChange={(event) => {
+                setCorrectedVotes(event.target.value.replace(/[^\d]/g, ""));
+                setCorrectFieldError("");
+              }}
+              aria-invalid={Boolean(correctFieldError)}
+            />
+          </label>
+          <label className="agent-station-select">
+            <span>Reason for correction</span>
+            <textarea
+              rows={3}
+              value={correctReason}
+              onChange={(event) => {
+                setCorrectReason(event.target.value);
+                setCorrectFieldError("");
+              }}
+            />
+          </label>
+          {correctFieldError ? <p className="agent-error" role="alert">{correctFieldError}</p> : null}
+          {correctError ? <p className="agent-error" role="alert">{correctError}</p> : null}
+          <div className="agent-inline-actions">
+            <button
+              type="button"
+              className="button secondary"
+              onClick={() => {
+                setCorrectStep("idle");
+                setCorrectedVotes("");
+                setCorrectReason("");
+                setCorrectFieldError("");
+              }}
+            >
+              Cancel
+            </button>
+            <button type="button" className="button primary" onClick={() => void onCorrectConfirm()} disabled={correcting}>
+              {correcting ? "Saving correction…" : "Save Correction"}
+            </button>
+          </div>
+        </>
+      ) : (
+        <button
+          type="button"
+          className="button secondary agent-primary-btn"
+          onClick={() => {
+            setCorrectStep("form");
+            setCorrectContestantId("");
+            setCorrectedVotes("");
+            setCorrectError("");
+          }}
+          disabled={step === "review" || submitting}
+        >
+          {counting.finalStationResultAccepted ? "Correct Result" : "Correct Count"}
+        </button>
+      )}
+    </section>
+  ) : null;
+
   const metaLine = reportMeta(
     electionTitle,
     stationName,
@@ -1178,7 +1269,7 @@ export function AgentSubmitVotesPage() {
                 <strong>{counting.registeredVoters}</strong>
               </span>
             ) : null}
-            <span className={`agent-pill${form45Status.tone ? ` ${form45Status.tone}` : ""}${form45Status.label === "Uploaded" ? " is-ok" : ""}`}>
+            <span className={`agent-pill${form45Status.tone ? ` ${form45Status.tone}` : ""}${form45Status.label === "Attached" ? " is-ok" : ""}`}>
               <span>Form-45</span>
               <strong>{form45Status.label}</strong>
             </span>
@@ -1197,9 +1288,9 @@ export function AgentSubmitVotesPage() {
           ) : null}
           <div className="agent-desk-grid">
             <div className="agent-desk-main">
-            <section className={`agent-card agent-card-primary${blockReason && blockReason !== countingError ? " agent-state-card" : ""}`} aria-labelledby="vote-reporting-title">
+            <section className={`agent-card agent-card-primary${votesLocked ? " agent-card-final" : ""}${blockReason && blockReason !== countingError ? " agent-state-card" : ""}`} aria-labelledby="vote-reporting-title">
               <div className="agent-card-head">
-                <h2 id="vote-reporting-title">{canEnterVotes ? "Add new votes" : "Votes"}</h2>
+                <h2 id="vote-reporting-title">{canEnterVotes ? "Add new votes" : votesLocked ? "Final Station Results" : "Votes"}</h2>
                 {counting && !blockReason ? (
                   <span className={`agent-status ${countingStatusTone(counting.countingStatus)}`}>{counting.countingStatusLabel}</span>
                 ) : null}
@@ -1231,32 +1322,29 @@ export function AgentSubmitVotesPage() {
               ) : null}
               {votesLocked && !blockReason ? (
                 <>
-                  <p className="agent-block">
-                    {counting?.finalStationResultAccepted
-                      ? "A final station result is accepted. New votes stay locked. Earlier submissions stay in the list below."
-                      : "Counting is finished for this station. New votes stay locked. You can still add the Form-45 photo or request a correction below."}
-                  </p>
-                  {contestantRows.length ? (
-                    <div className="agent-history-table-wrap">
-                      <table className="addition-review">
-                        <caption>Accepted totals</caption>
-                        <thead>
-                          <tr>
-                            <th>Contestant</th>
-                            <th>Accepted votes</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {contestantRows.map((row) => (
-                            <tr key={row.id}>
-                              <td>{row.ballotNumber ?? "—"}. {row.displayName} · {affiliationText(row)}{row.symbol ? ` · ${row.symbol}` : ""}</td>
-                              <td>{voteText(row.cumulativeVotes)}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                  <p className="agent-final-note">New vote additions stay locked.</p>
+                  {finalResultRows.length ? (
+                    <ul className="final-results">
+                      {finalResultRows.map((row) => {
+                        const own = row.affiliation === "OWN_PARTY" || row.id === counting?.ownContestantId;
+                        const detail = [affiliationText(row), row.symbol].filter(Boolean).join(" · ");
+                        return (
+                          <li key={row.id} className={own ? "is-own" : undefined}>
+                            <div className="final-result-name">
+                              <strong>{row.displayName}</strong>
+                              {detail ? <small>{detail}</small> : null}
+                            </div>
+                            <div className="final-result-votes">
+                              <strong>{voteText(row.votes)}</strong>
+                              <span>{percentText(row.votes, row.share, finalResultTotal)}</span>
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
                   ) : null}
+                  <p className="final-results-total"><span>Total reported votes</span><strong>{finalResultRows.length ? finalResultTotal : "—"}</strong></p>
+                  {correctionPanel}
                 </>
               ) : null}
               {canEnterVotes ? (
@@ -1324,7 +1412,7 @@ export function AgentSubmitVotesPage() {
                 <h2 id="complete-counting-title">Complete Counting</h2>
                 <p className="agent-card-copy">
                   {counting.countingStatus === "COMPLETED"
-                    ? "Counting is completed. Ordinary vote additions stay locked. Form-45 can still be uploaded, and an authorized correction remains separate from adding votes."
+                    ? "Counting is complete. Additions stay locked."
                     : `Current status: ${counting.countingStatusLabel}. Marking counting complete locks ordinary vote additions. It does not upload Form-45 or certify the result.`}
                 </p>
                 {counting.canComplete ? (
@@ -1337,17 +1425,6 @@ export function AgentSubmitVotesPage() {
                     Mark Counting Complete
                   </button>
                 ) : null}
-              </section>
-            ) : null}
-            {acceptedReview?.alreadyAccepted ? (
-              <section className="agent-card" aria-labelledby="accepted-final-title">
-                <div className="agent-card-head">
-                  <h2 id="accepted-final-title">Accepted final station result</h2>
-                </div>
-                <p className="agent-card-copy">
-                  These are the accepted cumulative totals. They were not added again. Further vote additions are locked.
-                </p>
-                <FinalContestantTable review={acceptedReview} />
               </section>
             ) : null}
             {stationHistory.length ? (
@@ -1372,146 +1449,7 @@ export function AgentSubmitVotesPage() {
                   </li>
                 ))}
               </ul>
-              {counting?.canCorrect ? (
-                <section className="agent-correction" aria-labelledby="agent-correct-title">
-                  <div className="agent-card-head">
-                    <h3 id="agent-correct-title">Correct Result</h3>
-                  </div>
-                  <p className="agent-card-copy">
-                    {counting?.finalStationResultAccepted
-                      ? "Request a correction to one contestant on the accepted final result. Your party admin must approve it. This does not add votes."
-                      : "Correct one contestant's accepted cumulative count. This is separate from adding newly counted votes."}
-                  </p>
-                  {correctMessage ? (
-                    <p className="agent-ok" role="status">
-                      {correctMessage}
-                    </p>
-                  ) : null}
-                  {correctStep === "confirm" ? (
-                    <>
-                      <dl className="agent-preview-facts">
-                        <div>
-                          <dt>Polling station</dt>
-                          <dd>
-                            {counting?.pollingStationNumber} · {counting?.pollingStationName}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Contestant</dt>
-                          <dd>{correctionRows.find((row) => row.id === correctContestantId)?.displayName}</dd>
-                        </div>
-                        <div>
-                          <dt>Previous accepted count</dt>
-                          <dd>{voteText(correctionRows.find((row) => row.id === correctContestantId)?.cumulativeVotes)}</dd>
-                        </div>
-                        <div>
-                          <dt>Proposed corrected count</dt>
-                          <dd>{correctedVotes}</dd>
-                        </div>
-                        <div>
-                          <dt>Difference</dt>
-                          <dd>
-                            {Number(correctedVotes) - (correctionRows.find((row) => row.id === correctContestantId)?.cumulativeVotes ?? 0)}
-                          </dd>
-                        </div>
-                        <div>
-                          <dt>Reason</dt>
-                          <dd>{correctReason}</dd>
-                        </div>
-                      </dl>
-                      {correctError ? (
-                        <p className="agent-error" role="alert">
-                          {correctError}
-                        </p>
-                      ) : null}
-                      <div className="agent-actions">
-                        <button type="button" className="button secondary" onClick={() => setCorrectStep("form")} disabled={correcting}>
-                          Back
-                        </button>
-                        <button type="button" className="button primary" onClick={() => void onCorrectConfirm()} disabled={correcting}>
-                          {correcting ? "Submitting correction…" : "Confirm correction"}
-                        </button>
-                      </div>
-                    </>
-                  ) : correctStep === "form" ? (
-                    <>
-                      <label className="agent-station-select">
-                        <span>Contestant</span>
-                        <select value={correctContestantId} onChange={(event) => setCorrectContestantId(event.target.value)}>
-                          <option value="">Select a contestant</option>
-                          {correctionRows
-                            .filter((row) => row.cumulativeVotes !== null)
-                            .map((row) => (
-                              <option key={row.id} value={row.id}>
-                                {row.ballotNumber ?? "—"}. {row.displayName} · {voteText(row.cumulativeVotes)}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
-                      <label className="agent-vote-field agent-vote-field-sm">
-                        <span>Corrected cumulative votes</span>
-                        <input
-                          inputMode="numeric"
-                          pattern="[0-9]*"
-                          value={correctedVotes}
-                          onChange={(event) => {
-                            setCorrectedVotes(event.target.value.replace(/[^\d]/g, ""));
-                            setCorrectFieldError("");
-                          }}
-                          aria-invalid={Boolean(correctFieldError)}
-                        />
-                      </label>
-                      <label className="agent-station-select">
-                        <span>Reason for correction</span>
-                        <textarea
-                          rows={3}
-                          value={correctReason}
-                          onChange={(event) => {
-                            setCorrectReason(event.target.value);
-                            setCorrectFieldError("");
-                          }}
-                        />
-                      </label>
-                      {correctFieldError ? (
-                        <p className="agent-error" role="alert">
-                          {correctFieldError}
-                        </p>
-                      ) : null}
-                      <div className="agent-inline-actions">
-                        <button
-                          type="button"
-                          className="button secondary"
-                          onClick={() => {
-                            setCorrectStep("idle");
-                            setCorrectedVotes("");
-                            setCorrectReason("");
-                            setCorrectFieldError("");
-                          }}
-                        >
-                          Cancel
-                        </button>
-                        <button type="button" className="button primary" onClick={onCorrectReview}>
-                          Review correction
-                        </button>
-                      </div>
-                    </>
-                  ) : (
-                    <button
-                      type="button"
-                      className="button secondary agent-primary-btn"
-                      onClick={() => {
-                        setCorrectStep("form");
-                        setCorrectContestantId("");
-                        setCorrectedVotes("");
-                        setCorrectError("");
-                      }}
-                      disabled={step === "review" || submitting}
-                    >
-                      {counting?.finalStationResultAccepted ? "Request final correction" : "Correct Count"}
-                    </button>
-                  )}
-                </section>
-              ) : null}
+              {!votesLocked ? correctionPanel : null}
             </section>
             ) : null}
           </div>

@@ -158,21 +158,25 @@ async function main() {
     const finalized = await axios.post(`${baseURL}/agents/results/final-review`, {
       assignmentId: assignment.id, expectedResultId: review.data.provisionalResultId, expectedVersion: review.data.provisionalVersion, idempotencyKey: `final-${suffix}`,
     }, { headers });
-    const requested = await axios.post(`${baseURL}/agents/results/final-corrections`, {
+    const applied = await axios.post(`${baseURL}/agents/results/final-corrections`, {
       assignmentId: assignment.id, contestantId: rows[0].id, correctedVotes: 22, reason: 'Final recount of one bundle', idempotencyKey: `freq-${suffix}`,
     }, { headers });
-    const agentApply = await axios.post(`${baseURL}/results/final-corrections/${requested.data.id}/apply`, { idempotencyKey: `agent-apply-${suffix}` }, { headers, validateStatus: () => true });
-    const candidateApply = await axios.post(`${baseURL}/results/final-corrections/${requested.data.id}/apply`, { idempotencyKey: `cand-apply-${suffix}` }, { headers: { Authorization: `Bearer ${candidateToken}` }, validateStatus: () => true });
-    record('Only a party admin can approve a final correction', agentApply.status === 403 && candidateApply.status === 403);
-    const applyKey = `apply-${suffix}`;
-    const applied = await axios.post(`${baseURL}/results/final-corrections/${requested.data.id}/apply`, { idempotencyKey: applyKey }, { headers: { Authorization: `Bearer ${adminToken}` } });
-    const again = await axios.post(`${baseURL}/results/final-corrections/${requested.data.id}/apply`, { idempotencyKey: applyKey }, { headers: { Authorization: `Bearer ${adminToken}` }, validateStatus: () => true });
-    const third = await axios.post(`${baseURL}/results/final-corrections/${requested.data.id}/apply`, { idempotencyKey: `apply-2-${suffix}` }, { headers: { Authorization: `Bearer ${adminToken}` }, validateStatus: () => true });
+    const candidateApply = await axios.post(`${baseURL}/agents/results/final-corrections`, {
+      assignmentId: assignment.id, contestantId: rows[0].id, correctedVotes: 1, reason: 'Not allowed', idempotencyKey: `cand-final-${suffix}`,
+    }, { headers: { Authorization: `Bearer ${candidateToken}` }, validateStatus: () => true });
+    const removedApproval = await axios.post(`${baseURL}/results/final-corrections/${applied.data.submissionId}/apply`, { idempotencyKey: `agent-apply-${suffix}` }, { headers: { Authorization: `Bearer ${adminToken}` }, validateStatus: () => true });
+    record('A candidate cannot correct the final result and approval is no longer available', candidateApply.status === 403 && removedApproval.status === 404);
+    const again = await axios.post(`${baseURL}/agents/results/final-corrections`, {
+      assignmentId: assignment.id, contestantId: rows[0].id, correctedVotes: 22, reason: 'Final recount of one bundle', idempotencyKey: `freq-${suffix}`,
+    }, { headers, validateStatus: () => true });
+    const third = await axios.post(`${baseURL}/agents/results/final-corrections`, {
+      assignmentId: assignment.id, contestantId: rows[0].id, correctedVotes: 21, reason: 'Another recount', idempotencyKey: `freq-${suffix}`,
+    }, { headers, validateStatus: () => true });
     const finals = await prisma.resultSubmission.findMany({ where: { pollingStationId: station.id, reportKind: 'STATION_COMPLETE_RESULT' }, orderBy: { version: 'asc' }, include: { voteEntries: true } });
     const latestFinal = finals[finals.length - 1];
     const comparison = await axios.get(`${baseURL}/results/comparison/contests/${contest.id}/stations`, { headers: { Authorization: `Bearer ${adminToken}` } });
     const stationRow = (comparison.data.stations as { pollingStationId: string; ownVotes?: number | null; ownVoteShare?: string | null }[]).find((row) => row.pollingStationId === station.id);
-    record('Approval creates a new final version and keeps the original', applied.status === 201 && finals.length === 2 && finals[0].isLatestAccepted === false && latestFinal.version === 2 && latestFinal.voteEntries.find((entry) => entry.contestCandidateId === rows[1].id)?.votesReceived === 10);
+    record('A direct correction creates a new final version and keeps the original', applied.status === 201 && applied.data.replayed === false && finals.length === 2 && finals[0].isLatestAccepted === false && latestFinal.version === 2 && latestFinal.voteEntries.find((entry) => entry.contestCandidateId === rows[1].id)?.votesReceived === 10);
     record('The corrected share is used once', stationRow?.ownVotes === 22 && stationRow.ownVoteShare === '68.75', JSON.stringify(stationRow));
     record('Applying the same correction again does not create another version', again.data.replayed === true && third.status === 409 && (await prisma.resultSubmission.count({ where: { pollingStationId: station.id, reportKind: 'STATION_COMPLETE_RESULT' } })) === 2);
     record('Finalization itself did not add the provisional total twice', finalized.data.totalValidCandidateVotes === 35);

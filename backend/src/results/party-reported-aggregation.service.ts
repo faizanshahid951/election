@@ -287,7 +287,7 @@ export class PartyReportedAggregationService {
     contestCandidateId: string,
     candidateName: string,
   ) {
-    const [links, submissions, assignments, countingStates] = await Promise.all([
+    const [links, submissions, assignments, countingStates, finalEvidence] = await Promise.all([
       this.prisma.stationContestLink.findMany({
         where: { contestId: contest.id },
         include: { pollingStation: true },
@@ -303,7 +303,7 @@ export class PartyReportedAggregationService {
           voteEntries: true,
           submittingUser: { select: { id: true, fullName: true } },
           pollingStation: { select: { id: true, stationNumber: true, name: true } },
-          evidenceFiles: { select: { id: true } },
+          evidenceFiles: { select: { id: true, createdAt: true } },
         },
       }),
       this.prisma.pollingAgentAssignment.findMany({
@@ -312,6 +312,22 @@ export class PartyReportedAggregationService {
       }),
       this.prisma.stationCountingState.findMany({
         where: { organizationId, contestId: contest.id },
+      }),
+      this.prisma.resultSubmission.findMany({
+        where: {
+          organizationId,
+          contestId: contest.id,
+          reportKind: ResultReportKind.STATION_COMPLETE_RESULT,
+          isLatestAccepted: true,
+        },
+        select: {
+          id: true,
+          pollingStationId: true,
+          evidenceStatus: true,
+          verificationStatus: true,
+          evidenceFiles: { select: { id: true, createdAt: true } },
+          voteEntries: { select: { contestCandidateId: true, votesReceived: true } },
+        },
       }),
     ]);
     const countingByStation = new Map(countingStates.map((row) => [row.pollingStationId, row]));
@@ -324,7 +340,8 @@ export class PartyReportedAggregationService {
     const byStation = new Map<string, (typeof submissions)[number]>();
     const evidenceByStation = new Map<string, boolean>();
     const additionsByStation = new Map<string, number>();
-    const evidenceFilesByStation = new Map<string, { id: string; submissionId: string }[]>();
+    const evidenceFilesByStation = new Map<string, { id: string; submissionId: string; createdAt: string | null }[]>();
+    const finalByStation = new Map(finalEvidence.map((row) => [row.pollingStationId, row]));
     for (const row of submissions) {
       if (row.numericalStatus !== NumericalStatus.REJECTED_VALIDATION_FAILED) {
         additionsByStation.set(row.pollingStationId, (additionsByStation.get(row.pollingStationId) || 0) + 1);
@@ -334,7 +351,9 @@ export class PartyReportedAggregationService {
       }
       if (row.evidenceFiles.length) {
         const files = evidenceFilesByStation.get(row.pollingStationId) || [];
-        for (const file of row.evidenceFiles) files.push({ id: file.id, submissionId: row.id });
+        for (const file of row.evidenceFiles) {
+          files.push({ id: file.id, submissionId: row.id, createdAt: file.createdAt.toISOString() });
+        }
         evidenceFilesByStation.set(row.pollingStationId, files);
       }
       if (!row.isLatestAccepted) continue;
@@ -342,6 +361,17 @@ export class PartyReportedAggregationService {
       if (!existing || row.submissionTime > existing.submissionTime) {
         byStation.set(row.pollingStationId, row);
       }
+    }
+    for (const row of finalEvidence) {
+      if (row.evidenceStatus !== EvidenceStatus.EVIDENCE_ATTACHED && !row.evidenceFiles.length) continue;
+      evidenceByStation.set(row.pollingStationId, true);
+      const files = evidenceFilesByStation.get(row.pollingStationId) || [];
+      for (const file of row.evidenceFiles) {
+        if (!files.some((existing) => existing.id === file.id)) {
+          files.push({ id: file.id, submissionId: row.id, createdAt: file.createdAt.toISOString() });
+        }
+      }
+      evidenceFilesByStation.set(row.pollingStationId, files);
     }
     const halqa = `${contest.constituency.code} · ${contest.constituency.name}`;
     const candidateById = new Map((contest.candidates || []).map((row) => [row.id, row]));
@@ -352,27 +382,45 @@ export class PartyReportedAggregationService {
       const submission = byStation.get(link.pollingStationId);
       const counting = countingByStation.get(link.pollingStationId);
       const countingStatus = counting?.status || (submission ? CountingStatus.IN_PROGRESS : CountingStatus.NOT_STARTED);
+      const final = finalByStation.get(link.pollingStationId);
+      const stationFiles = evidenceFilesByStation.get(link.pollingStationId) || [];
+      const evidenceAttached = evidenceByStation.get(link.pollingStationId);
+      const verificationStatus = final?.verificationStatus ?? submission?.verificationStatus ?? null;
+      const finalContestants = (final?.voteEntries || []).reduce<{ contestantId: string; name: string; party: string; votes: number; isOwn: boolean }[]>((rows, entry) => {
+        if (!entry.contestCandidateId || rows.some((row) => row.contestantId === entry.contestCandidateId)) return rows;
+        const candidate = candidateById.get(entry.contestCandidateId);
+        rows.push({
+          contestantId: entry.contestCandidateId,
+          name: candidate?.candidateName || 'Contestant',
+          party: candidate?.partyName || '',
+          votes: entry.votesReceived,
+          isOwn: entry.contestCandidateId === contestCandidateId,
+        });
+        return rows;
+      }, []);
+      const finalOwnVotes = finalContestants.filter((row) => row.isOwn).reduce((total, row) => total + row.votes, 0);
       if (!submission) {
         return {
           pollingStationId: link.pollingStationId,
           stationNumber: link.pollingStation.stationNumber,
           name: link.pollingStation.name,
           area: link.pollingStation.area,
-          reportingStatus: 'pending' as const,
-          votes: null as number | null,
+          reportingStatus: finalContestants.length ? ('reported' as const) : ('pending' as const),
+          votes: finalContestants.length ? finalOwnVotes : null,
           registeredVoters,
           assignedAgent,
-          contestants: [] as { contestantId: string; name: string; party: string; votes: number; isOwn: boolean }[],
+          contestants: finalContestants,
           acceptedAdditions: 0,
-          photoStatus: 'Photo Pending',
-          form45EvidenceStatus: 'Form-45 Pending',
+          photoStatus: evidenceAttached ? 'Photo Attached' : 'Photo Pending',
+          form45EvidenceStatus: evidenceAttached ? 'Form-45 Attached' : 'Form-45 Pending',
           countingStatus,
           countingStatusLabel: countingLabel(countingStatus),
-          verificationStatus: null as string | null,
-          verificationStatusLabel: null as string | null,
+          verificationStatus,
+          verificationStatusLabel: verificationStatus ? verificationLabel(verificationStatus) : null,
           submittedAt: null as string | null,
           submissionId: null as string | null,
-          evidenceFiles: [] as { id: string; submissionId: string }[],
+          reviewSubmissionId: final?.id ?? null,
+          evidenceFiles: stationFiles,
           agentName: assignedAgents.join(', ') || '—',
           candidateName,
           halqa,
@@ -380,9 +428,9 @@ export class PartyReportedAggregationService {
         };
       }
       const ownEntries = submission.voteEntries.filter((entry) => entry.contestCandidateId === contestCandidateId);
-      const votes = ownEntries.length ? ownEntries.reduce((total, entry) => total + entry.votesReceived, 0) : null;
+      let votes = ownEntries.length ? ownEntries.reduce((total, entry) => total + entry.votesReceived, 0) : null;
       const seenContestants = new Set<string>();
-      const contestants = [];
+      let contestants = [];
       for (const entry of submission.voteEntries) {
         if (!entry.contestCandidateId || seenContestants.has(entry.contestCandidateId)) continue;
         seenContestants.add(entry.contestCandidateId);
@@ -395,7 +443,10 @@ export class PartyReportedAggregationService {
           isOwn: entry.contestCandidateId === contestCandidateId,
         });
       }
-      const evidenceAttached = evidenceByStation.get(link.pollingStationId);
+      if (finalContestants.length) {
+        contestants = finalContestants;
+        votes = finalContestants.some((row) => row.isOwn) ? finalOwnVotes : null;
+      }
       return {
         pollingStationId: link.pollingStationId,
         stationNumber: link.pollingStation.stationNumber,
@@ -411,11 +462,12 @@ export class PartyReportedAggregationService {
         form45EvidenceStatus: evidenceAttached ? 'Form-45 Attached' : 'Form-45 Pending',
         countingStatus,
         countingStatusLabel: countingLabel(countingStatus),
-        verificationStatus: submission.verificationStatus,
-        verificationStatusLabel: verificationLabel(submission.verificationStatus),
+        verificationStatus,
+        verificationStatusLabel: verificationLabel(verificationStatus),
         submittedAt: submission.submissionTime.toISOString(),
         submissionId: submission.id,
-        evidenceFiles: evidenceFilesByStation.get(link.pollingStationId) || [],
+        reviewSubmissionId: final?.id ?? null,
+        evidenceFiles: stationFiles,
         agentName: submission.submittingUser?.fullName || assignedAgents.join(', ') || '—',
         candidateName,
         halqa,
@@ -429,10 +481,12 @@ export class PartyReportedAggregationService {
     const countingCompletedStations = stations.filter((row) => row.countingStatus === CountingStatus.COMPLETED).length;
     const form45Stations = stations.filter((row) => row.form45EvidenceStatus === 'Form-45 Attached').length;
     const verifiedStations = stations.filter((row) => row.verificationStatus === VerificationStatus.VERIFIED).length;
-    const tileStations = [...byStation.values()].map((row) => ({
-      verificationStatus: row.verificationStatus,
-      entries: row.voteEntries.map((entry) => ({ contestantId: entry.contestCandidateId, votes: entry.votesReceived })),
-    }));
+    const tileStations = stations
+      .filter((row) => row.contestants.length)
+      .map((row) => ({
+        verificationStatus: row.verificationStatus,
+        entries: row.contestants.map((entry) => ({ contestantId: entry.contestantId, votes: entry.votes })),
+      }));
     const tile = constituencyTile(contestCandidateId, tileStations);
     const names: Record<string, string> = {};
     for (const candidate of contest.candidates || []) names[candidate.id] = candidate.candidateName;
@@ -544,7 +598,8 @@ function countingLabel(status: CountingStatus) {
   return 'Not Started';
 }
 
-function verificationLabel(status: VerificationStatus) {
+function verificationLabel(status: VerificationStatus | null) {
+  if (!status) return null;
   if (status === VerificationStatus.VERIFIED) return 'Verified';
   if (status === VerificationStatus.DISPUTED) return 'Disputed';
   return 'Pending Review';
