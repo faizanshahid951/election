@@ -2,7 +2,6 @@ import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "re
 import { Link } from "react-router-dom";
 import { AddStationForm } from "./AddStationForm";
 import { api, authStorage } from "./api";
-import { useCandidateContest } from "./candidateContest";
 import { filterStations, stationReportingProgress } from "./stationFilters";
 import type { StationContestOption } from "./stationFormOptions";
 import { EmptyState, SetupPager } from "./ui";
@@ -62,7 +61,6 @@ export function StationWorkspace({
 }) {
   const user = authStorage.getUser();
   const isCandidate = user?.role === "CANDIDATE";
-  const selection = useCandidateContest();
   const [contexts, setContexts] = useState<Context[]>([]),
     [id, select] = useState(""),
     [error, setError] = useState("");
@@ -73,8 +71,10 @@ export function StationWorkspace({
       .then((rows: Context[]) => {
         if (live) {
           setContexts(rows);
-          const assigned = isCandidate ? selection?.contestId || "" : user?.candidateProfile?.assignedContestId;
-          select((assigned && rows.some((row) => row.id === assigned) ? assigned : isCandidate ? "" : rows[0]?.id) || "");
+          if (!isCandidate) {
+            const assigned = user?.candidateProfile?.assignedContestId;
+            select((assigned && rows.some((row) => row.id === assigned) ? assigned : rows[0]?.id) || "");
+          }
           if (!rows.length) setError("No authorized contests are available.");
         }
       })
@@ -84,7 +84,27 @@ export function StationWorkspace({
     return () => {
       live = false;
     };
-  }, [isCandidate, selection?.contestId, user?.candidateProfile?.assignedContestId]);
+  }, [isCandidate, user?.candidateProfile?.assignedContestId]);
+  useEffect(() => {
+    if (!isCandidate || !selectedStationId || !contexts.length) return undefined;
+    let live = true;
+    void (async () => {
+      for (const contest of contexts) {
+        const data = await api.get(`/polling/contests/${contest.id}`);
+        if (!live) return;
+        if ((data.stations || []).some((row: { id: string }) => row.id === selectedStationId)) {
+          select(contest.id);
+          return;
+        }
+      }
+      if (live) select("");
+    })().catch(() => {
+      if (live) select("");
+    });
+    return () => {
+      live = false;
+    };
+  }, [contexts, isCandidate, selectedStationId]);
   const active = contexts.find((c) => c.id === id);
   const setup = user?.role === "SUPER_ADMIN" && !teams;
   const electionChoices = [...new Map(contexts.map((row) => {
@@ -94,6 +114,37 @@ export function StationWorkspace({
   const seatChoices = contexts.filter((row) => row.constituency.election.id === active?.constituency.election.id);
   const uniqueSeats = [...new Map(seatChoices.map((row) => [row.constituency.id, row])).values()];
   const contestChoices = contexts.filter((row) => row.constituency.id === active?.constituency.id);
+  if (isCandidate) {
+    return (
+      <div className="station-workspace candidate-stations">
+        {!selectedStationId ? (
+          <div className="ops-page-title">
+            <div>
+              <h1>Polling Stations</h1>
+            </div>
+          </div>
+        ) : null}
+        {error ? <p role="status">{error}</p> : null}
+        {selectedStationId ? (
+          id && active ? (
+            <StationPanel
+              key={id}
+              context={active}
+              contests={contexts}
+              onSelect={select}
+              teams={teams}
+              stationMode={stationMode}
+              selectedStationId={selectedStationId}
+            />
+          ) : (
+            <p role="status">{contexts.length ? "Loading…" : error || "This station is not in an assigned halqa."}</p>
+          )
+        ) : (
+          <CandidateStationBoard contexts={contexts} />
+        )}
+      </div>
+    );
+  }
   return (
     <div className={`station-workspace ${isCandidate ? "candidate-stations" : ""}`}>
       {!setup && !(isCandidate && selectedStationId) ? <div className="ops-page-title">
@@ -176,6 +227,213 @@ export function StationWorkspace({
     </div>
   );
 }
+type CandidateStationRow = Station & {
+  contestId: string;
+  electionId: string;
+  electionTitle: string;
+  halqa: string;
+  reportingStatus: "reported" | "pending";
+  votes: number | null;
+  photoStatus: string;
+};
+
+function StationSummary({ stations }: { stations: { assignments: { id: string }[] }[] }) {
+  const total = stations.length;
+  const assignedStations = stations.filter((row) => row.assignments.length > 0).length;
+  const unassignedStations = stations.filter((row) => row.assignments.length === 0).length;
+  const activeAssignments = stations.reduce((count, row) => count + row.assignments.length, 0);
+  const cards = [
+    [total, "Total Polling Stations"],
+    [assignedStations, "Assigned Stations"],
+    [unassignedStations, "Unassigned Stations"],
+    [activeAssignments, "Active Assignments"],
+  ] as const;
+  return (
+    <div className="station-summary">
+      {cards.map(([value, label]) => (
+        <article key={label} className="setup-stat">
+          <span>{label}</span>
+          <strong>{value}</strong>
+        </article>
+      ))}
+    </div>
+  );
+}
+
+function halqaLabel(row: Context) {
+  const typeName = row.constituency.electionType?.name;
+  return [row.constituency.code, row.constituency.name, typeName].filter(Boolean).join(" · ");
+}
+
+function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
+  const [rows, setRows] = useState<CandidateStationRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [electionId, setElectionId] = useState("all");
+  const [contestId, setContestId] = useState("all");
+  const [query, setQuery] = useState("");
+  const [reporting, setReporting] = useState<"all" | "reported" | "pending">("all");
+  const [coverage, setCoverage] = useState<"all" | "assigned" | "unassigned">("all");
+  const [page, setPage] = useState(1);
+  const contestKey = contexts.map((row) => row.id).join(",");
+
+  useEffect(() => {
+    let live = true;
+    if (!contexts.length) {
+      setRows([]);
+      setLoading(false);
+      return undefined;
+    }
+    setLoading(true);
+    void Promise.all(
+      contexts.map(async (contest) => {
+        const [roster, reported] = await Promise.all([
+          api.get(`/polling/contests/${contest.id}`),
+          api.get(`/results/party-reported/contests/${contest.id}/stations`).catch(() => ({ stations: [] })),
+        ]);
+        const reports = new Map(
+          ((reported.stations || []) as { pollingStationId: string; votes?: number | null; reportingStatus?: string; form45EvidenceStatus?: string; photoStatus?: string }[]).map(
+            (row) => [row.pollingStationId, row],
+          ),
+        );
+        return ((roster.stations || []) as Station[]).map((station) => {
+          const report = reports.get(station.id);
+          return {
+            ...station,
+            contestId: contest.id,
+            electionId: contest.constituency.election.id,
+            electionTitle: contest.constituency.election.title,
+            halqa: halqaLabel(contest),
+            reportingStatus: report?.reportingStatus === "reported" ? ("reported" as const) : ("pending" as const),
+            votes: report && report.votes !== undefined ? report.votes : null,
+            photoStatus: report?.form45EvidenceStatus || report?.photoStatus || "Photo Pending",
+          };
+        });
+      }),
+    )
+      .then((groups) => {
+        if (live) {
+          setRows(groups.flat());
+          setError("");
+        }
+      })
+      .catch((err: unknown) => {
+        if (live) setError(err instanceof Error ? err.message : "Polling stations could not be loaded.");
+      })
+      .finally(() => {
+        if (live) setLoading(false);
+      });
+    return () => {
+      live = false;
+    };
+  }, [contestKey, contexts]);
+
+  const elections = [...new Map(contexts.map((row) => [row.constituency.election.id, row.constituency.election.title])).entries()];
+  const halqas = contexts.filter((row) => electionId === "all" || row.constituency.election.id === electionId);
+  const scoped = rows.filter((row) => {
+    if (electionId !== "all" && row.electionId !== electionId) return false;
+    if (contestId !== "all" && row.contestId !== contestId) return false;
+    return true;
+  });
+  const filtered = filterStations(scoped, query, reporting, coverage);
+  const pageSize = 20;
+  const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const currentPage = Math.min(page, pages);
+  const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+
+  return (
+    <>
+      <StationSummary stations={scoped} />
+      <section className="setup-panel station-setup-panel">
+      <div className="station-setup-toolbar">
+        <select
+          aria-label="Election"
+          value={electionId}
+          onChange={(event) => {
+            setElectionId(event.target.value);
+            setContestId("all");
+            setPage(1);
+          }}
+        >
+          <option value="all">All elections</option>
+          {elections.map(([id, title]) => (
+            <option key={id} value={id}>{title}</option>
+          ))}
+        </select>
+        <select
+          aria-label="Constituency"
+          value={halqas.some((row) => row.id === contestId) ? contestId : "all"}
+          onChange={(event) => {
+            setContestId(event.target.value);
+            setPage(1);
+          }}
+        >
+          <option value="all">All Halqas</option>
+          {halqas.map((row) => (
+            <option key={row.id} value={row.id}>{halqaLabel(row)}</option>
+          ))}
+        </select>
+        <input
+          aria-label="Search stations"
+          placeholder="Search by station number or name"
+          value={query}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setPage(1);
+          }}
+        />
+        <select aria-label="Reporting status" value={reporting} onChange={(event) => { setReporting(event.target.value as typeof reporting); setPage(1); }}>
+          <option value="all">All stations</option>
+          <option value="reported">Reported</option>
+          <option value="pending">Not reported</option>
+        </select>
+        <select aria-label="Agent coverage" value={coverage} onChange={(event) => { setCoverage(event.target.value as typeof coverage); setPage(1); }}>
+          <option value="all">All agents</option>
+          <option value="assigned">Assigned</option>
+          <option value="unassigned">Unassigned</option>
+        </select>
+      </div>
+      {error ? <p role="alert">{error}</p> : null}
+      {loading ? <p role="status">Loading…</p> : null}
+      {!loading && !filtered.length ? <EmptyState title="No matching stations" body="Adjust the election, halqa, or search." /> : null}
+      {visible.length ? (
+        <div className="setup-table-wrap">
+          <table className="setup-table">
+            <thead>
+              <tr>
+                <th>Station Number</th>
+                <th>Station Name</th>
+                <th>Constituency / Halqa</th>
+                <th>Assigned Polling Agent</th>
+                <th>Reported Votes</th>
+                <th>Reporting Status</th>
+                <th>Form-45</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {visible.map((row) => (
+                <tr key={`${row.contestId}:${row.id}`}>
+                  <td>{row.stationNumber}</td>
+                  <td><span className="setup-clip" title={row.name}>{row.name}</span></td>
+                  <td><span className="setup-clip" title={row.halqa}>{row.halqa}</span></td>
+                  <td>{row.assignments.length ? row.assignments.map((agent) => agent.user.fullName).join(", ") : "Unassigned"}</td>
+                  <td>{row.reportingStatus === "reported" && row.votes !== null ? row.votes : "—"}</td>
+                  <td>{row.reportingStatus === "reported" ? "Reported" : "Not reported"}</td>
+                  <td>{evidenceText(row.photoStatus)}</td>
+                  <td><Link className="button secondary small" to={`/candidate/stations/${row.id}`}>Open</Link></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {!loading && filtered.length ? <SetupPager page={currentPage} pages={pages} total={filtered.length} onPage={setPage} /> : null}
+    </section>
+    </>
+  );
+}
+
 function evidenceText(value?: string) {
   if (!value || value === "Photo Pending" || value === "Form-45 Pending" || value === "Pending") return "Not attached";
   if (value === "Photo Uploaded" || value === "Form-45 Attached" || value === "Attached" || value === "Form-45 Uploaded") return "Attached";
@@ -430,12 +688,14 @@ function StationPanel({
           ) : null}
         </div>
       ) : null}
-      {setup || partyView ? (
+      {setup ? (
         <article className="setup-stat station-setup-total">
           <span>Total Polling Stations</span>
           <strong>{stations.length}</strong>
         </article>
-      ) : (
+      ) : null}
+      {partyView ? <StationSummary stations={stations} /> : null}
+      {!setup && !partyView ? (
       <div className="ops-stat-grid four">
         {(
           [
@@ -451,7 +711,7 @@ function StationPanel({
           </div>
         ))}
       </div>
-      )}
+      ) : null}
       <section className={isCandidate ? (selectedStationId ? "candidate-station-open" : "candidate-station-board") : setup || partyView ? "setup-panel station-setup-panel" : "ops-panel"}>
         {setup || partyView ? (
           <div className="station-setup-toolbar">

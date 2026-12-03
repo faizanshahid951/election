@@ -17,7 +17,7 @@ export function AddAgentForm({
   const user = authStorage.getUser();
   const selection = useCandidateContest();
   const partyName = user?.organizationName || "Your party";
-  const contestId = selection?.contestId || "";
+  const [contestId, setContestId] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -29,6 +29,11 @@ export function AddAgentForm({
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState("");
   const [success, setSuccess] = useState<{ username: string; status: string; message: string } | null>(null);
+
+  useEffect(() => {
+    if (!selection?.ready) return;
+    setContestId((current) => current || selection.contestId || selection.contests[0]?.id || "");
+  }, [selection?.ready, selection?.contestId, selection?.contests]);
 
   useEffect(() => {
     if (selection && !selection.ready) return;
@@ -116,6 +121,23 @@ export function AddAgentForm({
       <label>
         <span>Phone (optional)</span>
         <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+      </label>
+      <label>
+        <span>Constituency / Halqa</span>
+        <select
+          required
+          aria-label="Constituency"
+          value={contestId}
+          onChange={(event) => setContestId(event.target.value)}
+          disabled={!selection?.contests.length}
+        >
+          <option value="">{selection?.ready ? "Select halqa" : "Loading halqas…"}</option>
+          {(selection?.contests || []).map((row) => (
+            <option key={row.id} value={row.id}>
+              {[row.constituency.code, row.constituency.name, row.constituency.electionType?.name].filter(Boolean).join(" · ")}
+            </option>
+          ))}
+        </select>
       </label>
       <label>
         <span>Polling station</span>

@@ -6,10 +6,11 @@ export type RegisteredContest = {
   id: string;
   contestTitle: string;
   constituency: {
+    id?: string;
     code: string;
     name: string;
     electionType?: { id: string; name: string } | null;
-    election: { title: string };
+    election: { id?: string; title: string };
   };
 };
 

@@ -2,15 +2,10 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Icon } from "./Icon";
 import { API_BASE } from "./api";
-import { CandidateContestProvider, useCandidateContest, type RegisteredContest } from "./candidateContest";
+import { CandidateContestProvider, useCandidateContest } from "./candidateContest";
 import { breadcrumbLabel, NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
 import type { AuthUser } from "./api";
-
-function contestLabel(row: RegisteredContest) {
-  const typeName = row.constituency.electionType?.name;
-  return [row.constituency.code, row.constituency.name, typeName].filter(Boolean).join(" · ");
-}
 
 function CandidateFrame({
   user,
@@ -118,22 +113,6 @@ function CandidateFrame({
                 <strong>Election Command</strong>
               </span>
             </Link>
-            {selection && selection.contests.length > 1 && location.pathname !== "/candidate/dashboard" ? (
-              <label className="candidate-contest-switch">
-                Constituency
-                <select
-                  aria-label="Constituency"
-                  value={selection.contestId}
-                  onChange={(event) => selection.select(event.target.value)}
-                >
-                  {selection.contests.map((row) => (
-                    <option key={row.id} value={row.id}>
-                      {contestLabel(row)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
           </div>
           <div className="topbar-actions">
             {connection === "live" ? (

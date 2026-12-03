@@ -25,7 +25,7 @@ type AgentRow = {
   latestVotes?: number | null;
 };
 
-type StationOption = { id: string; stationNumber: string; name: string };
+type StationOption = { id: string; stationNumber: string; name: string; contestId: string };
 type HistoryRow = {
   submissionId?: string;
   agentName?: string;
@@ -74,7 +74,9 @@ export function AgentDirectory({
   const navigate = useNavigate();
   const user = authStorage.getUser();
   const selection = useCandidateContest();
-  const contestId = user?.role === "CANDIDATE" ? selection?.contestId || "" : "";
+  const contestKey = selection?.contests.map((row) => row.id).join(",") || "";
+  const [electionId, setElectionId] = useState("all");
+  const [halqaId, setHalqaId] = useState("all");
   const [rows, setRows] = useState<AgentRow[]>([]);
   const [stations, setStations] = useState<StationOption[]>([]);
   const [history, setHistory] = useState<HistoryRow[]>([]);
@@ -88,14 +90,12 @@ export function AgentDirectory({
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const load = async () => {
-    if (user?.role === "CANDIDATE" && !contestId) return;
-    const requested = contestId;
+  const load = async (requested = "") => {
+    if (user?.role === "CANDIDATE" && !selection?.ready) return;
     try {
       setLoading(true);
       setError("");
       const data = await api.get(requested ? `/agents/assignments?contestId=${encodeURIComponent(requested)}` : "/agents/assignments");
-      if (user?.role === "CANDIDATE" && requested !== contestId) return;
       setRows(Array.isArray(data) ? data.filter((row: AgentRow) => !requested || row.contest?.id === requested || String(row.id).startsWith("unassigned:")) : []);
     } catch (err: unknown) {
       setRows([]);
@@ -111,8 +111,8 @@ export function AgentDirectory({
     setStations([]);
     setHistory([]);
     if (user?.role === "CANDIDATE" && !selection?.ready) return;
-    void load();
-  }, [contestId, selection?.ready]);
+    void load(user?.role === "CANDIDATE" && halqaId !== "all" ? halqaId : "");
+  }, [halqaId, selection?.ready, contestKey]);
 
   useEffect(() => {
     if (!adding) return;
@@ -124,28 +124,34 @@ export function AgentDirectory({
   }, [adding]);
 
   useEffect(() => {
-    if (!canCreate || !contestId) return;
+    if (!canCreate || !selection?.ready || !selection.contests.length) return undefined;
     let live = true;
-    api
-      .get(`/polling/contests/${encodeURIComponent(contestId)}`)
-      .then((res) => {
-        if (live) setStations((res.stations || []) as StationOption[]);
+    void Promise.all(
+      selection.contests.map(async (contest) => {
+        const [roster, reported] = await Promise.all([
+          api.get(`/polling/contests/${encodeURIComponent(contest.id)}`),
+          api.get(`/results/party-reported/candidate?contestId=${encodeURIComponent(contest.id)}`).catch(() => ({ recentSubmissions: [] })),
+        ]);
+        return {
+          stations: ((roster.stations || []) as Omit<StationOption, "contestId">[]).map((station) => ({ ...station, contestId: contest.id })),
+          history: (reported.recentSubmissions || []) as HistoryRow[],
+        };
+      }),
+    )
+      .then((groups) => {
+        if (!live) return;
+        setStations(groups.flatMap((group) => group.stations));
+        setHistory(groups.flatMap((group) => group.history));
       })
       .catch(() => {
-        if (live) setStations([]);
-      });
-    api
-      .get(`/results/party-reported/candidate?contestId=${encodeURIComponent(contestId)}`)
-      .then((res) => {
-        if (live) setHistory(res.recentSubmissions || []);
-      })
-      .catch(() => {
-        if (live) setHistory([]);
+        if (!live) return;
+        setStations([]);
+        setHistory([]);
       });
     return () => {
       live = false;
     };
-  }, [canCreate, contestId]);
+  }, [canCreate, selection?.ready, contestKey]);
 
   useEffect(() => {
     if (!selectedId || !rows.length) return;
@@ -153,9 +159,18 @@ export function AgentDirectory({
     if (match) setSelected(match);
   }, [selectedId, rows]);
 
+  const elections = useMemo(
+    () => [...new Map((selection?.contests || []).map((row) => [row.constituency.election.id || row.constituency.election.title, row.constituency.election.title])).entries()],
+    [selection?.contests],
+  );
+  const halqas = (selection?.contests || []).filter(
+    (row) => electionId === "all" || (row.constituency.election.id || row.constituency.election.title) === electionId,
+  );
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const allowed = new Set(halqas.map((row) => row.id));
     return rows.filter((row) => {
+      if (canCreate && electionId !== "all" && row.contest?.id && !allowed.has(row.contest.id) && !row.id.startsWith("unassigned:")) return false;
       if (statusFilter && row.user?.status !== statusFilter) return false;
       if (!q) return true;
       const hay = [
@@ -173,17 +188,16 @@ export function AgentDirectory({
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [rows, search, statusFilter]);
+  }, [rows, search, statusFilter, canCreate, electionId, halqas]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const detailBase = canCreate ? "/candidate/agents" : "/party-admin/agents";
-  const assignmentBase = contestId ? `/polling/contests/${encodeURIComponent(contestId)}` : "";
-
   async function resendCredentials(row: AgentRow) {
     try {
       setResendId(row.user.id);
-      const res = await api.post(`/agents/${row.user.id}/resend-credentials${contestId ? `?contestId=${encodeURIComponent(contestId)}` : ""}`);
+      const rowContest = row.contest?.id || "";
+      const res = await api.post(`/agents/${row.user.id}/resend-credentials${rowContest ? `?contestId=${encodeURIComponent(rowContest)}` : ""}`);
       notify(res.message || "Replacement credentials emailed.");
       await load();
     } catch (err: unknown) {
@@ -194,7 +208,7 @@ export function AgentDirectory({
   }
 
   async function runAssignment(action: () => Promise<void>, success: string) {
-    if (!canCreate || !assignmentBase) return;
+    if (!canCreate) return;
     try {
       setBusy(true);
       await action();
@@ -214,19 +228,23 @@ export function AgentDirectory({
 
   function saveStation(row: AgentRow, stationId: string) {
     if (!stationId || stationId === row.pollingStation?.id) return;
+    const base = row.contest?.id ? `/polling/contests/${encodeURIComponent(row.contest.id)}` : "";
+    if (!base) return;
     const body = { stationId, userId: row.user.id };
     const assigned = Boolean(row.pollingStation) && !row.id.startsWith("unassigned:");
     void runAssignment(async () => {
-      if (assigned) await api.patch(`${assignmentBase}/assignments/${row.id}`, body);
-      else await api.post(`${assignmentBase}/assignments`, body);
+      if (assigned) await api.patch(`${base}/assignments/${row.id}`, body);
+      else await api.post(`${base}/assignments`, body);
     }, assigned ? "Station updated." : "Agent assigned.");
   }
 
   function removeStation(row: AgentRow) {
     if (row.id.startsWith("unassigned:")) return;
     if (!window.confirm(`Remove ${row.user?.fullName || "this agent"} from this polling station?`)) return;
+    const base = row.contest?.id ? `/polling/contests/${encodeURIComponent(row.contest.id)}` : "";
+    if (!base) return;
     void runAssignment(
-      () => api.file(`${assignmentBase}/assignments/${row.id}`, { method: "DELETE" }).then(() => undefined),
+      () => api.file(`${base}/assignments/${row.id}`, { method: "DELETE" }).then(() => undefined),
       "Agent removed.",
     );
   }
@@ -265,7 +283,7 @@ export function AgentDirectory({
         </div>
         <div className="sa-head-actions">
           {canCreate ? null : (
-            <button type="button" className="button secondary" onClick={load} disabled={loading}>
+            <button type="button" className="button secondary" onClick={() => void load()} disabled={loading}>
               {loading ? "Refreshing…" : "Refresh"}
             </button>
           )}
@@ -277,7 +295,40 @@ export function AgentDirectory({
         </div>
       </div>
 
-      <div className={canCreate ? "candidate-agent-toolbar" : "ops-panel-head"}>
+      <div className={canCreate ? "station-setup-toolbar candidate-agent-toolbar" : "ops-panel-head"}>
+        {canCreate ? (
+          <>
+            <select
+              aria-label="Election"
+              value={electionId}
+              onChange={(event) => {
+                setElectionId(event.target.value);
+                setHalqaId("all");
+                setPage(1);
+              }}
+            >
+              <option value="all">All elections</option>
+              {elections.map(([id, title]) => (
+                <option key={id} value={id}>{title}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Constituency"
+              value={halqas.some((row) => row.id === halqaId) ? halqaId : "all"}
+              onChange={(event) => {
+                setHalqaId(event.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="all">All Halqas</option>
+              {halqas.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {[row.constituency.code, row.constituency.name, row.constituency.electionType?.name].filter(Boolean).join(" · ")}
+                </option>
+              ))}
+            </select>
+          </>
+        ) : null}
         <div className="ops-search">
           <input
             aria-label="Search agents"
@@ -315,6 +366,7 @@ export function AgentDirectory({
                 <>
                   <th>Agent</th>
                   <th>Station</th>
+                  <th>Constituency / Halqa</th>
                   <th></th>
                 </>
               ) : (
@@ -334,7 +386,7 @@ export function AgentDirectory({
           <tbody>
             {loading ? (
               <tr>
-                <td className="agent-list-loader-cell" colSpan={canCreate ? 3 : 8}>
+                <td className="agent-list-loader-cell" colSpan={canCreate ? 4 : 8}>
                   <div className="agent-list-loader" role="status" aria-label="Loading agents">
                     <span className="agent-list-spinner" />
                   </div>
@@ -343,7 +395,7 @@ export function AgentDirectory({
             ) : null}
             {!loading && pageRows.length === 0 && (
               <tr>
-                <td colSpan={canCreate ? 3 : 8}>
+                <td colSpan={canCreate ? 4 : 8}>
                   <EmptyState
                     title={error ? "Could not load agents" : "No matching agents"}
                     body={canCreate ? "Add an agent or adjust search and filters." : "No agents assigned in this party yet."}
@@ -377,7 +429,7 @@ export function AgentDirectory({
                           className="agent-station-select"
                           aria-label={`Station for ${row.user?.fullName || "agent"}`}
                           value={row.pollingStation?.id || ""}
-                          disabled={busy || !stations.length}
+                          disabled={busy || !stations.some((station) => station.contestId === row.contest?.id)}
                           onChange={(event) => saveStation(row, event.target.value)}
                         >
                           {row.pollingStation ? null : <option value="">Assign station</option>}
@@ -386,13 +438,14 @@ export function AgentDirectory({
                               {row.pollingStation.stationNumber} · {row.pollingStation.name}
                             </option>
                           ) : null}
-                          {stations.map((station) => (
+                          {stations.filter((station) => station.contestId === row.contest?.id).map((station) => (
                             <option key={station.id} value={station.id}>
                               {station.stationNumber} · {station.name}
                             </option>
                           ))}
                         </select>
                       </td>
+                      <td>{row.halqa || "—"}</td>
                       <td>
                         <div className="sa-decision">
                           {row.user?.status === "INVITED" ? (

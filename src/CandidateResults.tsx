@@ -12,6 +12,9 @@ type PartyStation = {
   stationNumber: string;
   name: string;
   halqa?: string;
+  contestId?: string;
+  electionId?: string;
+  electionTitle?: string;
   votes: number | null;
   agentName?: string;
   countingStatusLabel?: string;
@@ -143,9 +146,12 @@ function standingKind(status?: string | null) {
 
 export function CandidateResults({ stationId }: { stationId?: string }) {
   const selection = useCandidateContest();
-  const contestId = selection?.contestId || "";
   const contests = selection?.contests || [];
+  const contestKey = contests.map((row) => row.id).join(",");
   const [party, setParty] = useState<PartyPayload | null>(null);
+  const [stations, setStations] = useState<PartyStation[]>([]);
+  const [electionId, setElectionId] = useState("all");
+  const [halqaId, setHalqaId] = useState("all");
   const [comparison, setComparison] = useState<ComparisonStation | null>(null);
   const [lines, setLines] = useState<VoteLine[]>([]);
   const [loading, setLoading] = useState(true);
@@ -157,7 +163,7 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
   const [evidenceError, setEvidenceError] = useState("");
 
   useEffect(() => {
-    if (!selection?.ready || !contestId) return undefined;
+    if (!selection?.ready) return undefined;
     let live = true;
     setParty(null);
     setComparison(null);
@@ -165,15 +171,40 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
     const load = async () => {
       setLoading(true);
       try {
-        const requested = contestId;
-        const reported = (await api.get(`/results/party-reported/contests/${requested}/stations`)) as PartyPayload;
+        if (!contests.length) {
+          if (!live) return;
+          setStations([]);
+          setParty(null);
+          setError("");
+          return;
+        }
+        const payloads = await Promise.all(
+          contests.map(async (contest) => ({
+            contest,
+            reported: (await api.get(`/results/party-reported/contests/${contest.id}/stations`)) as PartyPayload,
+          })),
+        );
         if (!live) return;
-        setParty(reported);
+        const merged = payloads.flatMap(({ contest, reported }) =>
+          (reported.stations || []).map((row) => ({
+            ...row,
+            contestId: contest.id,
+            electionId: contest.constituency.election.id || contest.constituency.election.title,
+            electionTitle: contest.constituency.election.title,
+            halqa: [contest.constituency.code, contest.constituency.name, contest.constituency.electionType?.name].filter(Boolean).join(" · "),
+          })),
+        );
+        setStations(merged);
         if (stationId) {
-          const detail = (await api.get(`/results/comparison/contests/${contestId}/stations/${stationId}`)) as ComparisonStation;
+          const match = merged.find((row) => row.pollingStationId === stationId);
+          const contest = contests.find((row) => row.id === match?.contestId);
+          if (!match || !contest) throw new Error("This station is not in an assigned halqa.");
+          const reported = payloads.find((row) => row.contest.id === contest.id)?.reported || null;
+          setParty(reported);
+          const detail = (await api.get(`/results/comparison/contests/${contest.id}/stations/${stationId}`)) as ComparisonStation;
           if (!live) return;
           setComparison(detail);
-          const submissionId = detail.submissionId || reported.stations?.find((row) => row.pollingStationId === stationId)?.submissionId;
+          const submissionId = detail.submissionId || match.submissionId;
           if (submissionId) {
             const receipt = await api.get(`/agents/results/${submissionId}`);
             if (!live) return;
@@ -182,12 +213,14 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
             setLines([]);
           }
         } else {
+          setParty(payloads[0]?.reported || null);
           setComparison(null);
           setLines([]);
         }
         if (live) setError("");
       } catch (err) {
         if (!live) return;
+        setStations([]);
         setParty(null);
         setComparison(null);
         setLines([]);
@@ -197,33 +230,41 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
       }
     };
     void load();
-    const stop = watchContests([contestId], () => {
-      void load();
-    });
+    const stop = contests.length ? watchContests(contests.map((row) => row.id), () => { void load(); }) : () => undefined;
     return () => {
       live = false;
       stop();
     };
-  }, [selection?.ready, contestId, stationId, reloadKey]);
+  }, [selection?.ready, contestKey, stationId, reloadKey]);
 
-  useEffect(() => setPage(0), [search, contestId]);
+  useEffect(() => setPage(0), [search, electionId, halqaId, contestKey]);
   useEffect(() => () => {
     if (evidenceUrl) URL.revokeObjectURL(evidenceUrl);
   }, [evidenceUrl]);
 
-  const stations = party?.stations || [];
+  const elections = useMemo(
+    () => [...new Map(contests.map((row) => [row.constituency.election.id || row.constituency.election.title, row.constituency.election.title])).entries()],
+    [contests],
+  );
+  const halqas = contests.filter((row) => electionId === "all" || (row.constituency.election.id || row.constituency.election.title) === electionId);
   const filtered = useMemo(() => {
     const query = search.trim().toLowerCase();
-    if (!query) return stations;
-    return stations.filter((row) => `${row.stationNumber} ${row.name} ${row.agentName || ""} ${row.halqa || ""}`.toLowerCase().includes(query));
-  }, [stations, search]);
+    return stations.filter((row) => {
+      if (electionId !== "all" && row.electionId !== electionId) return false;
+      if (halqaId !== "all" && row.contestId !== halqaId) return false;
+      if (!query) return true;
+      return `${row.stationNumber} ${row.name} ${row.agentName || ""} ${row.halqa || ""}`.toLowerCase().includes(query);
+    });
+  }, [stations, search, electionId, halqaId]);
   const pages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const visible = filtered.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const station = stations.find((row) => row.pollingStationId === stationId) || null;
   const history = (party?.submissionHistory || []).filter((row) => row.pollingStationId === stationId);
-  const countingCompleted = stations.filter((row) => row.countingStatusLabel === "Counting Completed").length;
-  const form45Uploaded = stations.filter((row) => row.form45EvidenceStatus === "Form-45 Attached").length;
-  const selectedContest = contests.find((row) => row.id === contestId);
+  const countingCompleted = filtered.filter((row) => row.countingStatusLabel === "Counting Completed").length;
+  const form45Uploaded = filtered.filter((row) => row.form45EvidenceStatus === "Form-45 Attached").length;
+  const reportedVotes = filtered.reduce((total, row) => total + (typeof row.votes === "number" ? row.votes : 0), 0);
+  const stationsReported = filtered.filter((row) => row.reportingStatus === "reported" || Boolean(row.submittedAt)).length;
+  const selectedHalqa = contests.find((row) => row.id === halqaId);
 
   const ballotById = new Map(lines.map((line) => [line.contestCandidateId, line.contestCandidate?.ballotNumber ?? null]));
   const contestants = (comparison?.contestants || []).map((row) => ({
@@ -281,9 +322,12 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
               <p>{party?.label || "Party-Reported Votes (Partial)"}</p>
             </div>
           </header>
-          <p className="cand-results-context">
-            {party?.election || selectedContest?.constituency.election.title || "Election"} · {selectedContest ? `${selectedContest.constituency.code} · ${selectedContest.constituency.name}${selectedContest.constituency.electionType?.name ? ` · ${selectedContest.constituency.electionType.name}` : ""}` : party?.halqa || "Halqa"}
-          </p>
+          {selectedHalqa ? (
+            <p className="cand-results-context">
+              {selectedHalqa.constituency.election.title} · {selectedHalqa.constituency.code} · {selectedHalqa.constituency.name}
+              {selectedHalqa.constituency.electionType?.name ? ` · ${selectedHalqa.constituency.electionType.name}` : ""}
+            </p>
+          ) : null}
         </>
       ) : null}
 
@@ -302,12 +346,12 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
           <div className="cand-results-stats">
             <article>
               <span>Own candidate reported votes</span>
-              <strong>{party?.totalPartyReportedVotes ?? "—"}</strong>
+              <strong>{reportedVotes}</strong>
             </article>
             <article>
               <span>Stations reported</span>
               <strong>
-                {party?.stationsReported ?? 0} / {party?.totalStations ?? stations.length}
+                {stationsReported} / {filtered.length}
               </strong>
             </article>
             <article>
@@ -319,7 +363,32 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
               <strong>{form45Uploaded}</strong>
             </article>
           </div>
-          <div className="cand-results-toolbar">
+          <div className="station-setup-toolbar">
+            <select
+              aria-label="Election"
+              value={electionId}
+              onChange={(event) => {
+                setElectionId(event.target.value);
+                setHalqaId("all");
+              }}
+            >
+              <option value="all">All elections</option>
+              {elections.map(([id, title]) => (
+                <option key={id} value={id}>{title}</option>
+              ))}
+            </select>
+            <select
+              aria-label="Constituency"
+              value={halqas.some((row) => row.id === halqaId) ? halqaId : "all"}
+              onChange={(event) => setHalqaId(event.target.value)}
+            >
+              <option value="all">All Halqas</option>
+              {halqas.map((row) => (
+                <option key={row.id} value={row.id}>
+                  {[row.constituency.code, row.constituency.name, row.constituency.electionType?.name].filter(Boolean).join(" · ")}
+                </option>
+              ))}
+            </select>
             <input
               aria-label="Search polling stations"
               placeholder="Search station or agent"
@@ -335,6 +404,7 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
                 <thead>
                   <tr>
                     <th>Polling Station</th>
+                    <th>Constituency / Halqa</th>
                     <th>Own Candidate Reported Votes</th>
                     <th>Last Reported By</th>
                     <th>Counting Status</th>
@@ -349,6 +419,7 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
                         <strong>{row.stationNumber}</strong>
                         <span>{row.name}</span>
                       </td>
+                      <td>{row.halqa || "—"}</td>
                       <td className="cand-results-num">{row.votes ?? "—"}</td>
                       <td>{row.submittedAt ? row.agentName || "—" : "—"}</td>
                       <td>
