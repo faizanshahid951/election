@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, authStorage } from "./api";
 import { AddCandidateForm, type CandidateEditTarget } from "./AddCandidateForm";
+import { CandidateImport } from "./CandidateImport";
 import { EmptyState, SetupBadge, SetupPager } from "./ui";
 
 type PartyCandidate = {
@@ -149,6 +150,7 @@ export function PartyCandidateDirectory({
   const [page, setPage] = useState(1);
   const [selected, setSelected] = useState<PartyCandidate | null>(null);
   const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<PartyCandidate | null>(null);
   const [resendId, setResendId] = useState<string | null>(null);
   const [agents, setAgents] = useState<AgentAssignment[]>([]);
@@ -337,6 +339,9 @@ export function PartyCandidateDirectory({
           <button type="button" className="button primary" onClick={openAdd}>
             Add Candidate
           </button>
+          <button type="button" className="button secondary" onClick={() => setImporting(true)}>
+            Import PDF / Excel / CSV
+          </button>
         </div>
       </div>
       <div className="party-candidate-toolbar">
@@ -363,14 +368,14 @@ export function PartyCandidateDirectory({
           ))}
         </select>
         <select
-          aria-label="Filter by election type"
+          aria-label="Filter by assembly"
           value={electionTypeId}
           onChange={(e) => {
             setElectionTypeId(e.target.value);
             setPage(1);
           }}
         >
-          <option value="">All election types</option>
+          <option value="">All assemblies</option>
           {electionTypes.map(([id, name]) => (
             <option key={id} value={id}>
               {name}
@@ -406,7 +411,7 @@ export function PartyCandidateDirectory({
           <div className="party-candidate-cols" aria-hidden="true">
             <span>Candidate</span>
             <span>Election</span>
-            <span>Election type</span>
+            <span>Assembly</span>
             <span>Halqa</span>
             <span>Status</span>
             <span />
@@ -449,6 +454,13 @@ export function PartyCandidateDirectory({
         </>
       ) : null}
       <SetupPager page={page} pages={totalPages} total={filtered.length} onPage={(next) => setPage(next)} />
+
+      {importing ? (
+        <CandidateImport
+          onClose={() => setImporting(false)}
+          onImported={() => void load()}
+        />
+      ) : null}
 
       {adding ? (
         <div className="agent-drawer-layer">
@@ -531,8 +543,8 @@ export function PartyCandidateDirectory({
                       <dd>{stacked(electionTitles, "No election")}</dd>
                     </div>
                     <div>
-                      <dt>Election type</dt>
-                      <dd>{stacked(electionTypeNames, "No election type")}</dd>
+                      <dt>Assembly</dt>
+                      <dd>{stacked(electionTypeNames, "No assembly")}</dd>
                     </div>
                     {showUsername ? (
                       <div>

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "./api";
+import { ImportDrawer, ImportFileSection, importPreviewLabel } from "./ImportDrawer";
 import { useShell } from "./AppShell";
-import { SetupBadge, SetupPager } from "./ui";
+import { EmptyState, SetupBadge, SetupPager } from "./ui";
 
 type Mode = "list" | "create" | "edit" | "import";
 type Affiliation = "OWN_PARTY" | "OPPOSING_PARTY" | "INDEPENDENT";
@@ -47,6 +48,8 @@ type PreviewRow = {
   symbol: string | null;
   ballotNumber: number | null;
   errors: string[];
+  uncertain?: string[];
+  constituencyCode?: string;
 };
 type ImportPreview = { id: string; valid: boolean; rowCount: number; errorCount: number; rows: PreviewRow[] };
 type ImportHistory = {
@@ -315,26 +318,11 @@ function BallotList({
   const ownName = review?.ownCandidate?.displayName || rows.find((row) => row.affiliation === "OWN_PARTY")?.displayName || "";
   const summary = review ? statusLine(review.status, ownName) : "";
   const contestsReady = Boolean(electionId) && contestsLoadedFor === electionId;
-  const electionText = elections.length === 1 ? electionLabel(elections[0]) : "";
-  const contestText = contestsReady && contests.length === 1 ? contestLabel(contests[0], contests) : "";
-  const showElectionSelect = electionsLoaded && elections.length > 1;
-  const showContestSelect = contestsReady && contests.length > 1;
   const choicePending =
     !electionsLoaded ||
     (elections.length === 1 && electionId !== elections[0]?.id) ||
     (Boolean(electionId) && !contestsReady) ||
     (contestsReady && contests.length === 1 && contestId !== contests[0]?.id);
-  const chooseSentence = !contestId
-    ? mode === "edit" || choicePending
-      ? "Loading this list…"
-      : elections.length === 0
-        ? "No election is open."
-        : !electionId
-          ? "Choose an election."
-          : contests.length === 0
-            ? "No constituency is open for this election."
-            : "Choose a constituency."
-    : "";
 
   function setElection(value: string) {
     const next = new URLSearchParams(params);
@@ -420,77 +408,101 @@ function BallotList({
     navigate(withQuery(`/party-admin/contestants/${row.id}`, params));
   }
 
-  const contextLine = [electionText, contestText].filter(Boolean).join(" · ");
   const listLocked = rosterStatus === "LOCKED";
+  const reviewReady = Boolean(contestId && review);
+  const addPermitted = reviewReady && !listLocked;
+  const importPermitted = reviewReady && editable && !listLocked;
+  const emptyCopy = !electionsLoaded || choicePending
+    ? { title: "Loading the ballot list", body: "Election and constituency choices are loading." }
+    : elections.length === 0
+      ? { title: "No open election", body: "There is no election open for a ballot list." }
+      : !electionId
+        ? { title: "Choose an election", body: "Select an election and a constituency to see this list." }
+        : contests.length === 0
+          ? { title: "No open constituency", body: "No constituency is open for this election." }
+          : { title: "Choose a constituency", body: "Select a constituency to see the contestants on this list." };
+  const addTitle = addPermitted ? undefined : !electionId ? "Choose an election." : !contestId ? "Choose a constituency." : listLocked ? "Results are already recorded." : "Loading this list.";
+  const importTitle = importPermitted
+    ? undefined
+    : !electionId
+      ? "Choose an election."
+      : !contestId
+        ? "Choose a constituency."
+        : listLocked
+          ? "Results are already recorded."
+          : rosterStatus === "PUBLISHED"
+            ? "This list is already published."
+            : "Loading this list.";
 
   return (
     <section className="ballot-list" aria-labelledby="ballot-list-title">
       <header className="ballot-head">
-        <h1 id="ballot-list-title">Ballot list</h1>
-        {contestId && review ? (
-          <div className="ballot-actions">
-            <button
-              type="button"
-              className={!listLocked && editable && review.total === 0 ? "button primary" : "button secondary"}
-              onClick={openAdd}
-              disabled={listLocked}
-            >
-              Add contestant
-            </button>
-            {editable && review.total > 0 ? (
-              <button type="button" className="button primary" onClick={() => { setPendingRemove(null); setPublishOpen(true); }}>
-                Publish list
-              </button>
-            ) : null}
-            {editable ? (
-              <button type="button" className="ballot-quiet-action" onClick={openImport}>
-                Import
-              </button>
-            ) : null}
-          </div>
-        ) : null}
+        <div>
+          <h1 id="ballot-list-title">Ballot list</h1>
+          <p>Contestants for the selected constituency.</p>
+        </div>
+        <div className="ballot-actions">
+          <button type="button" className="button primary" onClick={openAdd} disabled={!addPermitted} title={addTitle}>
+            Add Contestant
+          </button>
+          <button type="button" className="button secondary" onClick={openImport} disabled={!importPermitted} title={importTitle}>
+            Import PDF / Excel / CSV
+          </button>
+        </div>
       </header>
 
-      {contextLine ? <p className="ballot-context">{contextLine}</p> : null}
-      {showElectionSelect || showContestSelect ? (
-        <div className="ballot-selects">
-          {showElectionSelect ? (
-            <label>
-              <span>Election</span>
-              <select aria-label="Election" value={electionId} onChange={(event) => setElection(event.target.value)}>
-                <option value="">Choose an election</option>
-                {elections.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {electionLabel(row)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          {showContestSelect ? (
-            <label>
-              <span>Constituency</span>
-              <select aria-label="Constituency" value={contestId} onChange={(event) => setContest(event.target.value)}>
-                <option value="">Choose a constituency</option>
-                {contests.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {contestLabel(row, contests)}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-        </div>
-      ) : null}
+      <div className="ballot-selects">
+        <label>
+          <span>Election</span>
+          <select
+            aria-label="Election"
+            value={electionId}
+            disabled={!electionsLoaded || elections.length === 0}
+            onChange={(event) => setElection(event.target.value)}
+          >
+            <option value="">{electionsLoaded && elections.length === 0 ? "No open election" : "Choose an election"}</option>
+            {elections.map((row) => (
+              <option key={row.id} value={row.id}>
+                {electionLabel(row)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          <span>Constituency</span>
+          <select
+            aria-label="Constituency"
+            value={contestId}
+            disabled={!electionId || !contestsReady}
+            onChange={(event) => setContest(event.target.value)}
+          >
+            <option value="">{electionId && contestsReady && contests.length === 0 ? "No open constituency" : "Choose a constituency"}</option>
+            {contests.map((row) => (
+              <option key={row.id} value={row.id}>
+                {contestLabel(row, contests)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
 
       {error ? <p className="form-error">{error}</p> : null}
 
       {!contestId ? (
-        <p className="ballot-quiet">{chooseSentence}</p>
+        <EmptyState title={emptyCopy.title} body={emptyCopy.body} />
       ) : (
         <>
           {loading && !review ? <p className="ballot-quiet">Loading this list…</p> : null}
-          {summary ? <p className="ballot-quiet">{summary}</p> : null}
+          {summary || (review && editable && review.total > 0) ? (
+            <div className="ballot-status-row">
+              {summary ? <p className="ballot-quiet">{summary}</p> : <span />}
+              {review && editable && review.total > 0 ? (
+                <button type="button" className="button primary" onClick={() => { setPendingRemove(null); setPublishOpen(true); }}>
+                  Publish list
+                </button>
+              ) : null}
+            </div>
+          ) : null}
 
           {rows.length >= 8 ? (
             <input
@@ -622,7 +634,7 @@ function BallotList({
       ) : null}
       {mode === "import" ? (
         <RosterEditor
-          title="Import contestants"
+          title="Import Ballot List"
           closeLabel="Close import"
           rosterStatus={rosterStatus}
           known={Boolean(review) || Boolean(error) || !contestId}
@@ -1102,6 +1114,8 @@ function ContestantImport({
   const [busy, setBusy] = useState(false);
   const [liveConfirm, setLiveConfirm] = useState(false);
   const [error, setError] = useState("");
+  const [edits, setEdits] = useState<Record<number, { displayName: string; partyName: string; symbol: string; ballotNumber: string; constituencyCode: string }>>({});
+  const [touched, setTouched] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!contestId) {
@@ -1127,7 +1141,7 @@ function ContestantImport({
   async function upload(event: FormEvent) {
     event.preventDefault();
     if (!contestId || !file) {
-      setError("Choose a constituency and a CSV or XLSX file.");
+      setError("Choose a constituency and a PDF, Excel, or CSV file.");
       return;
     }
     setBusy(true);
@@ -1136,7 +1150,16 @@ function ContestantImport({
       const form = new FormData();
       form.set("contestId", contestId);
       form.set("file", file);
-      setPreview(await api.upload("/party/contestants/import-preview", form));
+      const next = await api.upload("/party/contestants/import-preview", form);
+      setPreview(next);
+      setTouched({});
+      setEdits(Object.fromEntries((next.rows || []).map((row: PreviewRow) => [row.row, {
+        displayName: row.displayName || "",
+        partyName: row.partyName || "",
+        symbol: row.symbol || "",
+        ballotNumber: row.ballotNumber == null ? "" : String(row.ballotNumber),
+        constituencyCode: row.constituencyCode || "",
+      }])));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not read that file.");
     } finally {
@@ -1162,7 +1185,15 @@ function ContestantImport({
     try {
       let imported: { replayed?: boolean; created?: number } = {};
       const result = await onCommit(async () => {
-        imported = await api.post(`/party/contestants/imports/${preview.id}/confirm`, {}, { "Idempotency-Key": preview.id });
+        imported = await api.post(`/party/contestants/imports/${preview.id}/confirm`, {
+          rows: preview.rows.flatMap((row) => {
+            const edit = edits[row.row];
+            if (!edit) return [];
+            const fields = ["displayName", "partyName", "symbol", "ballotNumber", "constituencyCode"] as const;
+            const changed = fields.some((field) => touched[`${row.row}:${field}`]);
+            return changed ? [{ row: row.row, ...edit }] : [];
+          }),
+        }, { "Idempotency-Key": preview.id });
       });
       if (result.status === "LOCKED") notify("List updated. Results are already recorded, so it is locked.");
       else if (live) notify(imported.replayed ? "This import was already confirmed. Agents are using this list." : `Imported ${imported.created} contestants. Agents are using this list.`);
@@ -1179,92 +1210,121 @@ function ContestantImport({
     }
   }
 
+  const canUpload = Boolean(contestId) && rosterStatus !== "LOCKED";
   return (
-    <Drawer title="Import contestants" closeLabel="Close import" onClose={onClose}>
-      <div className="ballot-drawer-body">
-        {!contestId ? <p>Choose an election and a constituency first.</p> : null}
-        {rosterStatus === "LOCKED" ? (
-          <p>Results are in · this list cannot be changed.</p>
-        ) : contestId ? (
-          <form onSubmit={upload}>
-            <button type="button" className="button secondary" onClick={downloadTemplate}>
-              Download template
-            </button>
-            <label>
-              <span>CSV or XLSX</span>
-              <input
-                aria-label="Contestant file"
-                type="file"
-                accept=".csv,.xlsx"
-                onChange={(event) => {
-                  setFile(event.target.files?.[0] || null);
-                  setPreview(null);
-                  setLiveConfirm(false);
-                }}
-              />
-            </label>
-            <button className="button primary" type="submit" disabled={busy || !file}>
-              {busy ? "Checking…" : "Preview"}
-            </button>
-          </form>
-        ) : null}
-        {error ? <p className="form-error">{error}</p> : null}
-        {preview ? (
-          <>
-            <p>{preview.valid ? `${preview.rowCount} rows are ready.` : `${preview.errorCount} rows need a correction.`}</p>
-            <div className="ballot-table-wrap">
-              <table className="ballot-table">
-                <thead>
-                  <tr>
-                    <th>Row</th>
-                    <th>Name</th>
-                    <th>Party</th>
-                    <th>Order</th>
-                    <th>Check</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {preview.rows.map((row) => (
+    <ImportDrawer
+      title="Import Ballot List"
+      titleId="ballot-import-title"
+      closeLabel="Close import"
+      guidance={contestId ? "Correct unclear values before you confirm. This does not publish the list." : "Choose an election and a constituency first."}
+      formId="ballot-import-form"
+      busy={busy}
+      canPreview={canUpload && Boolean(file)}
+      previewLabel={importPreviewLabel(file, busy)}
+      onClose={onClose}
+      onSubmit={upload}
+      fields={canUpload ? (
+        <ImportFileSection
+          onDownload={() => void downloadTemplate()}
+          file={file}
+          busy={busy}
+          accept=".csv,.xls,.xlsx,.pdf,application/pdf"
+          inputLabel="Contestant file"
+          onFile={(next) => {
+            setFile(next);
+            setPreview(null);
+            setLiveConfirm(false);
+          }}
+        />
+      ) : rosterStatus === "LOCKED" ? (
+        <p className="import-guidance">Results are in · this list cannot be changed.</p>
+      ) : null}
+    >
+      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      {preview ? (
+        <section className="import-preview">
+          <p className="import-summary">{preview.valid ? `${preview.rowCount} rows are ready.` : `${preview.errorCount} rows need a correction.`}</p>
+          <div className="ballot-table-wrap">
+            <table className="ballot-table">
+              <thead>
+                <tr>
+                  <th>Row</th>
+                  <th>Name</th>
+                  <th>Party</th>
+                  <th>Order</th>
+                  <th>Check</th>
+                </tr>
+              </thead>
+              <tbody>
+                {preview.rows.map((row) => {
+                  const edit = edits[row.row] || {
+                    displayName: row.displayName,
+                    partyName: row.partyName || "",
+                    symbol: row.symbol || "",
+                    ballotNumber: row.ballotNumber == null ? "" : String(row.ballotNumber),
+                    constituencyCode: row.constituencyCode || "",
+                  };
+                  const change = (field: keyof typeof edit, value: string) => {
+                    setTouched((current) => ({ ...current, [`${row.row}:${field}`]: true }));
+                    setEdits((current) => ({ ...current, [row.row]: { ...edit, [field]: value } }));
+                  };
+                  return (
                     <tr key={row.row}>
                       <td>{row.row}</td>
-                      <td>{row.displayName}</td>
-                      <td>{row.partyName || "—"}</td>
-                      <td>{row.ballotNumber ?? "—"}</td>
-                      <td>{row.errors.length ? row.errors.join(" ") : "Ready"}</td>
+                      <td>
+                        <div className="import-stack">
+                          <input aria-label={`Name for row ${row.row}`} value={edit.displayName} onChange={(event) => change("displayName", event.target.value)} />
+                          <input aria-label={`Constituency for row ${row.row}`} value={edit.constituencyCode} onChange={(event) => change("constituencyCode", event.target.value)} />
+                        </div>
+                      </td>
+                      <td>
+                        <div className="import-stack">
+                          <input aria-label={`Party for row ${row.row}`} value={edit.partyName} onChange={(event) => change("partyName", event.target.value)} />
+                          <input aria-label={`Symbol for row ${row.row}`} value={edit.symbol} onChange={(event) => change("symbol", event.target.value)} />
+                        </div>
+                      </td>
+                      <td><input aria-label={`Serial for row ${row.row}`} value={edit.ballotNumber} onChange={(event) => change("ballotNumber", event.target.value)} /></td>
+                      <td className={row.errors.length ? "import-check is-error" : "import-check"}>{row.errors.length ? row.errors.join(" ") : "Ready"}</td>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {liveConfirm ? (
+            <div className="import-live">
+              <p>{LIVE_UPDATE}</p>
+              <div className="import-preview-actions">
+                <button type="button" className="button secondary" onClick={() => setLiveConfirm(false)} disabled={busy}>
+                  Cancel
+                </button>
+                <button type="button" className="button primary" disabled={busy} onClick={() => void runImport()}>
+                  {busy ? "Updating…" : "Confirm"}
+                </button>
+              </div>
             </div>
-            {liveConfirm ? (
-              <>
-                <p>{LIVE_UPDATE}</p>
-                <div className="ballot-drawer-actions">
-                  <button type="button" className="button secondary" onClick={() => setLiveConfirm(false)} disabled={busy}>
-                    Cancel
-                  </button>
-                  <button type="button" className="button primary" disabled={busy} onClick={() => void runImport()}>
-                    {busy ? "Updating…" : "Confirm"}
-                  </button>
-                </div>
-              </>
-            ) : (
-              <button type="button" className="button primary" disabled={!preview.valid || busy} onClick={askImport}>
+          ) : (
+            <div className="import-preview-actions">
+              <button type="button" className="button primary" disabled={busy || preview.rows.some((row) => {
+                const hard = row.errors.some((item) => !/unclear/i.test(item) && !/not the selected constituency/i.test(item));
+                const needsTouch = (row.uncertain || []).some((field) => !touched[`${row.row}:${field}`]) || (row.errors.some((item) => /not the selected constituency/i.test(item)) && !touched[`${row.row}:constituencyCode`]);
+                return hard || needsTouch;
+              })} onClick={askImport}>
                 Confirm import
               </button>
-            )}
-          </>
-        ) : null}
-        {history.length ? (
-          <ul className="ballot-history">
-            {history.map((row) => (
-              <li key={row.id}>
-                {row.fileName} · {row.status === "CONFIRMED" ? "Confirmed" : "Previewed"} · {row.rowCount} rows
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
-    </Drawer>
+            </div>
+          )}
+        </section>
+      ) : null}
+      {history.length ? (
+        <ul className="ballot-history import-history">
+          {history.map((row) => (
+            <li key={row.id}>
+              {row.fileName} · {row.status === "CONFIRMED" ? "Confirmed" : "Previewed"} · {row.rowCount} rows
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </ImportDrawer>
   );
 }

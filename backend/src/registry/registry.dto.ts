@@ -1,9 +1,10 @@
-import { Type } from "class-transformer";
+import { Type, Transform } from "class-transformer";
 import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  Equals,
   IsDateString,
   IsEnum,
   IsInt,
@@ -15,6 +16,7 @@ import {
   MaxLength,
   Min,
   Matches,
+  ValidateIf,
   ValidateNested,
 } from "class-validator";
 import { ApiProperty, ApiPropertyOptional, PartialType, OmitType } from "@nestjs/swagger";
@@ -29,15 +31,40 @@ export class ElectionTypeEdit {
 }
 export class ElectionInput {
   @ApiProperty() @IsString() @Matches(/\S/) title: string;
-  @ApiProperty({ type: [String] })
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
   @IsArray()
   @ArrayMinSize(1)
   @IsUUID("4", { each: true })
-  typeIds: string[];
+  typeIds?: string[];
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/^[A-Za-z0-9_-]+$/) categoryCode?: string;
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsString({ each: true })
+  assemblyCodes?: string[];
   @ApiProperty() @IsDateString() date: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsString()
+  @MaxLength(2000)
+  description?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() isSynthetic?: boolean;
 }
 export class ElectionEdit extends PartialType(OmitType(ElectionInput, ["isSynthetic"])) {}
+export class ReopenElectionInput {
+  @ApiProperty()
+  @IsString()
+  @MaxLength(500)
+  @Matches(/\S/, { message: "A reopening reason is required." })
+  reason: string;
+  @ApiProperty()
+  @IsBoolean()
+  @Equals(true, { message: "Confirm reopening before this election can be opened." })
+  confirm: boolean;
+}
 export class LifecycleInput {
   @ApiProperty({ enum: ElectionStatus }) @IsEnum(ElectionStatus) status: ElectionStatus;
 }
@@ -45,13 +72,36 @@ export class SeatInput {
   @ApiProperty() @IsString() @IsNotEmpty() electionId: string;
   @ApiProperty() @IsString() @Matches(/\S/) code: string;
   @ApiProperty() @IsString() @Matches(/\S/) name: string;
-  @ApiProperty() @IsUUID("4") electionTypeId: string;
+  @ApiPropertyOptional() @IsOptional() @IsUUID("4") electionTypeId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/\S/) assemblyCode?: string;
   @ApiProperty() @IsString() @Matches(/\S/) province: string;
   @ApiProperty() @IsString() @Matches(/\S/) district: string;
   @ApiProperty() @Type(() => Number) @IsInt() @Min(1) registeredVoters: number;
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @Transform(({ value }) => (value === "" ? null : value))
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  maleRegisteredVoters?: number | null;
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @Transform(({ value }) => (value === "" ? null : value))
+  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  femaleRegisteredVoters?: number | null;
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @Transform(({ value }) => (value === "" ? null : value))
+  @IsString()
+  @MaxLength(2000)
+  extentOfConstituency?: string | null;
 }
 export class SeatEdit extends PartialType(OmitType(SeatInput, ["electionId", "registeredVoters"])) {
-  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(0) registeredVoters?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsInt() @Min(1) registeredVoters?: number;
 }
 export class SeatBatchInput {
   @ApiProperty({ type: [SeatInput] })

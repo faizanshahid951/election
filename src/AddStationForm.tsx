@@ -80,9 +80,9 @@ export function AddStationForm({
     event.preventDefault();
     const next: FieldErrors = {};
     if (!electionId) next.electionId = "Election is required.";
-    if (!typeId) next.electionTypeId = "Election type is required.";
+    if (!typeId) next.electionTypeId = "Assembly is required.";
     if (!constituencyId) next.constituencyId = "Constituency is required.";
-    if (electionId && typeId && constituencyId && !selected) next.constituencyId = "The election, election type, and constituency do not match.";
+    if (electionId && typeId && constituencyId && !selected) next.constituencyId = "The election, assembly, and constituency do not match.";
     if (selected && closedElection(selected.constituency.election.status)) next.electionId = "This election is closed.";
     if (!stationNumber.trim()) next.stationNumber = "Station number is required.";
     if (!name.trim()) next.name = "Station name is required.";
@@ -158,7 +158,7 @@ export function AddStationForm({
           {fieldErrors.electionId ? <span className="field-error">{fieldErrors.electionId}</span> : null}
         </label>
         <label>
-          <span>Election type <abbr title="Required">*</abbr></span>
+          <span>Assembly <abbr title="Required">*</abbr></span>
           <select
             required
             value={typeId}
@@ -171,7 +171,7 @@ export function AddStationForm({
               setAllocated(null);
             }}
           >
-            <option value="">Select an election type</option>
+            <option value="">Select an assembly</option>
             {types.map((row) => (
               <option key={row.id} value={row.id}>
                 {row.name}

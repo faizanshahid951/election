@@ -28,6 +28,7 @@ import {
 } from './dto/auth.dto';
 import { isStrongPassword } from './temp-password';
 import { hashSecret } from './token-hash';
+import { CONSTITUENCY_TAKEN, lockPartyConstituencies, partyConstituencyOccupant, reservePartyConstituency } from '../party/constituency-seat';
 import { MailService } from '../mail/mail.service';
 import { JwtPayload } from './jwt.strategy';
 import { AccountStatus, RegistrationStatus, UserRole } from '@prisma/client';
@@ -499,6 +500,14 @@ export class AuthService {
           electoralSymbol: invitation.electoralSymbol,
         },
       });
+      await reservePartyConstituency(tx, {
+        organizationId: invitation.organizationId,
+        electionId: invitation.contest.constituency.electionId,
+        constituencyId: invitation.contest.constituencyId,
+        candidateProfileId: profile.id,
+        exceptProfileId: profile.id,
+        exceptInvitationId: invitation.id,
+      });
       await tx.candidateContestRegistration.create({
         data: { candidateProfileId: profile.id, contestId: invitation.contestId },
       });
@@ -651,6 +660,38 @@ export class AuthService {
         data: { usedAt: new Date() },
       });
       if (consumed.count !== 1) throw new BadRequestException('This setup link is invalid or has expired.');
+      const profile = await tx.candidateProfile.findUnique({
+        where: { userId: record.userId },
+        include: {
+          contestRegistrations: { include: { contest: { select: { constituencyId: true, constituency: { select: { electionId: true } } } } } },
+          assignedContest: { select: { constituencyId: true, constituency: { select: { electionId: true } } } },
+        },
+      });
+      if (profile) {
+        const seats = new Map<string, { electionId: string; constituencyId: string }>();
+        for (const row of profile.contestRegistrations) {
+          seats.set(row.contest.constituencyId, {
+            electionId: row.contest.constituency.electionId,
+            constituencyId: row.contest.constituencyId,
+          });
+        }
+        if (profile.assignedContest) {
+          seats.set(profile.assignedContest.constituencyId, {
+            electionId: profile.assignedContest.constituency.electionId,
+            constituencyId: profile.assignedContest.constituencyId,
+          });
+        }
+        await lockPartyConstituencies(tx, profile.organizationId, [...seats.keys()]);
+        for (const seat of seats.values()) {
+          const occupant = await partyConstituencyOccupant(tx, {
+            organizationId: profile.organizationId,
+            electionId: seat.electionId,
+            constituencyId: seat.constituencyId,
+            exceptProfileId: profile.id,
+          });
+          if (occupant) throw new ConflictException(CONSTITUENCY_TAKEN);
+        }
+      }
       await tx.accountSetupToken.updateMany({
         where: { userId: record.userId, usedAt: null },
         data: { usedAt: new Date() },

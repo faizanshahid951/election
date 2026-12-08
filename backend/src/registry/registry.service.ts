@@ -7,6 +7,8 @@ import {
 } from "@nestjs/common";
 import { ElectionStatus, Prisma, UserRole } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { canonicalProvince, constituencyPrefixProblem, constituencyVoterProblem } from "./constituency-rules";
+import { assemblyCodeOf, categoryCodeOf } from "./election-structure";
 import {
   AssignmentInput,
   ContestInput,
@@ -87,8 +89,12 @@ export class RegistryService {
         skip: (q.page - 1) * q.limit,
         take: q.limit,
         include: {
+          category: { select: { id: true, code: true, name: true } },
+          assemblySelections: {
+            include: { assemblyBody: { select: { id: true, code: true, name: true } } },
+          },
           typeSelections: {
-            include: { electionType: { select: { id: true, name: true, active: true } } },
+            include: { electionType: { select: { id: true, code: true, name: true, active: true } } },
           },
           ...(id
             ? {
@@ -109,21 +115,34 @@ export class RegistryService {
         },
       }),
       this.db.election.count({ where }),
-    ).then(async (result) => ({ ...result, items: await this.withTypes(result.items) }));
+    ).then(async (result) => {
+      const items = await this.withTypes(result.items);
+      if (!id || actor.role !== "SUPER_ADMIN") return { ...result, items };
+      const detailed = [];
+      for (const item of items) {
+        detailed.push({ ...item, reopen: await this.reopenEligibility(item.id, item.status) });
+      }
+      return { ...result, items: detailed };
+    });
   }
-  private async withTypes<T extends { id: string; typeSelections: { electionType: { id: string; name: string; active: boolean } }[] }>(rows: T[]) {
+  private async withTypes<T extends {
+    id: string;
+    assemblySelections?: { assemblyBody: { id: string; code: string; name: string } }[];
+    typeSelections: { electionType: { id: string; code?: string | null; name: string; active: boolean } }[];
+  }>(rows: T[]) {
     const ids = rows.map((row) => row.id);
     const seats = ids.length
       ? await this.db.constituency.findMany({
           where: { electionId: { in: ids } },
-          select: { electionId: true, electionTypeId: true },
+          select: { electionId: true, electionTypeId: true, assemblyBodyId: true, electionType: { select: { code: true, name: true } } },
         })
       : [];
     return rows.map((row) => {
-      const { typeSelections, ...rest } = row;
+      const { typeSelections, assemblySelections, ...rest } = row;
       const types = typeSelections
         .map((selection) => ({
           id: selection.electionType.id,
+          code: selection.electionType.code || null,
           name: selection.electionType.name,
           active: selection.electionType.active,
           constituencyCount: seats.filter(
@@ -131,7 +150,17 @@ export class RegistryService {
           ).length,
         }))
         .sort((left, right) => left.name.localeCompare(right.name));
-      return { ...rest, types };
+      const assemblies = (assemblySelections || [])
+        .map((selection) => ({
+          ...selection.assemblyBody,
+          constituencyCount: seats.filter(
+            (seat) =>
+              seat.electionId === row.id &&
+              (seat.assemblyBodyId === selection.assemblyBody.id || assemblyCodeOf(seat.electionType) === selection.assemblyBody.code),
+          ).length,
+        }))
+        .sort((left, right) => left.name.localeCompare(right.name));
+      return { ...rest, types, assemblies };
     });
   }
   async seats(actor: Actor, q: RegistryQuery, id?: string) {
@@ -147,10 +176,13 @@ export class RegistryService {
       this.db.constituency.findMany({
         where,
         include: {
-          electionType: { select: { id: true, name: true, active: true } },
+          electionType: { select: { id: true, code: true, name: true, active: true } },
+          assemblyBody: { select: { id: true, code: true, name: true } },
           election: {
             include: {
-              typeSelections: { include: { electionType: { select: { id: true, name: true, active: true } } } },
+              category: { select: { id: true, code: true, name: true } },
+              assemblySelections: { include: { assemblyBody: { select: { id: true, code: true, name: true } } } },
+              typeSelections: { include: { electionType: { select: { id: true, code: true, name: true, active: true } } } },
             },
           },
           _count: { select: { pollingStations: true } },
@@ -183,16 +215,23 @@ export class RegistryService {
     electionType: { id: string; name: string; active: boolean } | null;
     _count: { pollingStations: number };
     contests: { _count: Record<string, number> }[];
-    election: { typeSelections: { electionType: { id: string; name: string; active: boolean } }[] };
+    election: {
+      category?: { id: string; code: string; name: string } | null;
+      assemblySelections?: { assemblyBody: { id: string; code: string; name: string } }[];
+      typeSelections: { electionType: { id: string; name: string; active: boolean } }[];
+    };
   }>(row: T) {
-    const { typeSelections, ...election } = row.election;
+    const { typeSelections, assemblySelections, category, ...election } = row.election;
     const types = typeSelections
       .map((selection) => selection.electionType)
+      .sort((left, right) => left.name.localeCompare(right.name));
+    const assemblies = (assemblySelections || [])
+      .map((selection) => selection.assemblyBody)
       .sort((left, right) => left.name.localeCompare(right.name));
     const typeLocked =
       row._count.pollingStations > 0 ||
       row.contests.some((contest) => Object.values(contest._count).some((count) => count > 0));
-    return { ...row, election: { ...election, types }, typeLocked };
+    return { ...row, election: { ...election, category: category || null, types, assemblies }, typeLocked };
   }
   async contests(actor: Actor, q: RegistryQuery, id?: string) {
     const where: Prisma.ElectionContestWhereInput = {
@@ -209,10 +248,13 @@ export class RegistryService {
         include: {
           constituency: {
             include: {
-              electionType: { select: { id: true, name: true, active: true } },
+              electionType: { select: { id: true, code: true, name: true, active: true } },
+              assemblyBody: { select: { id: true, code: true, name: true } },
               election: {
                 include: {
-                  typeSelections: { include: { electionType: { select: { id: true, name: true, active: true } } } },
+                  category: { select: { id: true, code: true, name: true } },
+                  assemblySelections: { include: { assemblyBody: { select: { id: true, code: true, name: true } } } },
+                  typeSelections: { include: { electionType: { select: { id: true, code: true, name: true, active: true } } } },
                 },
               },
             },
@@ -408,6 +450,31 @@ export class RegistryService {
       }
     }
   }
+  categories() {
+    return this.db.electionCategory.findMany({
+      orderBy: { name: "asc" },
+      include: { _count: { select: { elections: true } } },
+    }).then((rows) => rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      description: row.description,
+      electionCount: row._count.elections,
+    })));
+  }
+  assemblies() {
+    return this.db.assemblyBody.findMany({
+      orderBy: { name: "asc" },
+      include: { _count: { select: { elections: true, constituencies: true } } },
+    }).then((rows) => rows.map((row) => ({
+      id: row.id,
+      code: row.code,
+      name: row.name,
+      description: row.description,
+      electionCount: row._count.elections,
+      constituencyCount: row._count.constituencies,
+    })));
+  }
   electionTypes() {
     return this.db.electionTypeCatalog.findMany({
       orderBy: [{ name: "asc" }, { id: "asc" }],
@@ -516,22 +583,145 @@ export class RegistryService {
       skipDuplicates: true,
     });
   }
+  private usesStructure(input: { categoryCode?: string; assemblyCodes?: string[] }) {
+    return input.categoryCode !== undefined || input.assemblyCodes !== undefined;
+  }
+  async applyStructure(tx: Tx, electionId: string, categoryCode: string, assemblyCodes: string[]) {
+    const category = await tx.electionCategory.findFirst({
+      where: { code: { equals: categoryCode.trim(), mode: "insensitive" } },
+    });
+    if (!category) throw new BadRequestException("Choose a General Election, By-Election, or Local Government Election category.");
+    const unique = [...new Set(assemblyCodes.map((code) => code.trim().toUpperCase()))];
+    const assemblies = await tx.assemblyBody.findMany({ where: { code: { in: unique } } });
+    if (assemblies.length !== unique.length) {
+      throw new BadRequestException("Choose National Assembly, Provincial Assembly, Local Government, Gilgit-Baltistan Assembly, or AJK Legislative Assembly.");
+    }
+    const current = await tx.electionAssemblySelection.findMany({
+      where: { electionId },
+      include: { assemblyBody: true },
+    });
+    const next = new Set(assemblies.map((row) => row.id));
+    const removed = current.filter((row) => !next.has(row.assemblyBodyId));
+    if (removed.length) {
+      const seats = await tx.constituency.findMany({
+        where: { electionId },
+        select: { assemblyBodyId: true, electionType: { select: { code: true, name: true } } },
+      });
+      const blocked = removed.filter((row) =>
+        seats.some((seat) => seat.assemblyBodyId === row.assemblyBodyId || assemblyCodeOf(seat.electionType) === row.assemblyBody.code),
+      );
+      if (blocked.length) {
+        throw new ConflictException(
+          `This assembly is used by a constituency and cannot be removed: ${blocked.map((row) => row.assemblyBody.name).join(", ")}.`,
+        );
+      }
+      await tx.electionAssemblySelection.deleteMany({
+        where: { electionId, assemblyBodyId: { in: removed.map((row) => row.assemblyBodyId) } },
+      });
+    }
+    await tx.electionAssemblySelection.createMany({
+      data: assemblies.map((row) => ({ electionId, assemblyBodyId: row.id })),
+      skipDuplicates: true,
+    });
+    await tx.election.update({ where: { id: electionId }, data: { categoryId: category.id } });
+    await this.syncLegacySelections(tx, electionId, category.code, assemblies.map((row) => row.code));
+    return { category, assemblies };
+  }
+  private async syncLegacySelections(tx: Tx, electionId: string, categoryCode: string, assemblyCodes: string[]) {
+    const catalogs = await tx.electionTypeCatalog.findMany();
+    const wanted = catalogs
+      .filter((row) => categoryCodeOf(row) === categoryCode || assemblyCodes.includes(assemblyCodeOf(row) || ""))
+      .map((row) => row.id);
+    const current = await tx.electionTypeSelection.findMany({
+      where: { electionId },
+      include: { electionType: true },
+    });
+    const preserved = current
+      .filter((row) => !categoryCodeOf(row.electionType) && !assemblyCodeOf(row.electionType))
+      .map((row) => row.electionTypeId);
+    const keep = new Set([...wanted, ...preserved]);
+    const remove = current.filter((row) => !keep.has(row.electionTypeId)).map((row) => row.electionTypeId);
+    if (remove.length) {
+      const used = await tx.constituency.count({ where: { electionId, electionTypeId: { in: remove } } });
+      if (used) throw new ConflictException("This election type is used by a constituency and cannot be removed.");
+      await tx.electionTypeSelection.deleteMany({ where: { electionId, electionTypeId: { in: remove } } });
+    }
+    await tx.electionTypeSelection.createMany({
+      data: [...keep].map((electionTypeId) => ({ electionId, electionTypeId })),
+      skipDuplicates: true,
+    });
+  }
+  private async mirrorLegacy(tx: Tx, electionId: string) {
+    const selections = await tx.electionTypeSelection.findMany({
+      where: { electionId },
+      include: { electionType: true },
+    });
+    const categoryCodes = [...new Set(selections.map((row) => categoryCodeOf(row.electionType)).filter((code): code is string => Boolean(code)))];
+    const assemblyCodes = [...new Set(selections.map((row) => assemblyCodeOf(row.electionType)).filter((code): code is string => Boolean(code)))];
+    if (categoryCodes.length === 1) {
+      const category = await tx.electionCategory.findFirst({ where: { code: categoryCodes[0] } });
+      if (category) await tx.election.update({ where: { id: electionId }, data: { categoryId: category.id } });
+    }
+    const bodies = assemblyCodes.length ? await tx.assemblyBody.findMany({ where: { code: { in: assemblyCodes } } }) : [];
+    const keep = new Set(bodies.map((row) => row.id));
+    const current = await tx.electionAssemblySelection.findMany({ where: { electionId } });
+    const extra = current.filter((row) => !keep.has(row.assemblyBodyId)).map((row) => row.assemblyBodyId);
+    if (extra.length) {
+      const used = await tx.constituency.count({ where: { electionId, assemblyBodyId: { in: extra } } });
+      if (!used) await tx.electionAssemblySelection.deleteMany({ where: { electionId, assemblyBodyId: { in: extra } } });
+    }
+    if (bodies.length) {
+      await tx.electionAssemblySelection.createMany({
+        data: bodies.map((row) => ({ electionId, assemblyBodyId: row.id })),
+        skipDuplicates: true,
+      });
+    }
+  }
   saveElection(actor: Actor, input: ElectionInput | ElectionEdit, id?: string) {
-    const { typeIds: _typeIds, ...fields } = input;
+    if (actor.role !== "SUPER_ADMIN") throw new ForbiddenException("Only a Super Admin can change an election.");
     const isSynthetic = "isSynthetic" in input ? input.isSynthetic : undefined;
     const data = {
-      ...fields,
-      ...(input.date && { date: new Date(input.date) }),
-      ...(input.title && { title: input.title.trim() }),
+      ...(input.title ? { title: input.title.trim() } : {}),
+      ...(input.date ? { date: new Date(input.date) } : {}),
+      ...("description" in input ? { description: input.description?.trim() || null } : {}),
     };
-    const meta: { types?: string[] } = {};
+    const meta: {
+      superAdminId?: string;
+      types?: string[];
+      category?: string;
+      assemblies?: string[];
+      previous?: { title: string; date: string; description: string | null; category: string | null; assemblies: string[]; types: string[] };
+      updated?: { title: string; date: string; description: string | null; category: string | null; assemblies: string[]; types: string[] };
+    } = {};
     return this.write(
       actor,
       id ? "ELECTION_UPDATED" : "ELECTION_CREATED",
       "Election",
       async (tx) => {
-        const selected = await this.selectedTypes(tx, input, id);
-        if (!id && !selected) throw new BadRequestException("Select at least one election type.");
+        const structured = this.usesStructure(input);
+        if (structured && (!input.categoryCode || !input.assemblyCodes?.length)) {
+          throw new BadRequestException("Select one election category and at least one assembly.");
+        }
+        const selected = structured ? null : await this.selectedTypes(tx, input, id);
+        if (!id && !structured && !selected) throw new BadRequestException("Select one election category and at least one assembly.");
+        const snapshot = async (electionId: string) => {
+          const row = await tx.election.findUniqueOrThrow({
+            where: { id: electionId },
+            include: {
+              category: true,
+              assemblySelections: { include: { assemblyBody: true } },
+              typeSelections: { include: { electionType: true } },
+            },
+          });
+          return {
+            title: row.title,
+            date: row.date.toISOString(),
+            description: row.description,
+            category: row.category?.name || null,
+            assemblies: row.assemblySelections.map((item) => item.assemblyBody.name).sort((left, right) => left.localeCompare(right)),
+            types: row.typeSelections.map((item) => item.electionType.name).sort((left, right) => left.localeCompare(right)),
+          };
+        };
         if (!id) {
           const created = await tx.election.create({
             data: {
@@ -542,24 +732,128 @@ export class RegistryService {
               ...(isSynthetic !== undefined ? { isSynthetic } : {}),
             },
           });
-          await this.replaceSelections(tx, created.id, selected || []);
-          meta.types = (selected || []).map((row) => row.name);
+          if (structured) await this.applyStructure(tx, created.id, input.categoryCode || "", input.assemblyCodes || []);
+          else {
+            await this.replaceSelections(tx, created.id, selected || []);
+            await this.mirrorLegacy(tx, created.id);
+          }
+          const next = await snapshot(created.id);
+          meta.superAdminId = actor.id;
+          meta.types = next.types;
+          meta.category = next.category || undefined;
+          meta.assemblies = next.assemblies;
           return created;
         }
-        const current = await tx.election.findUniqueOrThrow({ where: { id } });
-        this.editable(current.status);
-        const updated = await tx.election.update({
-          where: { id },
-          data,
-        });
-        if (selected) {
+        const previous = await snapshot(id);
+        const updated = await tx.election.update({ where: { id }, data });
+        if (structured) await this.applyStructure(tx, id, input.categoryCode || "", input.assemblyCodes || []);
+        else if (selected) {
           await this.replaceSelections(tx, id, selected);
-          meta.types = selected.map((row) => row.name);
+          await this.mirrorLegacy(tx, id);
         }
+        const next = await snapshot(id);
+        meta.superAdminId = actor.id;
+        meta.types = next.types;
+        meta.category = next.category || undefined;
+        meta.assemblies = next.assemblies;
+        meta.previous = previous;
+        meta.updated = next;
         return updated;
       },
       meta,
     );
+  }
+  async reopen(actor: Actor, id: string, reason: string) {
+    if (actor.role !== "SUPER_ADMIN") throw new ForbiddenException("Only a Super Admin can reopen an election.");
+    const cleaned = reason.trim();
+    if (!cleaned) throw new BadRequestException("A reopening reason is required.");
+    const meta: {
+      superAdminId: string;
+      reason: string;
+      previousStatus?: ElectionStatus;
+      status: "SCHEDULED";
+      previous: { status: ElectionStatus };
+      updated: { status: "SCHEDULED" };
+    } = {
+      superAdminId: actor.id,
+      reason: cleaned,
+      status: "SCHEDULED",
+      previous: { status: "ARCHIVED" },
+      updated: { status: "SCHEDULED" },
+    };
+    return this.write(actor, "ELECTION_REOPENED", "Election", async (tx) => {
+      const row = await tx.election.findUniqueOrThrow({ where: { id } });
+      if (row.status !== "ARCHIVED" && row.status !== "POLLING_CONCLUDED") {
+        throw new ConflictException("Only a closed election can be reopened.");
+      }
+      const blockers = await this.operationalBlockers(tx, id);
+      if (blockers.length) throw new ConflictException(this.reopenBlockedMessage(blockers));
+      meta.previousStatus = row.status;
+      meta.previous = { status: row.status };
+      return tx.election.update({ where: { id }, data: { status: "SCHEDULED" } });
+    }, meta);
+  }
+  private async reopenEligibility(id: string, status: ElectionStatus) {
+    if (status !== "ARCHIVED" && status !== "POLLING_CONCLUDED") {
+      return { allowed: false, explanation: "Only a closed election can be reopened." };
+    }
+    const blockers = await this.operationalBlockers(this.db, id);
+    if (blockers.length) return { allowed: false, explanation: this.reopenBlockedMessage(blockers) };
+    return { allowed: true, explanation: null };
+  }
+  private reopenBlockedMessage(blockers: string[]) {
+    return `This election cannot be reopened because it has ${blockers.join(", ")}. Reopening stays blocked until a safe workflow for elections with operational data or finalized results is approved. Constituencies, polling stations, contestants, assignments, votes, Form-45 evidence, and verification records were not changed.`;
+  }
+  private async operationalBlockers(db: Tx | PrismaService, electionId: string) {
+    const [stations, form49, contests] = await Promise.all([
+      db.pollingStation.count({ where: { constituency: { electionId } } }),
+      db.form49Result.count({ where: { electionId } }),
+      db.electionContest.findMany({ where: { constituency: { electionId } }, select: { id: true } }),
+    ]);
+    const contestIds = contests.map((row) => row.id);
+    const [
+      submissions,
+      evidence,
+      votes,
+      reviews,
+      agents,
+      counting,
+      contestants,
+      registrations,
+      agentInvites,
+      candidateInvites,
+      rosters,
+    ] = contestIds.length
+      ? await Promise.all([
+          db.resultSubmission.count({ where: { contestId: { in: contestIds } } }),
+          db.resultEvidence.count({ where: { submission: { contestId: { in: contestIds } } } }),
+          db.candidateVoteEntry.count({ where: { submission: { contestId: { in: contestIds } } } }),
+          db.resultReviewEvent.count({ where: { submission: { contestId: { in: contestIds } } } }),
+          db.pollingAgentAssignment.count({ where: { contestId: { in: contestIds } } }),
+          db.stationCountingState.count({ where: { contestId: { in: contestIds } } }),
+          db.contestCandidate.count({ where: { contestId: { in: contestIds } } }),
+          db.candidateContestRegistration.count({ where: { contestId: { in: contestIds } } }),
+          db.pollingAgentInvitation.count({ where: { contestId: { in: contestIds } } }),
+          db.candidateInvitation.count({ where: { contestId: { in: contestIds } } }),
+          db.contestantRoster.count({ where: { contestId: { in: contestIds } } }),
+        ])
+      : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+    const items: [number, string, string][] = [
+      [stations, "polling station", "polling stations"],
+      [agents, "agent assignment", "agent assignments"],
+      [agentInvites, "agent invitation", "agent invitations"],
+      [contestants, "contestant", "contestants"],
+      [registrations, "candidate registration", "candidate registrations"],
+      [candidateInvites, "candidate invitation", "candidate invitations"],
+      [rosters, "contestant roster", "contestant rosters"],
+      [submissions, "result submission", "result submissions"],
+      [votes, "vote record", "vote records"],
+      [evidence, "Form-45 evidence file", "Form-45 evidence files"],
+      [reviews, "verification record", "verification records"],
+      [counting, "counting record", "counting records"],
+      [form49, "finalized Form-49 result", "finalized Form-49 results"],
+    ];
+    return items.filter(([count]) => count > 0).map(([count, singular, plural]) => `${count} ${count === 1 ? singular : plural}`);
   }
   lifecycle(actor: Actor, id: string, status: ElectionStatus) {
     const states: ElectionStatus[] = [
@@ -617,6 +911,39 @@ export class RegistryService {
       },
     );
   }
+  private async resolveSeatAssembly(tx: Tx, electionId: string, input: { electionTypeId?: string; assemblyCode?: string }) {
+    if (input.assemblyCode) {
+      const code = assemblyCodeOf({ code: input.assemblyCode, name: input.assemblyCode });
+      if (!code) throw new BadRequestException("Choose an assembly selected for this election.");
+      const body = await tx.assemblyBody.findFirst({ where: { code } });
+      const selected = body
+        ? await tx.electionAssemblySelection.findUnique({
+            where: { electionId_assemblyBodyId: { electionId, assemblyBodyId: body.id } },
+          })
+        : null;
+      if (!body || !selected) throw new BadRequestException("Choose an assembly selected for this election.");
+      const catalog = await tx.electionTypeCatalog.findFirst({ where: { OR: [{ code }, { name: body.name }] } });
+      if (!catalog) throw new BadRequestException(`${body.name} is not available in the election catalog.`);
+      await tx.electionTypeSelection.upsert({
+        where: { electionId_electionTypeId: { electionId, electionTypeId: catalog.id } },
+        update: {},
+        create: { electionId, electionTypeId: catalog.id },
+      });
+      return { body, catalog };
+    }
+    if (!input.electionTypeId) throw new BadRequestException("Select an assembly.");
+    const catalog = await this.resolveSeatType(tx, { id: electionId }, input);
+    const code = assemblyCodeOf(catalog);
+    const body = code ? await tx.assemblyBody.findFirst({ where: { code } }) : null;
+    if (body) {
+      await tx.electionAssemblySelection.upsert({
+        where: { electionId_assemblyBodyId: { electionId, assemblyBodyId: body.id } },
+        update: {},
+        create: { electionId, assemblyBodyId: body.id },
+      });
+    }
+    return { body, catalog };
+  }
   private async resolveSeatType(tx: Tx, election: { id: string }, input: { electionTypeId?: string }) {
     if (!input.electionTypeId) throw new BadRequestException("Select an election type.");
     const selection = await tx.electionTypeSelection.findUnique({
@@ -653,35 +980,62 @@ export class RegistryService {
   private async insertSeat(tx: Tx, input: SeatInput) {
     const election = await tx.election.findUniqueOrThrow({ where: { id: input.electionId } });
     this.editable(election.status);
-    if (!Number.isInteger(input.registeredVoters) || input.registeredVoters < 1) {
-      throw new BadRequestException("Registered voters must be a positive whole number.");
+    const province = this.seatProvince(input.province);
+    const resolved = await this.resolveSeatAssembly(tx, election.id, input);
+    this.assertSeat(input.code, province, resolved.catalog.name, input.registeredVoters, input.maleRegisteredVoters, input.femaleRegisteredVoters);
+    const { electionTypeId: _electionTypeId, assemblyCode: _assemblyCode, electionId: _electionId, extentOfConstituency, ...fields } = input;
+    try {
+      return await tx.constituency.create({
+        data: {
+          ...fields,
+          province,
+          code: input.code.trim().toUpperCase(),
+          extentOfConstituency: extentOfConstituency?.trim() || null,
+          electionType: { connect: { id: resolved.catalog.id } },
+          ...(resolved.body ? { assemblyBody: { connect: { id: resolved.body.id } } } : {}),
+          election: { connect: { id: election.id } },
+          isSynthetic: election.isSynthetic,
+        },
+      });
+    } catch (error) {
+      this.duplicateSeat(error);
+      throw error;
     }
-    const type = await this.resolveSeatType(tx, election, input);
-    const { electionTypeId: _electionTypeId, electionId: _electionId, ...fields } = input;
-    return tx.constituency.create({
-      data: {
-        ...fields,
-        code: input.code.trim().toUpperCase(),
-        electionType: { connect: { id: type.id } },
-        election: { connect: { id: election.id } },
-        isSynthetic: election.isSynthetic,
-      },
-    });
   }
   private async updateSeat(tx: Tx, id: string, input: SeatEdit) {
     const current = await tx.constituency.findUniqueOrThrow({ where: { id } });
     const election = await tx.election.findUniqueOrThrow({ where: { id: current.electionId } });
     this.editable(election.status);
     const data: Prisma.ConstituencyUpdateInput = {};
-    if (input.electionTypeId) {
-      const type = await this.resolveSeatType(tx, election, input);
-      if (current.electionTypeId !== type.id && (await this.seatTypeLocked(tx, id)))
-        throw new ConflictException("This constituency has polling stations, candidates, or results, so its election type cannot be changed.");
-      data.electionType = { connect: { id: type.id } };
+    let assembly = "";
+    if (input.assemblyCode || input.electionTypeId) {
+      const resolved = await this.resolveSeatAssembly(tx, election.id, input);
+      const nextAssemblyId = resolved.body?.id || null;
+      if ((current.electionTypeId !== resolved.catalog.id || current.assemblyBodyId !== nextAssemblyId) && (await this.seatTypeLocked(tx, id)))
+        throw new ConflictException("This constituency has polling stations, candidates, or results, so its assembly cannot be changed.");
+      data.electionType = { connect: { id: resolved.catalog.id } };
+      data.assemblyBody = resolved.body ? { connect: { id: resolved.body.id } } : { disconnect: true };
+      assembly = resolved.catalog.name;
+    } else {
+      const type = await tx.electionTypeCatalog.findUnique({ where: { id: current.electionTypeId }, select: { name: true } });
+      assembly = type?.name || "";
+    }
+    const code = input.code !== undefined ? input.code : current.code;
+    const province = input.province !== undefined ? this.seatProvince(input.province) : current.province;
+    const registeredVoters = input.registeredVoters !== undefined ? input.registeredVoters : current.registeredVoters;
+    const male = input.maleRegisteredVoters !== undefined ? input.maleRegisteredVoters : current.maleRegisteredVoters;
+    const female = input.femaleRegisteredVoters !== undefined ? input.femaleRegisteredVoters : current.femaleRegisteredVoters;
+    if (input.code !== undefined || input.province !== undefined || input.electionTypeId) {
+      const prefix = constituencyPrefixProblem(code, province, String(assembly));
+      if (prefix) throw new BadRequestException(prefix);
+    }
+    if (input.registeredVoters !== undefined || input.maleRegisteredVoters !== undefined || input.femaleRegisteredVoters !== undefined) {
+      const voters = constituencyVoterProblem(registeredVoters, male, female);
+      if (voters) throw new BadRequestException(voters);
     }
     if (input.code !== undefined) data.code = input.code.trim().toUpperCase();
     if (input.name !== undefined) data.name = input.name.trim();
-    if (input.province !== undefined) data.province = input.province;
+    if (input.province !== undefined) data.province = province;
     if (input.district !== undefined) data.district = input.district.trim();
     if (input.registeredVoters !== undefined) {
       const stations = await tx.pollingStation.aggregate({
@@ -695,7 +1049,38 @@ export class RegistryService {
         );
       data.registeredVoters = input.registeredVoters;
     }
-    return tx.constituency.update({ where: { id }, data });
+    if (input.maleRegisteredVoters !== undefined) data.maleRegisteredVoters = input.maleRegisteredVoters;
+    if (input.femaleRegisteredVoters !== undefined) data.femaleRegisteredVoters = input.femaleRegisteredVoters;
+    if (input.extentOfConstituency !== undefined) data.extentOfConstituency = input.extentOfConstituency?.trim() || null;
+    try {
+      return await tx.constituency.update({ where: { id }, data });
+    } catch (error) {
+      this.duplicateSeat(error);
+      throw error;
+    }
+  }
+  private seatProvince(value: string) {
+    const province = canonicalProvince(value);
+    if (!province) throw new BadRequestException("Province must be Punjab, Sindh, Khyber Pakhtunkhwa, Balochistan, Islamabad, Gilgit-Baltistan, or AJK.");
+    return province;
+  }
+  private assertSeat(
+    code: string,
+    province: string,
+    assembly: string,
+    registeredVoters: number,
+    male?: number | null,
+    female?: number | null,
+  ) {
+    const prefix = constituencyPrefixProblem(code, province, assembly);
+    if (prefix) throw new BadRequestException(prefix);
+    const voters = constituencyVoterProblem(registeredVoters, male, female);
+    if (voters) throw new BadRequestException(voters);
+  }
+  private duplicateSeat(error: unknown): never | void {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new ConflictException("This constituency code already exists in this election.");
+    }
   }
   private async lockContest(tx: Tx, constituencyId: string) {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`election-contest:${constituencyId}`}))`;

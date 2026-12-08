@@ -17,6 +17,14 @@ import {
 } from './dto/party.dto';
 import { AccountStatus, ContestantAffiliation, ContestantRosterStatus, Prisma, RegistrationStatus, UserRole } from '@prisma/client';
 import { createUnverifiedContestantIdentity } from './contestant-identity';
+import {
+  CONSTITUENCY_TAKEN,
+  listOccupiedConstituencies,
+  lockPartyConstituencies,
+  partyConstituencyOccupant,
+  releaseProfileConstituencies,
+  reservePartyConstituency,
+} from './constituency-seat';
 
 const ASSIGNABLE_CANDIDATE_STATUSES: AccountStatus[] = [AccountStatus.ACTIVE, AccountStatus.INVITED];
 const AUTHORIZED_ELECTION_STATUSES = ['SCHEDULED', 'POLLING_ACTIVE'] as const;
@@ -183,22 +191,12 @@ export class PartyService {
         throw new ConflictException('An account with this email already exists.');
       }
 
-      const conflictingAssignment = await tx.candidateProfile.findFirst({
-        where: {
-          organizationId: tenantId,
-          assignedContestId: contest.id,
-          user: { status: AccountStatus.ACTIVE },
-        },
+      await reservePartyConstituency(tx, {
+        organizationId: tenantId,
+        electionId: contest.constituency.electionId,
+        constituencyId: contest.constituencyId,
+        candidateProfileId: null,
       });
-      const registeredActive = await tx.candidateContestRegistration.findFirst({
-        where: {
-          contestId: contest.id,
-          candidateProfile: { organizationId: tenantId, user: { status: AccountStatus.ACTIVE } },
-        },
-      });
-      if (conflictingAssignment || registeredActive) {
-        throw new ConflictException('This party already has an active candidate assigned to that contest.');
-      }
 
       const canLoginNow = Boolean(request.passwordHash);
       const placeholderHash = request.passwordHash || await argon2.hash(crypto.randomBytes(32).toString('hex'));
@@ -232,6 +230,14 @@ export class PartyService {
           assignedContestId: contest.id,
           electoralSymbol: dto.electoralSymbol || request.electoralSymbol || null,
         },
+      });
+      await reservePartyConstituency(tx, {
+        organizationId: tenantId,
+        electionId: contest.constituency.electionId,
+        constituencyId: contest.constituencyId,
+        candidateProfileId: candidateProfile.id,
+        exceptProfileId: candidateProfile.id,
+        alreadyLocked: true,
       });
       await tx.candidateContestRegistration.create({
         data: { candidateProfileId: candidateProfile.id, contestId: contest.id },
@@ -396,36 +402,30 @@ export class PartyService {
       },
     });
     if (openInvite) throw new ConflictException('An unused candidate invitation already exists for this email.');
-    const conflictingAssignment = await this.prisma.candidateProfile.findFirst({
-      where: {
-        organizationId,
-        assignedContestId: contest.id,
-        user: { status: AccountStatus.ACTIVE },
-      },
-    });
-    const registeredActive = await this.prisma.candidateContestRegistration.findFirst({
-      where: {
-        contestId: contest.id,
-        candidateProfile: { organizationId, user: { status: AccountStatus.ACTIVE } },
-      },
-    });
-    if (conflictingAssignment || registeredActive) {
-      throw new ConflictException('This party already has an active candidate assigned to that contest.');
-    }
     const raw = crypto.randomBytes(32).toString('hex');
-    const invitation = await this.prisma.candidateInvitation.create({
-      data: {
+    const invitation = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.candidateInvitation.create({
+        data: {
+          organizationId,
+          contestId: contest.id,
+          fullName: dto.fullName,
+          email: dto.email,
+          phone: dto.phone,
+          electoralSymbol: dto.electoralSymbol || null,
+          invitationToken: crypto.createHash('sha256').update(raw).digest('hex'),
+          expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
+          createdByUserId: partyAdminId,
+        },
+      });
+      await reservePartyConstituency(tx, {
         organizationId,
-        contestId: contest.id,
-        fullName: dto.fullName,
-        email: dto.email,
-        phone: dto.phone,
-        electoralSymbol: dto.electoralSymbol || null,
-        invitationToken: crypto.createHash('sha256').update(raw).digest('hex'),
-        expiresAt: new Date(Date.now() + 48 * 60 * 60 * 1000),
-        createdByUserId: partyAdminId,
-      },
-    });
+        electionId: contest.constituency.electionId,
+        constituencyId: contest.constituencyId,
+        invitationId: created.id,
+        exceptInvitationId: created.id,
+      });
+      return created;
+    }, { isolationLevel: 'Serializable' });
     await this.prisma.auditLog.create({
       data: {
         userId: partyAdminId,
@@ -600,6 +600,14 @@ export class PartyService {
             },
           });
           for (const selected of contests) {
+            await reservePartyConstituency(tx, {
+              organizationId,
+              electionId: selected.constituency.electionId,
+              constituencyId: selected.constituencyId,
+              candidateProfileId: profile.id,
+              exceptProfileId: profile.id,
+              alreadyLocked: true,
+            });
             await tx.candidateContestRegistration.create({
               data: { candidateProfileId: profile.id, contestId: selected.id },
             });
@@ -664,7 +672,10 @@ export class PartyService {
 
     if (result && 'welcome' in result && result.welcome) {
       try {
-        await this.deliverWelcome(result.welcome, partyAdminId, organizationId);
+        const mailResult = await this.deliverWelcome(result.welcome, partyAdminId, organizationId);
+        if (mailResult.redirected && mailResult.deliveredTo) {
+          result.payload.message = `Candidate account created. The setup email was delivered to ${mailResult.deliveredTo} because this server redirects development mail. It was not sent to ${result.welcome.email}.`;
+        }
       } catch (err) {
         await this.rollbackFailedOnboarding(result.welcome.userId);
         throw err;
@@ -751,11 +762,22 @@ export class PartyService {
         for (const contestId of lockIds) {
           await tx.$queryRaw`SELECT id FROM "ElectionContest" WHERE id = ${contestId} FOR UPDATE`;
         }
+        await lockPartyConstituencies(tx, organizationId, [
+          ...requested.map((contest) => contest.constituencyId),
+          ...removing.map((row) => row.contest.constituencyId),
+        ]);
 
         const added = [];
         for (const contest of requested) {
           if (held.has(contest.id)) continue;
-          await this.assertNoActiveContestConflict(tx, organizationId, contest.id, profile.id);
+          await reservePartyConstituency(tx, {
+            organizationId,
+            electionId: contest.constituency.electionId,
+            constituencyId: contest.constituencyId,
+            candidateProfileId: profile.id,
+            exceptProfileId: profile.id,
+            alreadyLocked: true,
+          });
           await tx.candidateContestRegistration.create({
             data: { candidateProfileId: profile.id, contestId: contest.id },
           });
@@ -820,6 +842,7 @@ export class PartyService {
             data: { assignedContestId },
           });
         }
+        await releaseProfileConstituencies(tx, [profile.id]);
         await tx.user.update({
           where: { id: user.id },
           data: { fullName, phone },
@@ -914,7 +937,7 @@ export class PartyService {
       });
     });
     try {
-      await this.deliverWelcome(
+      const mailResult = await this.deliverWelcome(
         {
           userId: user.id,
           email: user.email,
@@ -925,6 +948,14 @@ export class PartyService {
         adminId,
         organizationId,
       );
+      return {
+        message: mailResult.redirected && mailResult.deliveredTo
+          ? `Replacement credentials were emailed to ${mailResult.deliveredTo} because this server redirects development mail. They were not sent to ${user.email}.`
+          : 'Replacement credentials were emailed to the candidate.',
+        userId: user.id,
+        email: user.email,
+        deliveredTo: mailResult.deliveredTo || user.email,
+      };
     } catch (err) {
       await this.prisma.temporaryCredential.updateMany({
         where: { userId: user.id, replacedAt: null, invalidatedAt: null },
@@ -936,11 +967,6 @@ export class PartyService {
       });
       throw err;
     }
-    return {
-      message: 'Replacement credentials were emailed to the candidate.',
-      userId: user.id,
-      email: user.email,
-    };
   }
 
   async assignExistingCandidate(
@@ -1008,6 +1034,18 @@ export class PartyService {
     return result;
   }
 
+  async deliverImportedWelcome(
+    welcome: { userId: string; email: string; fullName: string; username: string; setupSecret: string },
+    actorId: string,
+    organizationId: string,
+  ) {
+    await this.deliverWelcome(welcome, actorId, organizationId);
+  }
+
+  async rollbackImportedAccount(userId: string) {
+    await this.rollbackFailedOnboarding(userId);
+  }
+
   private async deliverWelcome(
     welcome: { userId: string; email: string; fullName: string; username: string; setupSecret: string },
     actorId: string,
@@ -1030,15 +1068,25 @@ export class PartyService {
         metadata: {
           provider: mailResult.provider,
           delivered: mailResult.delivered,
+          intendedTo: welcome.email,
+          deliveredTo: mailResult.deliveredTo || null,
+          redirected: Boolean(mailResult.redirected),
+          messageId: mailResult.messageId || null,
+          error: mailResult.error || null,
         },
       },
     });
     if (!mailResult.delivered) {
-      this.logger.warn(`Candidate welcome email not delivered for user ${welcome.userId}`);
+      this.logger.error(
+        `Candidate welcome email was not delivered for user ${welcome.userId}: ${mailResult.error || 'unknown mail error'}`,
+      );
       throw new BadGatewayException(
-        'Could not deliver candidate credentials. The account was not onboarded. Try again or use Resend credentials after the mailbox is reachable.',
+        mailResult.error
+          ? `Could not deliver the setup email. ${mailResult.error}`
+          : 'Could not deliver candidate credentials. The account was not onboarded. Try again or use Resend credentials after the mailbox is reachable.',
       );
     }
+    return mailResult;
   }
 
   private async rollbackFailedOnboarding(userId: string) {
@@ -1093,8 +1141,14 @@ export class PartyService {
     for (const contestId of [...seen].sort()) {
       await tx.$queryRaw`SELECT id FROM "ElectionContest" WHERE id = ${contestId} FOR UPDATE`;
     }
+    await lockPartyConstituencies(tx, organizationId, contests.map((contest) => contest.constituencyId));
     for (const contest of contests) {
-      await this.assertNoActiveContestConflict(tx, organizationId, contest.id);
+      const occupant = await partyConstituencyOccupant(tx, {
+        organizationId,
+        electionId: contest.constituency.electionId,
+        constituencyId: contest.constituencyId,
+      });
+      if (occupant) throw new ConflictException(CONSTITUENCY_TAKEN);
     }
     return contests;
   }
@@ -1382,26 +1436,9 @@ export class PartyService {
     }
   }
 
-  private async assertNoActiveContestConflict(
-    tx: Prisma.TransactionClient,
-    organizationId: string,
-    contestId: string,
-    exceptProfileId?: string,
-  ) {
-    const whereProfile = {
-      organizationId,
-      ...(exceptProfileId ? { id: { not: exceptProfileId } } : {}),
-      user: { status: AccountStatus.ACTIVE },
-    };
-    const conflicting = await tx.candidateProfile.findFirst({
-      where: { ...whereProfile, assignedContestId: contestId },
-    });
-    const registered = await tx.candidateContestRegistration.findFirst({
-      where: { contestId, candidateProfile: whereProfile },
-    });
-    if (conflicting || registered) {
-      throw new ConflictException('This party already has an active candidate assigned to that contest.');
-    }
+  occupiedConstituencies(organizationId: string, electionId: string) {
+    if (!organizationId || !electionId) return [];
+    return listOccupiedConstituencies(this.prisma, organizationId, electionId);
   }
 
   private async ensureContestCandidate(
@@ -1487,7 +1524,14 @@ export class PartyService {
     if (!profile) throw new ConflictException('Candidate account is missing a profile and cannot be assigned.');
     const alreadyAssigned = profile.assignedContestId === input.contest.id;
     if (!alreadyAssigned) {
-      await this.assertNoActiveContestConflict(tx, input.organizationId, input.contest.id, profile.id);
+      await reservePartyConstituency(tx, {
+        organizationId: input.organizationId,
+        electionId: input.contest.constituency.electionId,
+        constituencyId: input.contest.constituencyId,
+        candidateProfileId: profile.id,
+        exceptProfileId: profile.id,
+        alreadyLocked: true,
+      });
       await tx.candidateProfile.update({
         where: { id: profile.id },
         data: { assignedContestId: input.contest.id },

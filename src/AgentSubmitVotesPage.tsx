@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, authStorage } from "./api";
+import { compareStationNumbers } from "./stationFilters";
 import { clearAgentDraft, loadAgentDraft, saveAgentDraft } from "./agentDraft";
 import { useAuth } from "./AuthContext";
 import { Icon } from "./Icon";
@@ -1090,7 +1091,10 @@ export function AgentSubmitVotesPage() {
 
   const electionTitle = counting?.election || assignment?.contest.constituency.election.title || "";
   const electionType = assignment?.contest.constituency.electionType?.name
-    || (assignment?.contest.constituency.election.typeSelections || []).map((selection) => selection.electionType.name).join(", ")
+    || (assignment?.contest.constituency.election.typeSelections || [])
+      .map((selection) => selection.electionType.name)
+      .filter((name) => !["general election", "by-election", "by-election (zimni intikhab)", "local government election"].includes(name.trim().toLowerCase()))
+      .join(", ")
     || "";
   const stationNumber = counting?.pollingStationNumber || assignment?.pollingStation.stationNumber || "";
   const stationName = counting?.pollingStationName || assignment?.pollingStation.name || "";
@@ -1278,7 +1282,7 @@ export function AgentSubmitVotesPage() {
             <label className="agent-station-select">
               <span>Authorized polling station</span>
               <select value={assignmentId} onChange={(event) => onStationChange(event.target.value)} disabled={step === "review"}>
-                {assignments.map((row) => (
+                {[...assignments].sort((left, right) => compareStationNumbers(left.pollingStation.stationNumber, right.pollingStation.stationNumber)).map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.pollingStation.stationNumber} · {row.pollingStation.name}
                   </option>

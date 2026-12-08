@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { assemblyCodeOf } from '../../src/registry/election-structure';
 
 const legacyNames: Record<string, string> = {
   NATIONAL_ASSEMBLY: 'National Assembly',
@@ -48,5 +49,15 @@ export async function openSeat(prisma: PrismaClient, args: { data: Record<string
     update: {},
     create: { electionId: String(data.electionId), electionTypeId },
   });
-  return prisma.constituency.create({ data: { ...data, electionTypeId } as never });
+  const catalog = await prisma.electionTypeCatalog.findUnique({ where: { id: electionTypeId } });
+  const assemblyCode = catalog ? assemblyCodeOf(catalog) : null;
+  const body = assemblyCode ? await prisma.assemblyBody.findFirst({ where: { code: assemblyCode } }) : null;
+  if (body) {
+    await prisma.electionAssemblySelection.upsert({
+      where: { electionId_assemblyBodyId: { electionId: String(data.electionId), assemblyBodyId: body.id } },
+      update: {},
+      create: { electionId: String(data.electionId), assemblyBodyId: body.id },
+    });
+  }
+  return prisma.constituency.create({ data: { ...data, electionTypeId, ...(body ? { assemblyBodyId: body.id } : {}) } as never });
 }

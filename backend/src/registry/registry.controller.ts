@@ -7,14 +7,21 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { memoryStorage } from "multer";
+import type { Response } from "express";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../common/guards/roles.guard";
 import { TenantScopeGuard } from "../common/guards/tenant-scope.guard";
+import { BulkImportService } from "./bulk-import.service";
 import { RegistryService } from "./registry.service";
 import {
   AssignmentInput,
@@ -22,6 +29,7 @@ import {
   ContestInput,
   ElectionEdit,
   ElectionInput,
+  ReopenElectionInput,
   ElectionTypeEdit,
   ElectionTypeInput,
   LifecycleInput,
@@ -37,7 +45,36 @@ import {
 @UseGuards(JwtAuthGuard, RolesGuard, TenantScopeGuard)
 @Roles("SUPER_ADMIN", "PARTY_ADMIN", "CANDIDATE")
 export class RegistryController {
-  constructor(private registry: RegistryService) {}
+  constructor(private registry: RegistryService, private bulk: BulkImportService) {}
+
+  @Get("imports/:module/template")
+  @Roles("SUPER_ADMIN", "PARTY_ADMIN")
+  template(@Param("module") module: string, @Res() res: Response) {
+    const csv = this.bulk.template(module);
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${module}-template.csv"`);
+    res.send(csv);
+  }
+
+  @Post("imports/:module/preview")
+  @Roles("SUPER_ADMIN", "PARTY_ADMIN")
+  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } }))
+  preview(@CurrentUser() user, @Param("module") module: string, @UploadedFile() file: { originalname: string; buffer: Buffer }) {
+    return this.bulk.preview(user, module, file);
+  }
+
+  @Post("imports/:module")
+  @Roles("SUPER_ADMIN", "PARTY_ADMIN")
+  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } }))
+  commit(@CurrentUser() user, @Param("module") module: string, @UploadedFile() file: { originalname: string; buffer: Buffer }) {
+    return this.bulk.commit(user, module, file);
+  }
+
+  @Get("imports/results")
+  @Roles("SUPER_ADMIN", "PARTY_ADMIN")
+  importedResults(@CurrentUser() user) {
+    return this.bulk.listResults(user);
+  }
 
   @Get("elections")
   listElection(@CurrentUser() user, @Query() query: RegistryQuery) {
@@ -127,11 +164,29 @@ export class RegistryController {
     return this.registry.lifecycle(user, id, input.status);
   }
 
+  @Post("elections/:id/reopen")
+  @Roles("SUPER_ADMIN")
+  reopen(@CurrentUser() user, @Param("id") id: string, @Body() input: ReopenElectionInput) {
+    return this.registry.reopen(user, id, input.reason);
+  }
+
   @Delete("elections/:id")
   @ApiOperation({ summary: "Archive an election and retain all associated records" })
   @Roles("SUPER_ADMIN")
   archive(@CurrentUser() user, @Param("id") id: string) {
     return this.registry.lifecycle(user, id, "ARCHIVED");
+  }
+
+  @Get("election-categories")
+  @Roles("SUPER_ADMIN")
+  listCategories() {
+    return this.registry.categories();
+  }
+
+  @Get("assembly-bodies")
+  @Roles("SUPER_ADMIN")
+  listAssemblies() {
+    return this.registry.assemblies();
   }
 
   @Get("election-types")

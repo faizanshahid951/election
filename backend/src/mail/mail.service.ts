@@ -13,6 +13,9 @@ export type PasswordResetSendResult = {
   delivered: boolean;
   provider: 'resend' | 'smtp' | 'none';
   error?: string;
+  messageId?: string;
+  deliveredTo?: string;
+  redirected?: boolean;
 };
 
 export type WelcomeAccountRole = 'candidate' | 'polling_agent' | 'party_admin';
@@ -82,13 +85,16 @@ export class MailService {
    * In non-production, RESEND_TEST_TO redirects delivery so unique candidate addresses
    * can still prove live Resend sends. Production always uses the account email.
    */
-  private resolveRecipient(intended: string): string {
+  private resolveRecipient(intended: string): { to: string; redirected: boolean } {
     const nodeEnv = this.config.get<string>('NODE_ENV') || 'development';
     const sandboxTo = this.config.get<string>('RESEND_TEST_TO')?.trim();
-    if (nodeEnv !== 'production' && sandboxTo) {
-      return sandboxTo;
+    if (nodeEnv !== 'production' && sandboxTo && sandboxTo.toLowerCase() !== intended.toLowerCase()) {
+      this.logger.warn(
+        `Development mail for ${intended} is being sent to ${sandboxTo}. RESEND_TEST_TO is set and the sender is not a verified production domain.`,
+      );
+      return { to: sandboxTo, redirected: true };
     }
-    return intended;
+    return { to: intended, redirected: false };
   }
 
   private resendFromAddress(): string | null {
@@ -116,17 +122,18 @@ export class MailService {
   private async dispatch(message: { to: string; subject: string; text: string; html: string }): Promise<PasswordResetSendResult> {
     await this.transporterReady;
     const { subject, text, html } = message;
-    const to = this.resolveRecipient(message.to);
+    const recipient = this.resolveRecipient(message.to);
+    const to = recipient.to;
 
     if (this.resend) {
       const from = this.resendFromAddress();
       if (!from) {
         const msg = 'RESEND_FROM or MAIL_FROM is not set. Cannot send email via Resend.';
         this.logger.error(msg);
-        return { delivered: false, provider: 'resend', error: msg };
+        return { delivered: false, provider: 'resend', error: msg, deliveredTo: to, redirected: recipient.redirected };
       }
       try {
-        const { error } = await this.resend.emails.send({
+        const { data, error } = await this.resend.emails.send({
           from,
           to,
           subject,
@@ -134,14 +141,14 @@ export class MailService {
           html,
         });
         if (error) {
-          this.logger.error(`Resend delivery failed: ${error.name} — ${error.message}`);
-          return { delivered: false, provider: 'resend', error: error.message };
+          this.logger.error(`Resend delivery failed for ${to}: ${error.name} — ${error.message}`);
+          return { delivered: false, provider: 'resend', error: error.message, deliveredTo: to, redirected: recipient.redirected };
         }
-        return { delivered: true, provider: 'resend' };
+        return { delivered: true, provider: 'resend', messageId: data?.id, deliveredTo: to, redirected: recipient.redirected };
       } catch (err) {
         const msg = err instanceof Error ? err.message : 'Resend request failed';
-        this.logger.error(`Resend delivery failed: ${msg}`);
-        return { delivered: false, provider: 'resend', error: msg };
+        this.logger.error(`Resend delivery failed for ${to}: ${msg}`);
+        return { delivered: false, provider: 'resend', error: msg, deliveredTo: to, redirected: recipient.redirected };
       }
     }
 

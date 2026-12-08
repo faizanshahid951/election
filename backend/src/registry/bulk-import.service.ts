@@ -1,0 +1,743 @@
+import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
+import { ElectionStatus, Prisma } from "@prisma/client";
+import { parse } from "csv-parse/sync";
+import { Workbook } from "exceljs";
+import { PrismaService } from "../prisma/prisma.service";
+import { canonicalProvince, constituencyPrefixProblem, constituencyVoterProblem } from "./constituency-rules";
+import { assemblyFromCell, CATEGORIES, ASSEMBLIES } from "./election-structure";
+import { RegistryService } from "./registry.service";
+
+export const IMPORT_MODULES = [
+  "election-types",
+  "election-categories",
+  "assembly-bodies",
+  "parties",
+  "elections",
+  "constituencies",
+  "stations",
+  "results",
+] as const;
+
+type ImportModule = (typeof IMPORT_MODULES)[number];
+
+const HEADERS: Record<ImportModule, string[]> = {
+  "election-types": ["type_code", "type_name", "description"],
+  "election-categories": ["category_code", "category_name", "description"],
+  "assembly-bodies": ["assembly_code", "assembly_name", "description"],
+  parties: ["party_code", "short_name", "full_name", "election_symbol", "party_head"],
+  elections: ["election_code", "title", "election_category", "assembly_code", "election_date", "year", "status"],
+  constituencies: [
+    "election_code",
+    "constituency_code",
+    "constituency_name",
+    "assembly_code",
+    "province",
+    "district",
+    "male_registered_voters",
+    "female_registered_voters",
+    "registered_voters",
+    "extent_of_constituency",
+  ],
+  stations: ["constituency_code", "station_no", "station_name", "gender_type", "male_voters", "female_voters", "total_assigned_voters"],
+  results: ["election_code", "constituency_code", "candidate_name", "party_code", "valid_votes", "position", "status"],
+};
+
+const REQUIRED_HEADERS: Record<ImportModule, string[]> = {
+  ...HEADERS,
+  constituencies: ["election_code", "constituency_code", "constituency_name", "assembly_code", "province", "district", "registered_voters"],
+};
+
+const LABELS: Record<ImportModule, string> = {
+  "election-types": "Election Types",
+  "election-categories": "Election Categories",
+  "assembly-bodies": "Assembly Bodies",
+  parties: "Parties",
+  elections: "Elections",
+  constituencies: "Constituencies",
+  stations: "Polling Stations",
+  results: "Results",
+};
+
+const STATUSES: Record<string, ElectionStatus> = {
+  draft: "DRAFT",
+  open: "SCHEDULED",
+  scheduled: "SCHEDULED",
+  polling: "POLLING_ACTIVE",
+  polling_active: "POLLING_ACTIVE",
+  concluded: "POLLING_CONCLUDED",
+  polling_concluded: "POLLING_CONCLUDED",
+  closed: "ARCHIVED",
+  archived: "ARCHIVED",
+  completed: "ARCHIVED",
+};
+
+type SheetRow = Record<string, string>;
+type Planned = { line: number; values: SheetRow; errors: string[]; action: "insert" | "update" | "skip" };
+
+@Injectable()
+export class BulkImportService {
+  constructor(private prisma: PrismaService, private registry: RegistryService) {}
+
+  template(moduleName: string) {
+    const module = this.module(moduleName);
+    return `${HEADERS[module].join(",")}\n`;
+  }
+
+  async preview(user: { role: string; organizationId?: string | null }, moduleName: string, file?: { originalname: string; buffer: Buffer }) {
+    const module = this.module(moduleName);
+    this.assertRole(user, module);
+    const planned = await this.plan(user, module, await this.read(file, module));
+    return this.summary(module, planned);
+  }
+
+  async commit(user: { id: string; role: string; organizationId?: string | null }, moduleName: string, file?: { originalname: string; buffer: Buffer }) {
+    const module = this.module(moduleName);
+    this.assertRole(user, module);
+    const planned = await this.plan(user, module, await this.read(file, module));
+    const ready = planned.filter((row) => row.errors.length === 0);
+    let inserted = 0;
+    let updated = 0;
+    if (ready.length) {
+      const counts = await this.prisma.$transaction(
+        async (tx) => {
+          const applied = await this.apply(tx, module, ready);
+          await tx.auditLog.create({
+            data: {
+              userId: user.id,
+              organizationId: user.organizationId || null,
+              action: `Bulk imported ${applied.inserted + applied.updated} records into ${LABELS[module]}.`,
+              entityType: "BulkImport",
+              entityId: user.id,
+              metadata: { module, inserted: applied.inserted, updated: applied.updated, failed: planned.length - ready.length },
+            },
+          });
+          return applied;
+        },
+        { timeout: 60000 },
+      );
+      inserted = counts.inserted;
+      updated = counts.updated;
+    }
+    return {
+      inserted,
+      updated,
+      failed: planned.length - ready.length,
+      errors: planned.filter((row) => row.errors.length).slice(0, 50).map((row) => `Row ${row.line}: ${row.errors.join(" ")}`),
+    };
+  }
+
+  async listResults(user: { role: string; organizationId?: string | null }) {
+    if (user.role !== "SUPER_ADMIN" && user.role !== "PARTY_ADMIN") {
+      throw new ForbiddenException("Only Super Admin or Party Admin can view imported results.");
+    }
+    return this.prisma.form49Result.findMany({
+      where: user.role === "PARTY_ADMIN" ? { organizationId: user.organizationId || "" } : {},
+      include: {
+        election: { select: { title: true, code: true } },
+        constituency: { select: { code: true, name: true } },
+        organization: { select: { code: true, name: true } },
+      },
+      orderBy: [{ election: { date: "desc" } }, { constituency: { code: "asc" } }, { position: "asc" }],
+      take: 200,
+    });
+  }
+
+  private module(value: string): ImportModule {
+    if ((IMPORT_MODULES as readonly string[]).includes(value)) return value as ImportModule;
+    throw new BadRequestException("This import module is not available.");
+  }
+
+  private assertRole(user: { role: string }, module: ImportModule) {
+    if (user.role === "SUPER_ADMIN") return;
+    if (module === "results" && user.role === "PARTY_ADMIN") return;
+    throw new ForbiddenException("Only Super Admin can import this module.");
+  }
+
+  private summary(module: ImportModule, planned: Planned[]) {
+    return {
+      module,
+      label: LABELS[module],
+      total: planned.length,
+      valid: planned.filter((row) => row.errors.length === 0).length,
+      invalid: planned.filter((row) => row.errors.length > 0).length,
+      rows: planned.slice(0, 50).map((row) => ({
+        line: row.line,
+        values: row.values,
+        errors: row.errors,
+        action: row.errors.length ? "failed" : row.action,
+      })),
+    };
+  }
+
+  private async read(file: { originalname: string; buffer: Buffer } | undefined, module: ImportModule): Promise<SheetRow[]> {
+    if (!file?.buffer?.length) throw new BadRequestException("Choose a CSV or Excel file.");
+    const name = file.originalname.toLowerCase();
+    const grid = name.endsWith(".csv") ? this.readCsv(file.buffer) : await this.readWorkbook(file.buffer, module);
+    if (grid.length < 2) throw new BadRequestException("The file needs a header row and at least one data row.");
+    const headers = grid[0].map((cell) => cell.trim().toLowerCase().replace(/\s+/g, "_"));
+    return grid.slice(1).map((cells) => {
+      const row: SheetRow = {};
+      headers.forEach((header, index) => {
+        if (header) row[header] = (cells[index] || "").trim();
+      });
+      return row;
+    }).filter((row) => Object.values(row).some(Boolean));
+  }
+
+  private readCsv(buffer: Buffer) {
+    const parsed = parse(buffer, { bom: true, relax_column_count: true, skip_empty_lines: true }) as string[][];
+    return parsed.map((row) => row.map((cell) => String(cell ?? "")));
+  }
+
+  private async readWorkbook(buffer: Buffer, module: ImportModule) {
+    const workbook = new Workbook();
+    try {
+      await workbook.xlsx.load(buffer as unknown as Parameters<Workbook["xlsx"]["load"]>[0]);
+    } catch {
+      throw new BadRequestException("This Excel file could not be read. Save the sheet again as a clean .xlsx or .csv file.");
+    }
+    const sheets = workbook.worksheets.map((sheet) => this.sheetRows(sheet)).filter((rows) => rows.length);
+    if (!sheets.length) throw new BadRequestException("The workbook has no worksheet.");
+    const required = REQUIRED_HEADERS[module];
+    return sheets.find((rows) => required.every((header) => rows[0].some((cell) => cell.trim().toLowerCase().replace(/\s+/g, "_") === header))) || sheets[0];
+  }
+
+  private sheetRows(sheet: Workbook["worksheets"][number]) {
+    const rows: string[][] = [];
+    sheet.eachRow((row) => {
+      const cells: string[] = [];
+      row.eachCell({ includeEmpty: true }, (cell, index) => {
+        cells[index - 1] = cell.text?.trim() || "";
+      });
+      rows.push(cells);
+    });
+    return rows;
+  }
+
+  private requireHeaders(module: ImportModule, sample: SheetRow) {
+    const missing = REQUIRED_HEADERS[module].filter((header) => {
+      if (module === "constituencies" && header === "assembly_code" && "assembly" in sample) return false;
+      return !(header in sample);
+    });
+    if (missing.length) throw new BadRequestException(`Missing columns: ${missing.join(", ")}.`);
+  }
+
+  private async plan(user: { role: string; organizationId?: string | null }, module: ImportModule, rows: SheetRow[]) {
+    if (!rows.length) throw new BadRequestException("The file has no data rows.");
+    this.requireHeaders(module, rows[0]);
+    if (module === "election-types") return this.planTypes(rows);
+    if (module === "election-categories") return this.planCanonical(rows, "category_code", "category_name", CATEGORIES);
+    if (module === "assembly-bodies") return this.planCanonical(rows, "assembly_code", "assembly_name", ASSEMBLIES);
+    if (module === "parties") return this.planParties(rows);
+    if (module === "elections") return this.planElections(rows);
+    if (module === "constituencies") return this.planConstituencies(rows);
+    if (module === "stations") return this.planStations(rows);
+    return this.planResults(user, rows);
+  }
+
+  private async planTypes(rows: SheetRow[]): Promise<Planned[]> {
+    const existing = await this.prisma.electionTypeCatalog.findMany({ select: { code: true, name: true } });
+    const codes = new Set(existing.flatMap((row) => (row.code ? [row.code.toLowerCase()] : [])));
+    const names = new Set(existing.map((row) => row.name.toLowerCase()));
+    return rows.map((values, index) => {
+      const errors = this.required(values, ["type_code", "type_name"]);
+      const action = codes.has(values.type_code.toLowerCase()) || names.has(values.type_name.toLowerCase()) ? "update" : "insert";
+      if (!errors.length) {
+        codes.add(values.type_code.toLowerCase());
+        names.add(values.type_name.toLowerCase());
+      }
+      return { line: index + 2, values, errors, action };
+    });
+  }
+
+  private async planParties(rows: SheetRow[]): Promise<Planned[]> {
+    const existing = new Set((await this.prisma.organization.findMany({ select: { code: true } })).map((row) => row.code.toLowerCase()));
+    return rows.map((values, index) => {
+      const errors = this.required(values, ["party_code", "short_name", "full_name"]);
+      const action = existing.has(values.party_code.toLowerCase()) ? "update" : "insert";
+      if (!errors.length) existing.add(values.party_code.toLowerCase());
+      return { line: index + 2, values, errors, action };
+    });
+  }
+
+  private planCanonical(rows: SheetRow[], codeHeader: string, nameHeader: string, canonical: readonly { code: string; name: string }[]): Planned[] {
+    return rows.map((values, index) => {
+      const errors = this.required(values, [codeHeader, nameHeader]);
+      const match = canonical.find((item) => item.code.toLowerCase() === values[codeHeader].toLowerCase());
+      if (values[codeHeader] && !match) errors.push(`${values[codeHeader]} is not one of the approved codes.`);
+      if (match && values[nameHeader] && values[nameHeader].toLowerCase() !== match.name.toLowerCase()) {
+        errors.push(`${codeHeader} ${match.code} uses the name ${match.name}.`);
+      }
+      return { line: index + 2, values, errors, action: match ? "update" : "insert" };
+    });
+  }
+
+  private electionRowErrors(values: SheetRow, categories: { code: string; name: string }[]) {
+    const errors = this.required(values, ["election_code", "title", "election_category", "assembly_code", "election_date", "status"]);
+    const category = categories.find((item) => item.code.toLowerCase() === values.election_category.toLowerCase() || item.name.toLowerCase() === values.election_category.toLowerCase());
+    if (values.election_category && !category) errors.push(`Election category ${values.election_category} was not found.`);
+    if (values.assembly_code && !assemblyFromCell(values.assembly_code)) errors.push(`${values.assembly_code} is not an assembly.`);
+    if (values.election_date && !this.date(values.election_date)) errors.push("election_date must be YYYY-MM-DD.");
+    if (values.year && values.election_date && this.date(values.election_date) && String(this.date(values.election_date)!.getUTCFullYear()) !== values.year) {
+      errors.push("year does not match election_date.");
+    }
+    if (values.status && !STATUSES[values.status.toLowerCase().replace(/\s+/g, "_")]) errors.push("status must be Draft, Open, Scheduled, Polling, Concluded, Closed, or Completed.");
+    return errors;
+  }
+
+  private async planElections(rows: SheetRow[]): Promise<Planned[]> {
+    const [elections, categories] = await Promise.all([
+      this.prisma.election.findMany({ select: { code: true } }),
+      this.prisma.electionCategory.findMany({ select: { code: true, name: true } }),
+    ]);
+    const existing = new Set(elections.map((row) => (row.code || "").toLowerCase()));
+    const grouped = new Map<string, number[]>();
+    rows.forEach((values, index) => {
+      const key = values.election_code.toLowerCase();
+      grouped.set(key, [...(grouped.get(key) || []), index]);
+    });
+    return rows.map((values, index) => {
+      const errors = this.electionRowErrors(values, categories);
+      const siblings = (grouped.get(values.election_code.toLowerCase()) || []).map((item) => rows[item]);
+      if (new Set(siblings.map((row) => row.election_category.toLowerCase())).size > 1) errors.push("election_category must be the same on every row for this election code.");
+      if (new Set(siblings.map((row) => row.title)).size > 1) errors.push("title must be the same on every row for this election code.");
+      if (new Set(siblings.map((row) => row.election_date)).size > 1) errors.push("election_date must be the same on every row for this election code.");
+      if (new Set(siblings.map((row) => (row.status || "").toLowerCase())).size > 1) errors.push("status must be the same on every row for this election code.");
+      if (new Set(siblings.map((row) => (row.assembly_code || "").toLowerCase())).size !== siblings.length) errors.push("assembly_code is repeated for this election code.");
+      const first = (grouped.get(values.election_code.toLowerCase()) || [])[0] === index;
+      const action: Planned["action"] = existing.has(values.election_code.toLowerCase()) || !first ? "update" : "insert";
+      if (!errors.length && first) existing.add(values.election_code.toLowerCase());
+      return { line: index + 2, values, errors, action };
+    }).map((row, _index, planned) => {
+      const siblings = planned.filter((item) => item.values.election_code.toLowerCase() === row.values.election_code.toLowerCase());
+      if (siblings.some((item) => item.errors.length) && !row.errors.length) row.errors.push("Another row for this election code has an error.");
+      return row;
+    });
+  }
+
+  private async constituencyContext() {
+    const [elections, seats] = await Promise.all([
+      this.prisma.election.findMany({
+        select: {
+          id: true,
+          code: true,
+          title: true,
+          status: true,
+          assemblySelections: { select: { assemblyBody: { select: { code: true } } } },
+          typeSelections: { select: { electionTypeId: true } },
+        },
+      }),
+      this.prisma.constituency.findMany({ select: { id: true, code: true, electionId: true } }),
+    ]);
+    return { elections, seats };
+  }
+
+  private constituencyErrors(
+    values: SheetRow,
+    elections: { id: string; code: string | null; title?: string; status: ElectionStatus; assemblySelections: { assemblyBody: { code: string } }[]; typeSelections: { electionTypeId: string }[] }[],
+    seats: { code: string; electionId: string }[],
+    seen: Set<string>,
+  ) {
+    const errors = this.required(values, ["constituency_code", "constituency_name", "province", "district", "registered_voters"]);
+    const assemblyCell = values.assembly_code || values.assembly || "";
+    if (!assemblyCell) errors.push("assembly_code is required.");
+    const voters = Number(values.registered_voters);
+    const male = this.optionalCount(values, "male_registered_voters", "male_registered_voters", errors);
+    const female = this.optionalCount(values, "female_registered_voters", "female_registered_voters", errors);
+    if (values.registered_voters && !/^[1-9]\d*$/.test(values.registered_voters)) errors.push("registered_voters must be a positive whole number.");
+    else if (values.registered_voters) {
+      const voterProblem = constituencyVoterProblem(voters, male, female);
+      if (voterProblem) errors.push(voterProblem);
+    }
+    const province = values.province ? canonicalProvince(values.province) : null;
+    if (values.province && !province) errors.push("Province must be Punjab, Sindh, Khyber Pakhtunkhwa, Balochistan, Islamabad, Gilgit-Baltistan, or AJK.");
+    const assembly = assemblyCell ? assemblyFromCell(assemblyCell) : null;
+    if (assemblyCell && !assembly) errors.push(`${assemblyCell} is not an assembly. Use NA, PA, LG, GB, or AJK, or the full assembly name.`);
+    const assemblyName = ASSEMBLIES.find((item) => item.code === assembly)?.name || "";
+    if (province && assemblyName && values.constituency_code) {
+      const prefix = constituencyPrefixProblem(values.constituency_code, province, assemblyName);
+      if (prefix) errors.push(prefix);
+    }
+    const target = this.electionForSeat(elections, seats, values);
+    if (typeof target === "string") errors.push(target);
+    else if (target.status === "ARCHIVED") errors.push("This election is closed.");
+    else if (assembly && !target.assemblySelections.some((selection) => selection.assemblyBody.code === assembly)) {
+      errors.push(`${assemblyCell} is not selected on ${target.code || "the election"}.`);
+    }
+    const key = typeof target === "string" ? "" : `${target.id}:${values.constituency_code.toLowerCase()}`;
+    if (key && seen.has(key)) errors.push(`${values.constituency_code} is repeated for the same election in this file.`);
+    return { errors, target, key };
+  }
+
+  private async planConstituencies(rows: SheetRow[]): Promise<Planned[]> {
+    const { elections, seats } = await this.constituencyContext();
+    const known = new Set(seats.map((row) => `${row.electionId}:${row.code.toLowerCase()}`));
+    const seen = new Set<string>();
+    return rows.map((values, index) => {
+      const { errors, target, key } = this.constituencyErrors(values, elections, seats, seen);
+      const action = typeof target === "string" ? "insert" : known.has(key) ? "update" : "insert";
+      if (!errors.length && key) {
+        seen.add(key);
+        known.add(key);
+      }
+      return { line: index + 2, values, errors, action };
+    });
+  }
+
+  private async planStations(rows: SheetRow[]): Promise<Planned[]> {
+    const seats = await this.prisma.constituency.findMany({
+      select: { id: true, code: true, electionId: true, province: true, district: true, registeredVoters: true, election: { select: { code: true, status: true } }, pollingStations: { select: { stationNumber: true, registeredVoters: true } } },
+    });
+    const sums = new Map<string, number>();
+    return rows.map((values, index) => {
+      const errors = this.required(values, ["constituency_code", "station_no", "station_name"]);
+      const seat = this.seatByCode(seats, values.constituency_code, values.election_code);
+      if (typeof seat === "string") errors.push(seat);
+      else if (seat.election.status === "ARCHIVED" || seat.election.status === "POLLING_CONCLUDED") errors.push("This election is closed and cannot receive stations.");
+      const male = this.optionalInt(values.male_voters, "male_voters", errors);
+      const female = this.optionalInt(values.female_voters, "female_voters", errors);
+      const total = values.total_assigned_voters ? this.optionalInt(values.total_assigned_voters, "total_assigned_voters", errors) : (male || 0) + (female || 0);
+      if (!values.total_assigned_voters && !values.male_voters && !values.female_voters) errors.push("total_assigned_voters is required.");
+      if (typeof seat !== "string" && total !== null && errors.length === 0) {
+        const current = sums.get(seat.id) ?? seat.pollingStations.reduce((sum, station) => sum + station.registeredVoters, 0);
+        const known = seat.pollingStations.some((station) => station.stationNumber === values.station_no);
+        const next = known ? current : current + total;
+        sums.set(seat.id, next);
+        if (next > seat.registeredVoters) errors.push(`Assigned voters would exceed the constituency total of ${seat.registeredVoters}.`);
+      }
+      const action = typeof seat !== "string" && seat.pollingStations.some((station) => station.stationNumber === values.station_no) ? "update" : "insert";
+      return { line: index + 2, values, errors, action };
+    });
+  }
+
+  private async planResults(user: { role: string; organizationId?: string | null }, rows: SheetRow[]): Promise<Planned[]> {
+    const [elections, seats, parties, existing] = await Promise.all([
+      this.prisma.election.findMany({ select: { id: true, code: true } }),
+      this.prisma.constituency.findMany({ select: { id: true, code: true, electionId: true } }),
+      this.prisma.organization.findMany({ select: { id: true, code: true } }),
+      this.prisma.form49Result.findMany({ select: { electionId: true, constituencyId: true, candidateName: true } }),
+    ]);
+    const own = user.role === "PARTY_ADMIN" ? parties.find((party) => party.id === user.organizationId) : null;
+    const known = new Set(existing.map((row) => `${row.electionId}:${row.constituencyId}:${row.candidateName.toLowerCase()}`));
+    return rows.map((values, index) => {
+      const errors = this.required(values, ["election_code", "constituency_code", "candidate_name", "party_code", "valid_votes", "status"]);
+      const election = elections.find((row) => (row.code || "").toLowerCase() === values.election_code.toLowerCase());
+      if (values.election_code && !election) errors.push(`Election ${values.election_code} was not found.`);
+      const matches = seats.filter((row) => row.code.toLowerCase() === values.constituency_code.toLowerCase() && (!election || row.electionId === election.id));
+      if (values.constituency_code && matches.length !== 1) errors.push(matches.length ? `${values.constituency_code} matches more than one election.` : `Constituency ${values.constituency_code} was not found.`);
+      const party = parties.find((row) => row.code.toLowerCase() === values.party_code.toLowerCase());
+      if (values.party_code && !party) errors.push(`Party ${values.party_code} was not found.`);
+      if (own && party && party.id !== own.id) errors.push("A party admin can import results only for their own party.");
+      const votes = Number(values.valid_votes);
+      if (values.valid_votes && (!Number.isInteger(votes) || votes < 0)) errors.push("valid_votes must be a whole number.");
+      if (values.position && (!Number.isInteger(Number(values.position)) || Number(values.position) < 1)) errors.push("position must be a whole number of at least 1.");
+      const key = election && matches.length === 1 ? `${election.id}:${matches[0].id}:${values.candidate_name.toLowerCase()}` : "";
+      const action = key && known.has(key) ? "update" : "insert";
+      if (!errors.length && key) known.add(key);
+      return { line: index + 2, values, errors, action };
+    });
+  }
+
+  private async apply(tx: Prisma.TransactionClient, module: ImportModule, rows: Planned[]) {
+    if (module === "election-types") return this.applyTypes(tx, rows);
+    if (module === "election-categories" || module === "assembly-bodies") return this.applyCanonical(tx, module, rows);
+    if (module === "parties") return this.applyParties(tx, rows);
+    if (module === "elections") return this.applyElections(tx, rows);
+    if (module === "constituencies") return this.applyConstituencies(tx, rows);
+    if (module === "stations") return this.applyStations(tx, rows);
+    return this.applyResults(tx, rows);
+  }
+
+  private async applyTypes(tx: Prisma.TransactionClient, rows: Planned[]) {
+    let inserted = 0;
+    let updated = 0;
+    for (const row of rows) {
+      const code = row.values.type_code;
+      const current = await tx.electionTypeCatalog.findFirst({
+        where: { OR: [{ code: { equals: code, mode: "insensitive" } }, { name: { equals: row.values.type_name, mode: "insensitive" } }] },
+      });
+      if (current) {
+        await tx.electionTypeCatalog.update({ where: { id: current.id }, data: { code, name: row.values.type_name, description: row.values.description || null } });
+        updated += 1;
+      } else {
+        await tx.electionTypeCatalog.create({ data: { code, name: row.values.type_name, description: row.values.description || null, active: true } });
+        inserted += 1;
+      }
+    }
+    return { inserted, updated };
+  }
+
+  private async applyParties(tx: Prisma.TransactionClient, rows: Planned[]) {
+    let inserted = 0;
+    let updated = 0;
+    for (const row of rows) {
+      const code = row.values.party_code;
+      const data = { shortName: row.values.short_name, name: row.values.full_name, officialSymbol: row.values.election_symbol || null, partyHead: row.values.party_head || null };
+      const current = await tx.organization.findFirst({ where: { code: { equals: code, mode: "insensitive" } } });
+      if (current) {
+        await tx.organization.update({ where: { id: current.id }, data });
+        updated += 1;
+      } else {
+        await tx.organization.create({ data: { code, ...data, status: "ACTIVE" } });
+        inserted += 1;
+      }
+    }
+    return { inserted, updated };
+  }
+
+  private async applyCanonical(tx: Prisma.TransactionClient, module: "election-categories" | "assembly-bodies", rows: Planned[]) {
+    let updated = 0;
+    for (const row of rows) {
+      const code = module === "election-categories" ? row.values.category_code : row.values.assembly_code;
+      const data = { description: row.values.description || null };
+      if (module === "election-categories") {
+        await tx.electionCategory.update({ where: { code: code.toUpperCase() }, data });
+      } else {
+        await tx.assemblyBody.update({ where: { code: code.toUpperCase() }, data });
+      }
+      updated += 1;
+    }
+    return { inserted: 0, updated };
+  }
+
+  private async applyElections(tx: Prisma.TransactionClient, rows: Planned[]) {
+    const categories = await tx.electionCategory.findMany({ select: { code: true, name: true } });
+    const groups = new Map<string, Planned[]>();
+    for (const row of rows) {
+      const problems = this.electionRowErrors(row.values, categories);
+      if (problems.length) throw new BadRequestException(`Row ${row.line}: ${problems.join(" ")}`);
+      const key = row.values.election_code.toLowerCase();
+      groups.set(key, [...(groups.get(key) || []), row]);
+    }
+    let inserted = 0;
+    let updated = 0;
+    for (const group of groups.values()) {
+      const first = group[0].values;
+      const category = categories.find((item) => item.code.toLowerCase() === first.election_category.toLowerCase() || item.name.toLowerCase() === first.election_category.toLowerCase());
+      if (!category) throw new BadRequestException(`Election category ${first.election_category} was not found.`);
+      const assemblyCodes = [...new Set(group.map((row) => assemblyFromCell(row.values.assembly_code)).filter((code): code is string => Boolean(code)))];
+      if (assemblyCodes.length !== group.length || new Set(group.map((row) => row.values.assembly_code.toLowerCase())).size !== group.length) {
+        throw new BadRequestException(`${first.election_code} repeats an assembly.`);
+      }
+      const date = this.date(first.election_date);
+      if (!date) throw new BadRequestException("election_date must be YYYY-MM-DD.");
+      const status = STATUSES[first.status.toLowerCase().replace(/\s+/g, "_")];
+      const current = await tx.election.findFirst({ where: { code: { equals: first.election_code, mode: "insensitive" } } });
+      const election = current
+        ? await tx.election.update({ where: { id: current.id }, data: { title: first.title, date, status } })
+        : await tx.election.create({ data: { code: first.election_code, title: first.title, date, status } });
+      await this.registry.applyStructure(tx, election.id, category.code, assemblyCodes);
+      if (current) updated += 1;
+      else inserted += 1;
+    }
+    return { inserted, updated };
+  }
+
+  private async applyConstituencies(tx: Prisma.TransactionClient, rows: Planned[]) {
+    let inserted = 0;
+    let updated = 0;
+    const elections = await tx.election.findMany({
+      select: {
+        id: true,
+        code: true,
+        title: true,
+        status: true,
+        assemblySelections: { select: { assemblyBody: { select: { code: true } } } },
+        typeSelections: { select: { electionTypeId: true } },
+      },
+    });
+    const seats = await tx.constituency.findMany({ select: { id: true, code: true, electionId: true } });
+    const seen = new Set<string>();
+    for (const row of rows) {
+      const checked = this.constituencyErrors(row.values, elections, seats, seen);
+      if (checked.errors.length) throw new BadRequestException(`Row ${row.line}: ${checked.errors.join(" ")}`);
+      if (typeof checked.target === "string") throw new BadRequestException(checked.target);
+      const target = checked.target;
+      const assembly = assemblyFromCell(row.values.assembly_code || row.values.assembly);
+      const body = await tx.assemblyBody.findFirst({ where: { code: assembly || "" } });
+      const catalog = await tx.electionTypeCatalog.findFirst({ where: { OR: [{ code: assembly || "" }, { name: body?.name || "" }] } });
+      if (!body || !catalog) throw new BadRequestException(`${row.values.assembly_code || row.values.assembly} is not an assembly.`);
+      await tx.electionTypeSelection.upsert({
+        where: { electionId_electionTypeId: { electionId: target.id, electionTypeId: catalog.id } },
+        update: {},
+        create: { electionId: target.id, electionTypeId: catalog.id },
+      });
+      const province = canonicalProvince(row.values.province);
+      if (!province) throw new BadRequestException("Province must be Punjab, Sindh, Khyber Pakhtunkhwa, Balochistan, Islamabad, Gilgit-Baltistan, or AJK.");
+      const current = seats.find((seat) => seat.electionId === target.id && seat.code.toLowerCase() === row.values.constituency_code.toLowerCase());
+      const male = this.optionalCount(row.values, "male_registered_voters", "male_registered_voters", []);
+      const female = this.optionalCount(row.values, "female_registered_voters", "female_registered_voters", []);
+      const data = {
+        name: row.values.constituency_name,
+        province,
+        district: row.values.district,
+        registeredVoters: Number(row.values.registered_voters),
+        electionTypeId: catalog.id,
+        assemblyBodyId: body.id,
+        ...(male !== undefined ? { maleRegisteredVoters: male } : {}),
+        ...(female !== undefined ? { femaleRegisteredVoters: female } : {}),
+        ...("extent_of_constituency" in row.values ? { extentOfConstituency: row.values.extent_of_constituency || null } : {}),
+      };
+      if (current) {
+        await tx.constituency.update({ where: { id: current.id }, data });
+        updated += 1;
+      } else {
+        const created = await tx.constituency.create({ data: { ...data, electionId: target.id, code: row.values.constituency_code } });
+        await tx.electionContest.create({ data: { constituencyId: created.id, contestTitle: `${target.title} - ${row.values.constituency_code}` } });
+        seats.push({ id: created.id, code: row.values.constituency_code, electionId: target.id });
+        inserted += 1;
+      }
+      if (checked.key) seen.add(checked.key);
+    }
+    return { inserted, updated };
+  }
+
+  private async applyStations(tx: Prisma.TransactionClient, rows: Planned[]) {
+    let inserted = 0;
+    let updated = 0;
+    for (const row of rows) {
+      const seats = await tx.constituency.findMany({
+        where: { code: { equals: row.values.constituency_code, mode: "insensitive" } },
+        include: { election: { select: { code: true } }, contests: { select: { id: true }, take: 1 } },
+      });
+      const seat = this.seatByCode(seats, row.values.constituency_code, row.values.election_code);
+      if (typeof seat === "string") throw new BadRequestException(seat);
+      const male = Number(row.values.male_voters || 0);
+      const female = Number(row.values.female_voters || 0);
+      const registeredVoters = row.values.total_assigned_voters ? Number(row.values.total_assigned_voters) : male + female;
+      const current = await tx.pollingStation.findUnique({ where: { constituencyId_stationNumber: { constituencyId: seat.id, stationNumber: row.values.station_no } } });
+      if (current) {
+        await tx.pollingStation.update({
+          where: { id: current.id },
+          data: { name: row.values.station_name, genderType: row.values.gender_type || null, maleVoters: male, femaleVoters: female, registeredVoters },
+        });
+        updated += 1;
+      } else {
+        const created = await tx.pollingStation.create({
+          data: {
+            constituencyId: seat.id,
+            stationNumber: row.values.station_no,
+            name: row.values.station_name,
+            genderType: row.values.gender_type || null,
+            maleVoters: male,
+            femaleVoters: female,
+            registeredVoters,
+            province: seat.province,
+            district: seat.district,
+            area: row.values.gender_type || "General",
+            fullAddress: `${row.values.station_name}, ${seat.district}, ${seat.province}`,
+            isSynthetic: seat.isSynthetic,
+            provenance: "SUPER_ADMIN",
+            verificationStatus: "UNVERIFIED",
+          },
+        });
+        if (seat.contests[0]) {
+          await tx.stationContestLink.create({ data: { pollingStationId: created.id, contestId: seat.contests[0].id } });
+        }
+        inserted += 1;
+      }
+    }
+    return { inserted, updated };
+  }
+
+  private async applyResults(tx: Prisma.TransactionClient, rows: Planned[]) {
+    let inserted = 0;
+    let updated = 0;
+    for (const row of rows) {
+      const election = await tx.election.findFirst({ where: { code: { equals: row.values.election_code, mode: "insensitive" } } });
+      const seat = await tx.constituency.findFirst({ where: { electionId: election?.id, code: { equals: row.values.constituency_code, mode: "insensitive" } } });
+      const party = await tx.organization.findFirst({ where: { code: { equals: row.values.party_code, mode: "insensitive" } } });
+      if (!election || !seat || !party) throw new BadRequestException(`Row ${row.line} no longer matches an election, constituency, and party.`);
+      const current = await tx.form49Result.findFirst({
+        where: {
+          electionId: election.id,
+          constituencyId: seat.id,
+          candidateName: { equals: row.values.candidate_name, mode: "insensitive" },
+        },
+      });
+      const data = { organizationId: party.id, validVotes: Number(row.values.valid_votes), position: row.values.position ? Number(row.values.position) : null, status: row.values.status };
+      if (current) {
+        await tx.form49Result.update({ where: { id: current.id }, data });
+        updated += 1;
+      } else {
+        await tx.form49Result.create({ data: { ...data, electionId: election.id, constituencyId: seat.id, candidateName: row.values.candidate_name } });
+        inserted += 1;
+      }
+    }
+    return { inserted, updated };
+  }
+
+  private required(values: SheetRow, fields: string[]) {
+    return fields.filter((field) => !values[field]).map((field) => `${field} is required.`);
+  }
+
+  private date(value: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const parsed = new Date(`${value}T00:00:00.000Z`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+
+  private optionalCount(values: SheetRow, field: string, label: string, errors: string[]) {
+    if (!(field in values)) return undefined;
+    if (!values[field]) return null;
+    const parsed = Number(values[field]);
+    if (!Number.isInteger(parsed) || parsed < 0) {
+      errors.push(`${label} must be a whole number of zero or more.`);
+      return null;
+    }
+    return parsed;
+  }
+
+  private optionalInt(value: string, field: string, errors: string[]) {
+    if (!value) return null;
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed) || parsed < 0) {
+      errors.push(`${field} must be a whole number.`);
+      return null;
+    }
+    return parsed;
+  }
+
+  private typeByCode<T extends { code: string | null; name: string }>(types: T[], value: string) {
+    const key = value.trim().toLowerCase();
+    return types.find((type) => (type.code || "").toLowerCase() === key || type.name.toLowerCase() === key) || null;
+  }
+
+  private typeByAssembly<T extends { code: string | null; name: string }>(types: T[], value: string) {
+    const direct = this.typeByCode(types, value);
+    if (direct) return direct;
+    const key = value.trim().toLowerCase();
+    const family = key.includes("national") ? "national" : key.includes("local") ? "local" : key.includes("provincial") ? "provincial" : "";
+    return family ? types.find((type) => type.name.toLowerCase().includes(family)) || null : null;
+  }
+
+  private electionForSeat<T extends { id: string; code: string | null; status: ElectionStatus; assemblySelections?: { assemblyBody: { code: string } }[]; typeSelections?: { electionTypeId: string }[] }>(
+    elections: T[],
+    seats: { code: string; electionId: string }[],
+    values: SheetRow,
+    typeId?: string,
+  ): T | string {
+    if (values.election_code) {
+      const election = elections.find((row) => (row.code || "").toLowerCase() === values.election_code.toLowerCase());
+      if (!election) return `Election ${values.election_code} was not found.`;
+      if (election.status === "ARCHIVED") return `${values.election_code} is closed.`;
+      return election;
+    }
+    const matches = seats.filter((seat) => seat.code.toLowerCase() === values.constituency_code.toLowerCase());
+    if (matches.length === 1) {
+      const election = elections.find((row) => row.id === matches[0].electionId);
+      return election || "The matching election was not found.";
+    }
+    if (matches.length > 1) return `${values.constituency_code} matches more than one election. Add an election_code column.`;
+    const open = elections.filter((election) => election.status !== "ARCHIVED" && election.status !== "POLLING_CONCLUDED" && (!typeId || (election.typeSelections || []).some((selection) => selection.electionTypeId === typeId)));
+    if (open.length === 1) return open[0];
+    return "Add election_code so this constituency can be attached to the right election.";
+  }
+
+  private seatByCode<T extends { code: string; election: { code: string | null } }>(seats: T[], code: string, electionCode?: string): T | string {
+    const matches = seats.filter((seat) => seat.code.toLowerCase() === code.toLowerCase() && (!electionCode || (seat.election.code || "").toLowerCase() === electionCode.toLowerCase()));
+    if (matches.length === 1) return matches[0];
+    if (matches.length > 1) return `${code} matches more than one election. Add an election_code column.`;
+    return `Constituency ${code} was not found.`;
+  }
+}

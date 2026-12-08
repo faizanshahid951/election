@@ -1,6 +1,6 @@
 import { Controller, Post, Get, Patch, Body, Param, UseGuards } from '@nestjs/common';
 import { AdminService } from './admin.service';
-import { CreatePartyDto, UpdatePartyStatusDto } from './dto/admin.dto';
+import { CreatePartyDto, InvitePartyAdminDto, ResendPartyAdminDto, UpdatePartyStatusDto } from './dto/admin.dto';
 import { RejectCandidateDto } from '../party/dto/party.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -29,9 +29,18 @@ export class AdminController {
     return this.adminService.listPartyAdmins();
   }
 
+  @Post('parties/:id/admins')
+  async addPartyAdmin(@Param('id') partyId: string, @Body() dto: InvitePartyAdminDto, @CurrentUser('id') adminId: string) {
+    return this.adminService.addPartyAdmin(partyId, dto, adminId);
+  }
+
   @Post('parties/:id/resend-admin-credentials')
-  async resendPartyAdminCredentials(@Param('id') partyId: string, @CurrentUser('id') adminId: string) {
-    return this.adminService.resendPartyAdminCredentials(partyId, adminId);
+  async resendPartyAdminCredentials(
+    @Param('id') partyId: string,
+    @Body() dto: ResendPartyAdminDto,
+    @CurrentUser('id') adminId: string,
+  ) {
+    return this.adminService.resendPartyAdminCredentials(partyId, adminId, dto.userId);
   }
 
   @Patch('parties/:id/status')

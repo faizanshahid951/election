@@ -1,10 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import { AddStationForm } from "./AddStationForm";
 import { api, authStorage } from "./api";
-import { filterStations, stationReportingProgress } from "./stationFilters";
+import { compareStationNumbers, filterStations, stationReportingProgress } from "./stationFilters";
 import type { StationContestOption } from "./stationFormOptions";
 import { EmptyState, SetupPager } from "./ui";
+import { BulkImportButton } from "./BulkImportDialog";
 type Context = StationContestOption & { contestTitle: string };
 type Agent = { id: string; fullName: string; email: string };
 type Link = { id: string; userId: string; user: Agent };
@@ -20,6 +21,9 @@ type Station = {
   latitude: number | null;
   longitude: number | null;
   registeredVoters: number;
+  maleVoters?: number;
+  femaleVoters?: number;
+  genderType?: string | null;
   assignments: Link[];
 };
 type Preview = {
@@ -108,7 +112,10 @@ export function StationWorkspace({
   const active = contexts.find((c) => c.id === id);
   const setup = user?.role === "SUPER_ADMIN" && !teams;
   const electionChoices = [...new Map(contexts.map((row) => {
-    const names = (row.constituency.election.typeSelections || []).map((selection) => selection.electionType.name).join(", ");
+    const names = (row.constituency.election.typeSelections || [])
+      .map((selection) => selection.electionType.name)
+      .filter((name) => !["general election", "by-election", "by-election (zimni intikhab)", "local government election"].includes(name.trim().toLowerCase()))
+      .join(", ");
     return [row.constituency.election.id, names ? `${row.constituency.election.title} · ${names}` : row.constituency.election.title];
   })).entries()];
   const seatChoices = contexts.filter((row) => row.constituency.election.id === active?.constituency.election.id);
@@ -335,7 +342,7 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
     if (contestId !== "all" && row.contestId !== contestId) return false;
     return true;
   });
-  const filtered = filterStations(scoped, query, reporting, coverage);
+  const filtered = filterStations(scoped, query, reporting, coverage).sort((left, right) => compareStationNumbers(left.stationNumber, right.stationNumber));
   const pageSize = 20;
   const pages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPage = Math.min(page, pages);
@@ -644,13 +651,14 @@ function StationPanel({
     [stations, reports],
   );
   const setup = role === "SUPER_ADMIN" && !teams;
-  const filtered = isCandidate
+  const filtered = (isCandidate
     ? filterStations(listed, query, reporting, coverage as "all" | "assigned" | "unassigned")
     : listed.filter(
         (s) =>
           (coverage === "all" || (coverage === "assigned") === Boolean(s.assignments.length)) &&
           [s.stationNumber, s.name, s.district, s.area].join(" ").toLowerCase().includes(query.toLowerCase()),
-      );
+      )
+  ).sort((left, right) => compareStationNumbers(left.stationNumber, right.stationNumber));
   const progress = stationReportingProgress(listed);
   const halqa = `${context.constituency.code} · ${context.constituency.name}`;
   const pageSize = 20;
@@ -667,7 +675,6 @@ function StationPanel({
             <div className="setup-actions">
               {canImportStations ? (
                 <>
-                  <button className="button secondary" onClick={() => open("import")}>Import Stations</button>
                   <button
                     className="button secondary"
                     onClick={() =>
@@ -682,7 +689,10 @@ function StationPanel({
                 </>
               ) : null}
               {canManageStations ? (
-                <button className="button primary" onClick={() => open("station")}>Add Station</button>
+                <>
+                  <BulkImportButton module="stations" onImported={() => reload((value) => value + 1)} />
+                  <button className="button primary" onClick={() => open("station")}>Add Station</button>
+                </>
               ) : null}
             </div>
           ) : null}
@@ -892,7 +902,7 @@ function StationPanel({
                       Station
                       <select required name="stationId" defaultValue={station?.id || ""}>
                         <option value="">Select station</option>
-                        {stations.map((s) => (
+                        {[...stations].sort((left, right) => compareStationNumbers(left.stationNumber, right.stationNumber)).map((s) => (
                           <option value={s.id} key={s.id}>
                             {s.stationNumber} · {s.name}
                           </option>
@@ -1265,6 +1275,20 @@ const stationLowerFields = [
 ] as const;
 const stationOptionalFields = new Set(["tehsil", "area", "latitude", "longitude", "registeredVoters"]);
 
+function pollingStationType(station: Station) {
+  const source = (station.genderType || station.area || "").trim().toLowerCase();
+  if (source === "male") return "Male";
+  if (source === "female") return "Female";
+  if (source === "combined") return "Combined";
+  return "—";
+}
+
+function stationArea(station: Station) {
+  const area = station.area.trim();
+  if (!area || ["male", "female", "combined"].includes(area.toLowerCase())) return "";
+  return area;
+}
+
 function stationFieldValue(station: Station, key: string) {
   const value = station[key as keyof Station];
   if (value === null || value === undefined || value === "") return "—";
@@ -1334,12 +1358,38 @@ function SuperStationDrawer({
                   <dd>{stationFieldValue(station, key)}</dd>
                 </div>
               ))}
-              {stationLowerFields.map(([key, label]) => (
+              {stationLowerFields.map(([key, label]) => key === "area" ? (
+                <div key="genderType">
+                  <dt>Polling Station Type</dt>
+                  <dd>{pollingStationType(station)}</dd>
+                </div>
+              ) : key === "registeredVoters" ? (
+                <Fragment key="voters">
+                  <div>
+                    <dt>Male registered voters</dt>
+                    <dd>{(station.maleVoters ?? 0).toLocaleString()}</dd>
+                  </div>
+                  <div>
+                    <dt>Female registered voters</dt>
+                    <dd>{(station.femaleVoters ?? 0).toLocaleString()}</dd>
+                  </div>
+                  <div>
+                    <dt>Total Registered Voters</dt>
+                    <dd>{station.registeredVoters.toLocaleString()}</dd>
+                  </div>
+                </Fragment>
+              ) : (
                 <div key={key}>
                   <dt>{label}</dt>
                   <dd>{stationFieldValue(station, key)}</dd>
                 </div>
               ))}
+              {stationArea(station) ? (
+                <div>
+                  <dt>Area</dt>
+                  <dd>{stationArea(station)}</dd>
+                </div>
+              ) : null}
               <div>
                 <dt>Constituency / Halqa</dt>
                 <dd>{halqa}</dd>

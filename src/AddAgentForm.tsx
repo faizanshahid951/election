@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, authStorage } from "./api";
+import { compareStationNumbers } from "./stationFilters";
 import { useCandidateContest } from "./candidateContest";
 
 type StationOption = { id: string; stationNumber: string; name: string };
@@ -52,7 +53,7 @@ export function AddAgentForm({
       .then((res) => {
         if (!live) return;
         setContestTitle(res.contest?.contestTitle || "");
-        setStations((res.stations || []) as StationOption[]);
+        setStations(((res.stations || []) as StationOption[]).slice().sort((left, right) => compareStationNumbers(left.stationNumber, right.stationNumber)));
       })
       .catch((err: Error) => {
         if (live) setError(err.message || "Could not load polling stations.");

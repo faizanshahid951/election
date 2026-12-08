@@ -16,8 +16,8 @@ import { MailService } from '../mail/mail.service';
 import { TEMP_PASSWORD_HOURS } from '../auth/temp-password';
 import { hashSecret, newSetupSecret } from '../auth/token-hash';
 import { allocateUsername } from '../auth/username';
-import { CreatePartyDto, UpdatePartyStatusDto } from './dto/admin.dto';
-import { AccountStatus, RegistrationStatus, UserRole } from '@prisma/client';
+import { CreatePartyDto, InvitePartyAdminDto, UpdatePartyStatusDto } from './dto/admin.dto';
+import { AccountStatus, Prisma, RegistrationStatus, UserRole } from '@prisma/client';
 
 const partyAdminSelect = {
   id: true,
@@ -67,10 +67,6 @@ export class AdminService {
       throw new ConflictException(`User with email '${dto.adminEmail}' already exists.`);
     }
 
-    const username = await allocateUsername(this.prisma, dto.adminFullName, 'party.admin');
-    const setupSecret = newSetupSecret();
-    const passwordHash = await argon2.hash(crypto.randomBytes(32).toString('base64url'));
-
     const created = await this.prisma.$transaction(async (tx) => {
       const organization = await tx.organization.create({
         data: {
@@ -81,56 +77,33 @@ export class AdminService {
           isSynthetic: false,
         },
       });
-
-      const partyAdmin = await tx.user.create({
-        data: {
-          email: adminEmail,
-          phone: adminPhone,
-          fullName: dto.adminFullName.trim(),
-          username,
-          passwordHash,
-          role: UserRole.PARTY_ADMIN,
-          status: AccountStatus.INVITED,
-          organizationId: organization.id,
-        },
+      const invited = await this.invitePartyAdmin(tx, {
+        organizationId: organization.id,
+        fullName: dto.adminFullName,
+        email: adminEmail,
+        phone: adminPhone,
+        actorId: currentSuperAdminId,
+        action: 'ORGANIZATION_AND_PARTY_ADMIN_CREATED',
+        entityType: 'Organization',
+        entityId: organization.id,
+        metadata: { organizationCode: organization.code },
       });
-      await tx.accountSetupToken.create({
-        data: {
-          userId: partyAdmin.id,
-          tokenHash: hashSecret(setupSecret),
-          expiresAt: new Date(Date.now() + TEMP_PASSWORD_HOURS * 60 * 60 * 1000),
-        },
-      });
-      await tx.auditLog.create({
-        data: {
-          userId: currentSuperAdminId,
-          organizationId: organization.id,
-          action: 'ORGANIZATION_AND_PARTY_ADMIN_CREATED',
-          entityType: 'Organization',
-          entityId: organization.id,
-          metadata: {
-            organizationCode: organization.code,
-            adminUserId: partyAdmin.id,
-            username: partyAdmin.username,
-            status: partyAdmin.status,
-          },
-        },
-      });
-      return { organization, partyAdmin, setupSecret };
+      return { organization, partyAdmin: invited.partyAdmin, setupSecret: invited.setupSecret };
     });
 
     try {
-      await this.deliverPartyAdminWelcome(
-        {
-          userId: created.partyAdmin.id,
-          email: created.partyAdmin.email,
-          fullName: created.partyAdmin.fullName,
-          username: created.partyAdmin.username!,
-          setupSecret: created.setupSecret,
-        },
-        currentSuperAdminId,
-        created.organization.id,
-      );
+    await this.deliverPartyAdminWelcome(
+      {
+        userId: created.partyAdmin.id,
+        email: created.partyAdmin.email,
+        fullName: created.partyAdmin.fullName,
+        username: created.partyAdmin.username!,
+        setupSecret: created.setupSecret,
+      },
+      currentSuperAdminId,
+      created.organization.id,
+      'Could not deliver Party Admin credentials. The party was not onboarded. Try again after the mailbox is reachable.',
+    );
     } catch (err) {
       await this.rollbackFailedPartyOnboarding(created.organization.id, created.partyAdmin.id);
       throw err;
@@ -155,14 +128,120 @@ export class AdminService {
     };
   }
 
-  async resendPartyAdminCredentials(organizationId: string, currentSuperAdminId: string) {
+  async addPartyAdmin(organizationId: string, dto: InvitePartyAdminDto, currentSuperAdminId: string) {
+    if (!this.isSuperAdminCreatePartyEnabled()) {
+      throw new ForbiddenException('Super Admin party creation is not enabled.');
+    }
+    const org = await this.prisma.organization.findUnique({ where: { id: organizationId } });
+    if (!org) throw new NotFoundException('Political party not found.');
+    const adminEmail = dto.adminEmail.trim().toLowerCase();
+    const existingUser = await this.prisma.user.findFirst({ where: { email: adminEmail } });
+    if (existingUser) throw new ConflictException(`User with email '${dto.adminEmail}' already exists.`);
+    const created = await this.prisma.$transaction((tx) =>
+      this.invitePartyAdmin(tx, {
+        organizationId,
+        fullName: dto.adminFullName,
+        email: adminEmail,
+        phone: dto.adminPhone?.trim() || null,
+        actorId: currentSuperAdminId,
+        action: 'PARTY_ADMIN_INVITED',
+        entityType: 'User',
+        metadata: { organizationId, organizationCode: org.code },
+      }),
+    );
+    try {
+      await this.deliverPartyAdminWelcome(
+        {
+          userId: created.partyAdmin.id,
+          email: created.partyAdmin.email,
+          fullName: created.partyAdmin.fullName,
+          username: created.partyAdmin.username!,
+          setupSecret: created.setupSecret,
+        },
+        currentSuperAdminId,
+        organizationId,
+        'Could not deliver Party Admin credentials. The admin was not added.',
+      );
+    } catch (err) {
+      await this.prisma.user.delete({ where: { id: created.partyAdmin.id } }).catch(() => undefined);
+      throw err;
+    }
+    return {
+      message: 'Party Admin invited. A one-time password setup link was emailed.',
+      partyAdmin: {
+        id: created.partyAdmin.id,
+        email: created.partyAdmin.email,
+        fullName: created.partyAdmin.fullName,
+        username: created.partyAdmin.username,
+        role: created.partyAdmin.role,
+        status: created.partyAdmin.status,
+        organizationId,
+      },
+    };
+  }
+
+  private async invitePartyAdmin(
+    tx: Prisma.TransactionClient,
+    input: {
+      organizationId: string;
+      fullName: string;
+      email: string;
+      phone: string | null;
+      actorId: string;
+      action: string;
+      entityType: string;
+      entityId?: string;
+      metadata: Prisma.InputJsonObject;
+    },
+  ) {
+    const username = await allocateUsername(tx, input.fullName, 'party.admin');
+    const setupSecret = newSetupSecret();
+    const passwordHash = await argon2.hash(crypto.randomBytes(32).toString('base64url'));
+    const partyAdmin = await tx.user.create({
+      data: {
+        email: input.email,
+        phone: input.phone,
+        fullName: input.fullName.trim(),
+        username,
+        passwordHash,
+        role: UserRole.PARTY_ADMIN,
+        status: AccountStatus.INVITED,
+        organizationId: input.organizationId,
+      },
+    });
+    await tx.accountSetupToken.create({
+      data: {
+        userId: partyAdmin.id,
+        tokenHash: hashSecret(setupSecret),
+        expiresAt: new Date(Date.now() + TEMP_PASSWORD_HOURS * 60 * 60 * 1000),
+      },
+    });
+    await tx.auditLog.create({
+      data: {
+        userId: input.actorId,
+        organizationId: input.organizationId,
+        action: input.action,
+        entityType: input.entityType,
+        entityId: input.entityId || partyAdmin.id,
+        metadata: {
+          ...input.metadata,
+          adminUserId: partyAdmin.id,
+          username: partyAdmin.username,
+          status: partyAdmin.status,
+        },
+      },
+    });
+    return { partyAdmin, setupSecret };
+  }
+
+  async resendPartyAdminCredentials(organizationId: string, currentSuperAdminId: string, userId?: string) {
     if (!this.isSuperAdminCreatePartyEnabled()) {
       throw new ForbiddenException('Super Admin party creation is not enabled.');
     }
     const org = await this.prisma.organization.findUnique({ where: { id: organizationId } });
     if (!org) throw new NotFoundException('Political party not found.');
     const admin = await this.prisma.user.findFirst({
-      where: { organizationId, role: UserRole.PARTY_ADMIN },
+      where: { organizationId, role: UserRole.PARTY_ADMIN, ...(userId ? { id: userId } : {}) },
       orderBy: { createdAt: 'asc' },
     });
     if (!admin) throw new NotFoundException('Party Admin not found for this organization.');
@@ -216,6 +295,7 @@ export class AdminService {
       },
       currentSuperAdminId,
       organizationId,
+      'Could not deliver Party Admin credentials. Try again after the mailbox is reachable.',
     );
     return { message: 'A new one-time password setup link was emailed to the Party Admin.' };
   }
@@ -224,6 +304,7 @@ export class AdminService {
     welcome: { userId: string; email: string; fullName: string; username: string; setupSecret: string },
     actorId: string,
     organizationId: string,
+    failureMessage: string,
   ) {
     const mailResult = await this.mail.sendAccountWelcome({
       to: welcome.email,
@@ -248,9 +329,7 @@ export class AdminService {
     });
     if (!mailResult.delivered) {
       this.logger.warn(`Party Admin welcome email not delivered for user ${welcome.userId}`);
-      throw new BadGatewayException(
-        'Could not deliver Party Admin credentials. The party was not onboarded. Try again after the mailbox is reachable.',
-      );
+      throw new BadGatewayException(failureMessage);
     }
   }
 

@@ -9,6 +9,10 @@ export type StationListRow = {
   votes?: number | null;
 };
 
+export function compareStationNumbers(left: string, right: string) {
+  return left.localeCompare(right, undefined, { numeric: true, sensitivity: "base" });
+}
+
 export function filterStations<T extends StationListRow>(
   stations: T[],
   query: string,

@@ -4,6 +4,7 @@ import { api } from "./api";
 import { useShell } from "./AppShell";
 import { Icon } from "./Icon";
 import { watchContests } from "./liveResults";
+import { liveVoteTotals, performanceStanding } from "./candidateOverviewMath";
 import { GeographicReporting } from "./GeographicReporting";
 import { stationCandidatePlace, stationSort, type StationRow } from "./stationTiles";
 
@@ -27,6 +28,8 @@ export type ComparisonRow = {
 
 export type PartyRow = {
   contestId: string;
+  constituencyId?: string;
+  registeredVoters?: number | null;
   halqa?: string;
   constituencyCode?: string;
   constituencyName?: string;
@@ -37,6 +40,8 @@ export type PartyRow = {
   electionTypeId?: string | null;
   electionTypeName?: string | null;
   reportedVotes?: number | null;
+  ownVotes?: number | null;
+  totalReportedVotes?: number | null;
   stationsReported?: number;
   totalStations?: number;
   tileStanding?: "ahead" | "behind" | "tied" | "waiting" | "disputed" | null;
@@ -44,6 +49,9 @@ export type PartyRow = {
   tileRank?: string | null;
   tileProvisional?: boolean;
   province?: string | null;
+  assignedStations?: number;
+  unassignedStations?: number;
+  countingInProgressStations?: number;
   countingCompletedStations?: number;
   form45Stations?: number;
   verifiedStations?: number;
@@ -53,6 +61,8 @@ type StandingState = "ahead" | "behind" | "tied" | "waiting" | "disputed";
 
 type HalqaTile = {
   contestId: string;
+  constituencyId: string;
+  registeredVoters: number | null;
   electionId: string;
   election: string;
   electionTypeId: string;
@@ -68,9 +78,14 @@ type HalqaTile = {
   percentage: string;
   provisional: boolean;
   partyVotes: number | null;
+  ownVotes: number | null;
+  totalReportedVotes: number | null;
   reportedStations: number | null;
   completedStations: number | null;
   totalStations: number | null;
+  assignedStations: number;
+  unassignedStations: number;
+  countingInProgressStations: number;
   countingCompletedStations: number;
   form45Stations: number;
   verifiedStations: number;
@@ -195,10 +210,12 @@ function buildTile(party?: PartyRow, comparison?: ComparisonRow): HalqaTile | nu
   const typeName = electionTypeName(party, comparison);
   return {
     contestId,
+    constituencyId: party?.constituencyId || "",
+    registeredVoters: party ? asNumber(party.registeredVoters) : null,
     electionId: party?.electionId || comparison?.electionId || "",
     election: party?.election || comparison?.election || "Election",
     electionTypeId: party?.electionTypeId || comparison?.electionTypeId || typeName || "unknown",
-    electionTypeName: typeName || "Election type",
+    electionTypeName: typeName || "Assembly",
     province: party?.province || "",
     code,
     halqaName: constituencyName(party, comparison),
@@ -210,9 +227,14 @@ function buildTile(party?: PartyRow, comparison?: ComparisonRow): HalqaTile | nu
     percentage: party?.tilePercentage ? `${party.tilePercentage}%` : "—",
     provisional: party?.tileProvisional !== false,
     partyVotes: (asNumber(party?.stationsReported) ?? 0) > 0 ? asNumber(party?.reportedVotes) : null,
+    ownVotes: party ? asNumber(party.ownVotes) : null,
+    totalReportedVotes: party ? asNumber(party.totalReportedVotes) : null,
     reportedStations: asNumber(party?.stationsReported) ?? asNumber(comparison?.stationsReported),
     completedStations: comparison ? asNumber(comparison.stationsReported) : null,
     totalStations: asNumber(comparison?.totalStations) ?? asNumber(party?.totalStations),
+    assignedStations: party?.assignedStations ?? 0,
+    unassignedStations: party?.unassignedStations ?? 0,
+    countingInProgressStations: party?.countingInProgressStations ?? 0,
     countingCompletedStations: party?.countingCompletedStations ?? 0,
     form45Stations: party?.form45Stations ?? 0,
     verifiedStations: party?.verifiedStations ?? 0,
@@ -297,10 +319,10 @@ const TEXT = {
   EN: {
     overview: "Election Overview",
     election: "Election",
-    electionType: "Election type",
+    electionType: "Assembly",
     province: "Province",
     allElections: "All elections",
-    allTypes: "All types",
+    allTypes: "All assemblies",
     allProvinces: "All provinces",
     loading: "Loading results…",
     stale: "Showing the last successful update.",
@@ -309,8 +331,14 @@ const TEXT = {
     summary: "Summary",
     candidates: "Candidates",
     halqas: "Total Halqas",
-    stations: "Polling Stations",
-    reported: "Stations Reported",
+    stations: "Total Polling Stations",
+    assignedStations: "Assigned Stations",
+    reported: "Reports Received",
+    pending: "Reports Pending",
+    voterRoll: "Registered Voters",
+    reportedVotes: "Reported Votes",
+    partyVotesLabel: "Party Votes",
+    voteSharePct: "Vote Share (%)",
     votes: "Party Votes",
     standings: "Live standing",
     ahead: "Ahead",
@@ -320,6 +348,8 @@ const TEXT = {
     disputed: "Disputed",
     constituencies: "Constituencies",
     search: "Search halqa",
+    candidate: "Candidate",
+    allCandidates: "All candidates",
     legend: "Standing legend",
     noMatch: "No halqas match this search.",
     provisional: "provisional",
@@ -389,10 +419,10 @@ const TEXT = {
   UR: {
     overview: "الیکشن کا جائزہ",
     election: "الیکشن",
-    electionType: "الیکشن کی قسم",
+    electionType: "اسمبلی",
     province: "صوبہ",
     allElections: "تمام الیکشن",
-    allTypes: "تمام اقسام",
+    allTypes: "تمام اسمبلیاں",
     allProvinces: "تمام صوبے",
     loading: "نتائج لوڈ ہو رہے ہیں…",
     stale: "آخری کامیاب اعداد دکھائے جا رہے ہیں۔",
@@ -401,8 +431,14 @@ const TEXT = {
     summary: "خلاصہ",
     candidates: "امیدوار",
     halqas: "کل حلقے",
-    stations: "پولنگ اسٹیشن",
-    reported: "رپورٹ شدہ اسٹیشن",
+    stations: "کل پولنگ اسٹیشن",
+    assignedStations: "مقرر اسٹیشن",
+    reported: "موصول رپورٹس",
+    pending: "باقی رپورٹس",
+    voterRoll: "رجسٹرڈ ووٹر",
+    reportedVotes: "رپورٹ شدہ ووٹ",
+    partyVotesLabel: "پارٹی ووٹ",
+    voteSharePct: "ووٹ شیئر (%)",
     votes: "پارٹی ووٹ",
     standings: "لائیو صورتِ حال",
     ahead: "آگے",
@@ -412,6 +448,8 @@ const TEXT = {
     disputed: "متنازع",
     constituencies: "حلقے",
     search: "حلقہ تلاش کریں",
+    candidate: "امیدوار",
+    allCandidates: "تمام امیدوار",
     legend: "رنگوں کی وضاحت",
     noMatch: "اس تلاش سے کوئی حلقہ نہیں ملا۔",
     provisional: "عارضی",
@@ -494,7 +532,9 @@ export function PartyHalqaMap({
   const { language } = useShell();
   const text = TEXT[language];
   const [query, setQuery] = useState("");
-  const [electionId, setElectionId] = useState("all");
+  const [candidateId, setCandidateId] = useState("all");
+  const [standingFilter, setStandingFilter] = useState<StandingState | "">("");
+  const [electionId, setElectionId] = useState("");
   const [typeId, setTypeId] = useState("all");
   const [province, setProvince] = useState("all");
   const [openId, setOpenId] = useState("");
@@ -511,11 +551,9 @@ export function PartyHalqaMap({
   const [reviewing, setReviewing] = useState(false);
 
   const tiles = useMemo(() => {
-    const partyById = new Map(partyRows.map((row) => [row.contestId, row]));
     const comparisonById = new Map(comparisonRows.map((row) => [row.contestId, row]));
-    const ids = new Set([...partyById.keys(), ...comparisonById.keys()]);
-    return [...ids]
-      .map((id) => buildTile(partyById.get(id), comparisonById.get(id)))
+    return partyRows
+      .map((row) => buildTile(row, comparisonById.get(row.contestId)))
       .filter((row): row is HalqaTile => Boolean(row))
       .sort((left, right) => stationSort(left.code, right.code));
   }, [partyRows, comparisonRows]);
@@ -527,7 +565,7 @@ export function PartyHalqaMap({
     }
     return [...map.entries()].sort((left, right) => left[1].localeCompare(right[1]));
   }, [tiles]);
-  const electionActive = elections.some(([id]) => id === electionId) ? electionId : "all";
+  const electionActive = electionId === "all" || elections.some(([id]) => id === electionId) ? electionId || elections[0]?.[0] || "all" : elections[0]?.[0] || "all";
   const electionTiles = tiles.filter((row) => electionActive === "all" || row.electionId === electionActive);
   const types = useMemo(() => {
     const map = new Map<string, string>();
@@ -545,8 +583,19 @@ export function PartyHalqaMap({
   }, [typedTiles]);
   const provinceActive = provinces.includes(province) ? province : "all";
   const scoped = typedTiles.filter((row) => provinceActive === "all" || row.province === provinceActive);
+  const candidates = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of electionTiles) {
+      const id = row.candidateProfileId || row.candidateName;
+      if (!id || !row.candidateName) continue;
+      if (!map.has(id)) map.set(id, row.candidateName);
+    }
+    return [...map.entries()].sort((left, right) => left[1].localeCompare(right[1]));
+  }, [electionTiles]);
+  const candidateActive = candidates.some(([id]) => id === candidateId) ? candidateId : "all";
   const needle = query.trim().toLowerCase();
   const visible = scoped.filter((row) => {
+    if (candidateActive !== "all" && (row.candidateProfileId || row.candidateName) !== candidateActive) return false;
     if (!needle) return true;
     return [row.code, row.halqaName, row.candidateName, row.electionTypeName, row.election]
       .join(" ")
@@ -565,7 +614,7 @@ export function PartyHalqaMap({
         const ordered = [...rows].sort((left, right) => stationSort(left.code, right.code));
         return {
           id,
-          heading: groupHeading(ordered[0]?.electionTypeName || "Election type", ordered.map((row) => row.code)),
+          heading: groupHeading(ordered[0]?.electionTypeName || "Assembly", ordered.map((row) => row.code)),
           rows: ordered,
         };
       })
@@ -573,19 +622,11 @@ export function PartyHalqaMap({
       .sort((left, right) => left.heading.localeCompare(right.heading));
   }, [visible]);
 
-  const candidateCount = new Set(scoped.map((row) => row.candidateProfileId).filter(Boolean)).size;
   const reportedStations = sumKnown(scoped.map((row) => row.reportedStations));
   const totalStations = sumKnown(scoped.map((row) => row.totalStations));
-  const partyVotes = sumKnown(scoped.map((row) => row.partyVotes));
+  const assignedStations = scoped.reduce((total, row) => total + row.assignedStations, 0);
+  const pendingStations = reportedStations !== null && totalStations !== null ? Math.max(0, totalStations - reportedStations) : null;
   const progress = reportedStations !== null && totalStations ? Math.round((reportedStations / totalStations) * 100) : 0;
-  const standing = {
-    ahead: scoped.filter((row) => row.state === "ahead").length,
-    behind: scoped.filter((row) => row.state === "behind").length,
-    tied: scoped.filter((row) => row.state === "tied").length,
-    waiting: scoped.filter((row) => row.state === "waiting").length,
-    disputed: scoped.filter((row) => row.state === "disputed").length,
-  };
-  const awaitingStations = reportedStations !== null && totalStations !== null ? Math.max(0, totalStations - reportedStations) : null;
   const countingCompleted = scoped.reduce((total, row) => total + row.countingCompletedStations, 0);
   const form45Stations = scoped.reduce((total, row) => total + row.form45Stations, 0);
   const verifiedStations = scoped.reduce((total, row) => total + row.verifiedStations, 0);
@@ -609,6 +650,14 @@ export function PartyHalqaMap({
       }))
       .sort((left, right) => left.name.localeCompare(right.name));
   }, [scoped]);
+  const voteTotals = liveVoteTotals(scoped);
+  const standing = {
+    ahead: scoped.filter((row) => row.state === "ahead").length,
+    behind: scoped.filter((row) => row.state === "behind").length,
+    tied: scoped.filter((row) => row.state === "tied").length,
+    waiting: scoped.filter((row) => row.state === "waiting").length,
+    disputed: scoped.filter((row) => row.state === "disputed").length,
+  };
   const openRow = tiles.find((row) => row.contestId === openId) || null;
 
   useEffect(() => {
@@ -836,31 +885,56 @@ export function PartyHalqaMap({
       {tiles.length > 0 ? (
         <>
           <section className="party-command-stats" aria-label={text.summary}>
-            <article><Icon name="candidates" size={18} /><span>{text.candidates}</span><strong>{candidateCount}</strong></article>
             <article><Icon name="map" size={18} /><span>{text.halqas}</span><strong>{scoped.length}</strong></article>
             <article><Icon name="stations" size={18} /><span>{text.stations}</span><strong>{showCount(totalStations)}</strong></article>
+            <article><Icon name="people" size={18} /><span>{text.assignedStations}</span><strong>{assignedStations}</strong></article>
             <article><Icon name="clipboard" size={18} /><span>{text.reported}</span><strong>{showCount(reportedStations)}</strong></article>
-            <article><Icon name="trend" size={18} /><span>{text.votes}</span><strong>{showCount(partyVotes)}</strong></article>
+            <article><Icon name="alert" size={18} /><span>{text.pending}</span><strong>{showCount(pendingStations)}</strong></article>
+          </section>
+
+          <section className="party-command-stats is-four" aria-label={text.reportedVotes}>
+            <article><Icon name="people" size={18} /><span>{text.voterRoll}</span><strong>{showCount(voteTotals.registeredVoters)}</strong></article>
+            <article><Icon name="clipboard" size={18} /><span>{text.reportedVotes}</span><strong>{showCount(voteTotals.totalVotes)}</strong></article>
+            <article><Icon name="trend" size={18} /><span>{text.partyVotesLabel}</span><strong>{showCount(voteTotals.ownVotes)}</strong></article>
+            <article><Icon name="verification" size={18} /><span>{text.voteSharePct}</span><strong>{voteTotals.share || "—"}</strong></article>
           </section>
 
           <section className="party-command-standings" aria-label={text.standings}>
             {(["ahead", "behind", "tied", "waiting", "disputed"] as StandingState[]).map((state) => (
-              <article key={state} className={`is-${state}`}>
+              <button
+                key={state}
+                type="button"
+                className={`is-${state}`}
+                aria-pressed={standingFilter === state}
+                onClick={() => setStandingFilter((current) => current === state ? "" : state)}
+              >
                 <span>{TILE[state].mark} {text[state]}</span>
                 <strong>{standing[state]}</strong>
-              </article>
+              </button>
             ))}
           </section>
 
           <section className="party-command-map" aria-label={text.constituencies}>
             <header>
               <h2>{text.constituencies}</h2>
-              <input
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder={text.search}
-                aria-label={text.search}
-              />
+              <div className="party-command-map-tools">
+                <select
+                  aria-label={text.candidate}
+                  value={candidateActive}
+                  onChange={(event) => setCandidateId(event.target.value)}
+                >
+                  <option value="all">{text.allCandidates}</option>
+                  {candidates.map(([id, name]) => (
+                    <option key={id} value={id}>{name}</option>
+                  ))}
+                </select>
+                <input
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder={text.search}
+                  aria-label={text.search}
+                />
+              </div>
             </header>
             <div className="party-command-map-body">
               <div className="party-command-scroll">
@@ -871,22 +945,24 @@ export function PartyHalqaMap({
                       <h3>{group.heading} <span>{group.rows.length}</span></h3>
                       <div className="party-command-tiles">
                         {group.rows.map((row) => (
-                          <button
-                            key={row.contestId}
-                            type="button"
-                            className={`party-command-tile ${openId === row.contestId ? "is-selected" : ""}`}
-                            style={{ background: TILE[row.state].color, color: TILE[row.state].ink }}
-                            aria-pressed={openId === row.contestId}
-                            aria-label={`${row.code}, ${row.position}, ${row.percentage}${row.state === "disputed" ? `, ${text.disputed}` : ""}, ${row.provisional ? text.provisional : text.final}`}
-                            onClick={() => {
-                              setOpenStationId("");
-                              setOpenId(row.contestId);
-                            }}
-                          >
-                            <span>{row.code}</span>
-                            <strong>{row.position}</strong>
-                            <small>{row.percentage}{row.state === "disputed" ? <i aria-hidden="true">!</i> : null}</small>
-                          </button>
+                          <div key={row.contestId} className="party-command-seat">
+                            <button
+                              type="button"
+                              className={`party-command-tile ${openId === row.contestId ? "is-selected" : ""} ${standingFilter && row.state !== standingFilter ? "is-dimmed" : ""}`}
+                              style={{ background: TILE[performanceStanding(row.state, row.position)].color, color: TILE[performanceStanding(row.state, row.position)].ink }}
+                              aria-pressed={openId === row.contestId}
+                              aria-label={`${row.code}, ${row.candidateName || text.candidate}, ${row.position}, ${countLabel(row.ownVotes)} ${text.votesCount}`}
+                              onClick={() => {
+                                setOpenStationId("");
+                                setOpenId(row.contestId);
+                              }}
+                            >
+                              <span>{row.code}</span>
+                              <strong>{row.position}</strong>
+                              <small>{countLabel(row.ownVotes)}</small>
+                            </button>
+                            <p className="party-command-candidate" title={row.candidateName || undefined}>{row.candidateName || "—"}</p>
+                          </div>
                         ))}
                       </div>
                     </section>
@@ -912,7 +988,7 @@ export function PartyHalqaMap({
                 </svg>
                 <dl>
                   <div><dt>{text.reportedStations}</dt><dd>{showCount(reportedStations)}</dd></div>
-                  <div><dt>{text.awaiting}</dt><dd>{showCount(awaitingStations)}</dd></div>
+                  <div><dt>{text.awaiting}</dt><dd>{showCount(pendingStations)}</dd></div>
                   <div><dt>{text.totalStations}</dt><dd>{showCount(totalStations)}</dd></div>
                 </dl>
               </div>

@@ -58,6 +58,9 @@ export class PartyReportedAggregationService {
       provisional: contest.constituency.election.status !== 'ARCHIVED',
       tile: detail.tile,
       summary: detail.summary,
+      assignedStations: detail.assignedStations,
+      unassignedStations: detail.unassignedStations,
+      countingInProgressStations: detail.countingInProgressStations,
       countingCompletedStations: detail.countingCompletedStations,
       form45Stations: detail.form45Stations,
       verifiedStations: detail.verifiedStations,
@@ -105,8 +108,10 @@ export class PartyReportedAggregationService {
       const detail = await this.contestDetail(organizationId, contest, own.id, own.candidateName);
       rows.push({
         contestId: contest.id,
+        constituencyId: contest.constituency.id,
         constituencyCode: contest.constituency.code,
         constituencyName: contest.constituency.name,
+        registeredVoters: contest.constituency.registeredVoters,
         election: contest.constituency.election.title,
         electionId: contest.constituency.electionId,
         electionTypeId: contest.constituency.electionType?.id || null,
@@ -115,6 +120,12 @@ export class PartyReportedAggregationService {
         candidateName: own.candidateName,
         stationsReported: detail.reportedStations,
         totalStations: detail.expectedStations,
+        ownVotes: detail.summary.ownVotes,
+        totalReportedVotes: detail.summary.totalVotes,
+        assignedStations: detail.assignedStations,
+        unassignedStations: detail.unassignedStations,
+        countingInProgressStations: detail.countingInProgressStations,
+        countingCompletedStations: detail.countingCompletedStations,
         reportingPercent: detail.reportingPercent,
         tileStanding: detail.tile.standing,
         tilePercentage: detail.tile.percentage,
@@ -155,8 +166,10 @@ export class PartyReportedAggregationService {
         contestId: contest.id,
         contestTitle: contest.contestTitle,
         halqa: `${contest.constituency.code} · ${contest.constituency.name}${contest.constituency.electionType?.name ? ` · ${contest.constituency.electionType.name}` : ""}`,
+        constituencyId: contest.constituency.id,
         constituencyCode: contest.constituency.code,
         constituencyName: contest.constituency.name,
+        registeredVoters: contest.constituency.registeredVoters,
         candidateName: own.candidateName,
         candidateProfileId: own.candidateProfileId,
         contestCandidateId: own.id,
@@ -165,8 +178,14 @@ export class PartyReportedAggregationService {
         electionTypeId: contest.constituency.electionType?.id || null,
         electionTypeName: contest.constituency.electionType?.name || null,
         reportedVotes: detail.reportedVotes,
+        ownVotes: detail.summary.ownVotes,
+        totalReportedVotes: detail.summary.totalVotes,
         stationsReported: detail.reportedStations,
         totalStations: detail.expectedStations,
+        assignedStations: detail.assignedStations,
+        unassignedStations: detail.unassignedStations,
+        countingInProgressStations: detail.countingInProgressStations,
+        countingCompletedStations: detail.countingCompletedStations,
         reportingPercent: detail.reportingPercent,
         lastUpdated: detail.lastUpdated,
         tileStanding: detail.tile.standing,
@@ -174,7 +193,6 @@ export class PartyReportedAggregationService {
         tileRank: detail.tile.rank,
         tileProvisional: contest.constituency.election.status !== 'ARCHIVED',
         province: contest.constituency.province,
-        countingCompletedStations: detail.countingCompletedStations,
         form45Stations: detail.form45Stations,
         verifiedStations: detail.verifiedStations,
       });
@@ -478,6 +496,8 @@ export class PartyReportedAggregationService {
     const expectedStations = links.length;
     const reportedStations = reported.length;
     const reportedVotes = reported.reduce((total, row) => total + (row.votes || 0), 0);
+    const assignedStations = stations.filter((row) => row.assignedAgent).length;
+    const countingInProgressStations = stations.filter((row) => row.countingStatus === CountingStatus.IN_PROGRESS).length;
     const countingCompletedStations = stations.filter((row) => row.countingStatus === CountingStatus.COMPLETED).length;
     const form45Stations = stations.filter((row) => row.form45EvidenceStatus === 'Form-45 Attached').length;
     const verifiedStations = stations.filter((row) => row.verificationStatus === VerificationStatus.VERIFIED).length;
@@ -573,6 +593,9 @@ export class PartyReportedAggregationService {
       reportingPercent: expectedStations ? Math.round((reportedStations / expectedStations) * 100) : 0,
       reportedVotes,
       summary,
+      assignedStations,
+      unassignedStations: stations.length - assignedStations,
+      countingInProgressStations,
       countingCompletedStations,
       form45Stations,
       verifiedStations,

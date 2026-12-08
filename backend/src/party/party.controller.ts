@@ -4,15 +4,18 @@ import { memoryStorage } from 'multer';
 import { PartyService } from './party.service';
 import { ContestantRosterService } from './contestant-roster.service';
 import { ContestantPublicationService } from './contestant-publication.service';
-import { ContestantCorrectionDto, CreateContestantDto, ListContestantsQuery, PublishRosterDto, ReviseRosterDto, UpdateContestantDto } from './dto/contestant.dto';
+import { ContestantCorrectionDto, CreateContestantDto, ListContestantsQuery, PublishRosterDto, ReviseRosterDto, UpdateContestantDto, ConfirmContestantImportDto } from './dto/contestant.dto';
 import {
   ApproveCandidateDto,
   AssignExistingCandidateDto,
+  ConfirmCandidateImportDto,
   CreateCandidateDto,
+  InviteImportedCandidateDto,
   UpdateCandidateDto,
   InviteCandidateDto,
   RejectCandidateDto,
 } from './dto/party.dto';
+import { CandidateImportService } from './candidate-import.service';
 import { AccountStatus } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -29,6 +32,7 @@ export class PartyController {
     private partyService: PartyService,
     private contestants: ContestantRosterService,
     private publication: ContestantPublicationService,
+    private candidateImports: CandidateImportService,
   ) {}
 
   @Get('contestants')
@@ -51,7 +55,7 @@ export class PartyController {
   }
 
   @Post('contestants/import-preview')
-  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } }))
   previewContestantImport(
     @CurrentUser('id') adminId: string,
     @CurrentUser('organizationId') organizationId: string,
@@ -70,6 +74,7 @@ export class PartyController {
   @Post('contestants/imports/:batchId/confirm')
   confirmContestantImport(
     @Param('batchId') batchId: string,
+    @Body() dto: ConfirmContestantImportDto,
     @CurrentUser('id') adminId: string,
     @CurrentUser('organizationId') organizationId: string,
     @Headers('idempotency-key') idempotencyKey: string | undefined,
@@ -78,7 +83,7 @@ export class PartyController {
     return this.contestants.confirmImport(adminId, organizationId, batchId, idempotencyKey, {
       ip: req.ip,
       ua: req.headers['user-agent'],
-    });
+    }, dto.rows);
   }
 
   @Get('contestants/roster')
@@ -170,9 +175,73 @@ export class PartyController {
     return this.partyService.getPendingCandidates(organizationId);
   }
 
+  @Get('candidates/occupied-constituencies')
+  occupiedConstituencies(
+    @CurrentUser('organizationId') organizationId: string,
+    @Query('electionId') electionId: string,
+  ) {
+    return this.partyService.occupiedConstituencies(organizationId, electionId);
+  }
+
   @Get('candidates')
   async getAllCandidates(@CurrentUser('organizationId') organizationId: string) {
     return this.partyService.getAllCandidates(organizationId);
+  }
+
+  @Get('candidates/import-template')
+  async candidateImportTemplate() {
+    const file = await this.candidateImports.template();
+    return new StreamableFile(file, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: 'attachment; filename="candidates.xlsx"',
+    });
+  }
+
+  @Get('candidates/import-holds')
+  candidateImportHolds(@CurrentUser('organizationId') organizationId: string) {
+    return this.candidateImports.holds(organizationId);
+  }
+
+  @Post('candidates/import-preview')
+  @UseInterceptors(FileInterceptor('file', { storage: memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } }))
+  previewCandidateImport(
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @UploadedFile() file: { originalname: string; buffer: Buffer },
+    @Body('electionId') electionId: string,
+    @Body('constituencyId') constituencyId: string,
+    @Req() req,
+  ) {
+    if (!file) throw new BadRequestException('Choose a CSV or XLSX file.');
+    return this.candidateImports.preview(adminId, organizationId, file, { electionId, constituencyId }, {
+      ip: req.ip,
+      ua: req.headers['user-agent'],
+    });
+  }
+
+  @Post('candidates/imports/:batchId/confirm')
+  confirmCandidateImport(
+    @Param('batchId') batchId: string,
+    @Body() dto: ConfirmCandidateImportDto,
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+    @Headers('idempotency-key') idempotencyKey: string | undefined,
+    @Req() req,
+  ) {
+    return this.candidateImports.confirm(adminId, organizationId, batchId, dto.emails, idempotencyKey, {
+      ip: req.ip,
+      ua: req.headers['user-agent'],
+    }, dto.rows);
+  }
+
+  @Post('candidates/import-holds/:id/invite')
+  inviteImportedCandidate(
+    @Param('id') id: string,
+    @Body() dto: InviteImportedCandidateDto,
+    @CurrentUser('id') adminId: string,
+    @CurrentUser('organizationId') organizationId: string,
+  ) {
+    return this.candidateImports.inviteHold(adminId, organizationId, id, dto.email);
   }
 
   @Post('candidates/invite')

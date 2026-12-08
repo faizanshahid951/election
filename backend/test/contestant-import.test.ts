@@ -228,6 +228,58 @@ async function main() {
     );
     record('Draft contestant can be edited', patched.data.displayName === 'Party C Person Updated' && patched.data.symbol === 'Scale');
 
+    const usersBefore = await prisma.user.count();
+    const form33 = [
+      'FORM-33',
+      'List of Contesting Candidates',
+      'Serial No.,Name of the Contesting Candidates,Address of the Contesting Candidates,Symbol allocated,Party Affiliation, if any',
+      `20,Form Person One,House 1,Tiger (No.284),${organizationB.name}`,
+      '21,Form Person Two,House 2,Kite,Independent',
+      `22,Own Party Person,House 3,Arrow,${organizationA.name}`,
+    ].join('\n');
+    const form33File = new FormData();
+    form33File.append('contestId', contest.id);
+    form33File.append('file', new Blob([form33], { type: 'text/csv' }), 'form-33.csv');
+    const form33Preview = await axios.post(`${baseURL}/party/contestants/import-preview`, form33File, { headers: headersA });
+    const formRows = form33Preview.data.rows as { displayName: string; partyName: string; symbol: string | null; affiliation: string; ballotNumber: number; errors: string[] }[];
+    const formOne = formRows.find((row) => row.displayName === 'Form Person One');
+    const formTwo = formRows.find((row) => row.displayName === 'Form Person Two');
+    const formOwn = formRows.find((row) => row.displayName === 'Own Party Person');
+    record(
+      'Form-33 headings map name, symbol, party, and serial number',
+      formOne?.affiliation === 'OPPOSING_PARTY' && formOne.partyName === organizationB.name && formOne.symbol === 'Tiger' && formOne.ballotNumber === 20 && formOne.errors.length === 0,
+      JSON.stringify(formOne),
+    );
+    record('Form-33 independent row does not require a party', formTwo?.affiliation === 'INDEPENDENT' && formTwo.errors.length === 0, JSON.stringify(formTwo));
+    record(
+      'Form-33 own-party row is not given a login',
+      Boolean(formOwn?.errors.some((error) => /existing candidate/i.test(error))),
+      formOwn?.errors.join(' '),
+    );
+    const ready33 = [
+      'Serial No.,Name of the Contesting Candidates,Symbol allocated,Party Affiliation, if any',
+      `30,Form Person Three,Lantern,${organizationB.name}`,
+      '31,Form Person Four,,Independent',
+    ].join('\n');
+    const readyFile = new FormData();
+    readyFile.append('contestId', contest.id);
+    readyFile.append('file', new Blob([ready33], { type: 'text/csv' }), 'form-33-ready.csv');
+    const readyPreview = await axios.post(`${baseURL}/party/contestants/import-preview`, readyFile, { headers: headersA });
+    const readyConfirmed = await axios.post(`${baseURL}/party/contestants/imports/${readyPreview.data.id}/confirm`, {}, {
+      headers: { ...headersA, 'Idempotency-Key': readyPreview.data.id },
+    });
+    const usersAfter = await prisma.user.count();
+    const published = await axios.get(`${baseURL}/party/contestants/roster`, { headers: headersA, params: { contestId: contest.id } });
+    record(
+      'Form-33 confirm adds contestants without publishing or creating accounts',
+      readyConfirmed.data.created === 2 && usersAfter === usersBefore && published.data.status !== 'PUBLISHED',
+      `created ${readyConfirmed.data.created}, users ${usersBefore}->${usersAfter}, status ${published.data.status}`,
+    );
+    const audits = await prisma.auditLog.findMany({
+      where: { organizationId: organizationA.id, action: { in: ['CONTESTANT_IMPORT_PREVIEWED', 'CONTESTANT_IMPORT_CONFIRMED'] } },
+    });
+    record('Import preview and confirm are written to the activity log', audits.some((row) => row.action === 'CONTESTANT_IMPORT_PREVIEWED') && audits.some((row) => row.action === 'CONTESTANT_IMPORT_CONFIRMED'));
+
     let historicalUntouched = true;
     for (const row of votesBefore) {
       const current = await prisma.candidateVoteEntry.findUnique({ where: { id: row.id } });

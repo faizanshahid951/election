@@ -21,6 +21,19 @@ const ACTION_LABELS: Record<string, string> = {
   ELECTION_TYPE_ACTIVATED: 'Election type activated',
   ELECTION_TYPE_DEACTIVATED: 'Election type deactivated',
   ELECTION_TYPE_DELETED: 'Election type deleted',
+  PARTY_ADMIN_INVITED: 'Party Admin invited',
+  CANDIDATE_IMPORT_PREVIEWED: 'Candidate import previewed',
+  CANDIDATE_IMPORT_CONFIRMED: 'Candidate import confirmed',
+  CANDIDATE_IMPORT_HELD: 'Candidate left pending email',
+  CANDIDATE_ACCOUNT_CREATED: 'Candidate account created',
+  CANDIDATE_ASSIGNED_TO_CONTEST: 'Candidate assigned to constituency',
+  CONTESTANT_IMPORT_PREVIEWED: 'Contestant import previewed',
+  CONTESTANT_IMPORT_CONFIRMED: 'Contestant import confirmed',
+  CONTESTANT_ROSTER_PUBLISHED: 'Ballot list published',
+  CONTESTANT_ROSTER_REOPENED: 'Ballot list returned to draft',
+  CONTESTANT_ROSTER_LOCKED: 'Ballot list locked',
+  ELECTION_UPDATED: 'Election updated',
+  ELECTION_REOPENED: 'Election reopened',
 };
 
 @Injectable()
@@ -189,6 +202,18 @@ export class AuditQueryService {
         : `Renamed from ${data.previousName} to ${data.name}.`;
     }
     if (typeof data.name === 'string' && action.startsWith('ELECTION_TYPE_')) return data.name;
+    if (action === 'ELECTION_REOPENED') {
+      const previous = typeof data.previousStatus === 'string' ? data.previousStatus.replace(/_/g, ' ') : 'closed';
+      const reason = typeof data.reason === 'string' ? data.reason : '';
+      return `Reopened from ${previous} to Open. Reason: ${reason}`;
+    }
+    if (action === 'ELECTION_UPDATED' && data.previous && data.updated && typeof data.previous === 'object' && typeof data.updated === 'object') {
+      const previous = data.previous as { title?: string; category?: string | null; assemblies?: string[] };
+      const updated = data.updated as { title?: string; category?: string | null; assemblies?: string[] };
+      const assemblies = Array.isArray(updated.assemblies) && updated.assemblies.length ? ` Assemblies: ${updated.assemblies.join(', ')}.` : '';
+      const category = updated.category ? ` Category: ${updated.category}.` : '';
+      return `Updated from “${previous.title || 'election'}” to “${updated.title || 'election'}”.${category}${assemblies}`;
+    }
     if ((action === 'ELECTION_CREATED' || action === 'ELECTION_UPDATED') && Array.isArray(data.types)) {
       return `Types: ${data.types.join(', ')}`;
     }

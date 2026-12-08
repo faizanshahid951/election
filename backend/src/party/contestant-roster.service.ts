@@ -37,6 +37,7 @@ type ImportPreviewRow = {
   ballotNumber: number | null;
   candidateProfileId: string | null;
   errors: string[];
+  uncertain?: string[];
 };
 
 @Injectable()
@@ -450,7 +451,8 @@ export class ContestantRosterService {
         where: { contestId: contest.id, managedByOrganizationId: organizationId, rosterStatus: ContestantRosterStatus.ACTIVE },
         select: { candidateName: true, partyName: true, affiliation: true, ballotNumber: true, candidateProfileId: true },
       });
-      return this.reviewRows(tx, organizationId, party.name, contest.id, rawRows, existing);
+      const parties = await tx.organization.findMany({ select: { id: true, name: true, code: true, officialSymbol: true } });
+      return this.reviewRows(tx, organizationId, party.name, contest.id, rawRows, existing, parties, contest.constituency.code);
     });
     const errorCount = preview.filter((row) => row.errors.length).length;
     const batch = await this.prisma.contestantImportBatch.create({
@@ -462,7 +464,7 @@ export class ContestantRosterService {
         valid: errorCount === 0,
         rowCount: preview.length,
         errorCount,
-        previewJson: preview as unknown as Prisma.InputJsonValue,
+        previewJson: { raw: rawRows, rows: preview } as unknown as Prisma.InputJsonValue,
       },
     });
     await this.prisma.auditLog.create({
@@ -493,6 +495,7 @@ export class ContestantRosterService {
     batchId: string,
     idempotencyKey: string | undefined,
     meta: { ip?: string; ua?: string },
+    corrections: { row: number; displayName?: string; partyName?: string; symbol?: string; ballotNumber?: string; constituencyCode?: string }[] = [],
   ) {
     const key = idempotencyKey?.trim() || null;
     if (key) {
@@ -507,11 +510,26 @@ export class ContestantRosterService {
       throw new ForbiddenException('That import belongs to another party roster.');
     }
     if (batch.status === ContestantImportStatus.CONFIRMED) return { ...(batch.resultJson as object), replayed: true };
-    if (!batch.valid) throw new BadRequestException('Fix the preview errors before confirming this import.');
     await this.publication.assertDraft(organizationId, batch.contestId);
     const contest = await this.authorizedContest(batch.contestId);
     const party = await this.activeParty(organizationId);
-    const rows = batch.previewJson as ImportPreviewRow[];
+    const stored = batch.previewJson as { raw?: RawContestantRow[]; rows?: ImportPreviewRow[] } | ImportPreviewRow[];
+    const rawRows = Array.isArray(stored) ? null : stored.raw || null;
+    const corrected = rawRows ? this.applyContestantCorrections(rawRows, corrections) : null;
+    const preview = corrected
+      ? await this.prisma.$transaction(async (tx) => {
+          const existing = await tx.contestCandidate.findMany({
+            where: { contestId: contest.id, managedByOrganizationId: organizationId, rosterStatus: ContestantRosterStatus.ACTIVE },
+            select: { candidateName: true, partyName: true, affiliation: true, ballotNumber: true, candidateProfileId: true },
+          });
+          const parties = await tx.organization.findMany({ select: { id: true, name: true, code: true, officialSymbol: true } });
+          return this.reviewRows(tx, organizationId, party.name, contest.id, corrected, existing, parties, contest.constituency.code);
+        })
+      : (Array.isArray(stored) ? stored : stored.rows || []);
+    if (preview.some((row) => row.errors.length || !row.affiliation)) {
+      throw new BadRequestException(preview.flatMap((row) => row.errors.map((error) => `Row ${row.row}: ${error}`)).join(' ') || 'Fix the preview errors before confirming this import.');
+    }
+    const rows = preview;
     try {
       return await this.prisma.$transaction(async (tx) => {
         const fresh = await tx.contestantImportBatch.findUnique({ where: { id: batch.id } });
@@ -616,6 +634,42 @@ export class ContestantRosterService {
     }
   }
 
+  private applyContestantCorrections(
+    rawRows: RawContestantRow[],
+    corrections: { row: number; displayName?: string; partyName?: string; symbol?: string; ballotNumber?: string; constituencyCode?: string }[],
+  ) {
+    const byRow = new Map(corrections.map((item) => [item.row, item]));
+    return rawRows.map((row) => {
+      const fix = byRow.get(row.number);
+      if (!fix) return row;
+      const uncertain = new Set(row.uncertain || []);
+      const next = { ...row };
+      if (fix.displayName != null) {
+        next.displayName = fix.displayName.trim();
+        uncertain.delete('displayName');
+      }
+      if (fix.partyName != null) {
+        next.partyName = fix.partyName.trim();
+        next.affiliation = '';
+        uncertain.delete('partyName');
+      }
+      if (fix.symbol != null) {
+        next.symbol = fix.symbol.trim();
+        uncertain.delete('symbol');
+      }
+      if (fix.ballotNumber != null) {
+        next.ballotNumber = fix.ballotNumber.trim();
+        uncertain.delete('ballotNumber');
+      }
+      if (fix.constituencyCode != null) {
+        next.constituencyCode = fix.constituencyCode.trim();
+        uncertain.delete('constituencyCode');
+      }
+      next.uncertain = [...uncertain];
+      return next;
+    });
+  }
+
   private async reviewRows(
     tx: Prisma.TransactionClient,
     organizationId: string,
@@ -629,6 +683,8 @@ export class ContestantRosterService {
       ballotNumber: number;
       candidateProfileId: string | null;
     }[],
+    parties: { id: string; name: string; code: string | null; officialSymbol: string | null }[],
+    selectedConstituencyCode = '',
   ) {
     const seenIdentity = new Set(existing.map((row) => this.identityKey(row.affiliation, row.candidateName, row.partyName)));
     const seenBallot = new Set(existing.map((row) => row.ballotNumber));
@@ -637,10 +693,35 @@ export class ContestantRosterService {
     const preview: ImportPreviewRow[] = [];
     for (const raw of rawRows) {
       const errors: string[] = [];
-      const affiliation = this.parseAffiliation(raw.affiliation);
+      for (const field of raw.uncertain || []) {
+        if (field === 'displayName') errors.push('The name is unclear. Correct it before confirming.');
+        if (field === 'partyName') errors.push('The party is unclear. Correct it before confirming.');
+        if (field === 'symbol') errors.push('The symbol is unclear. Correct it before confirming.');
+        if (field === 'ballotNumber') errors.push('The serial number is unclear. Correct it before confirming.');
+        if (field === 'constituencyCode') errors.push('The constituency is unclear. Correct it before confirming.');
+      }
+      if (raw.constituencyCode && selectedConstituencyCode && raw.constituencyCode.replace(/\s+/g, '').toUpperCase() !== selectedConstituencyCode.replace(/\s+/g, '').toUpperCase()) {
+        errors.push(`This row is for ${raw.constituencyCode}, not the selected constituency.`);
+      }
+      let affiliation = this.parseAffiliation(raw.affiliation);
+      let partyName = raw.partyName;
+      const matched = partyName ? this.matchParty(partyName, parties) : null;
+      if (!raw.affiliation.trim()) {
+        if (this.independentParty(partyName)) {
+          affiliation = ContestantAffiliation.INDEPENDENT;
+          partyName = 'Independent';
+        } else if (matched?.id === organizationId) {
+          affiliation = ContestantAffiliation.OWN_PARTY;
+          partyName = matched.name;
+        } else if (partyName.trim()) {
+          affiliation = ContestantAffiliation.OPPOSING_PARTY;
+          if (matched) partyName = matched.name;
+        }
+      } else if (affiliation === ContestantAffiliation.OPPOSING_PARTY && matched && matched.id !== organizationId) {
+        partyName = matched.name;
+      }
       if (!raw.displayName) errors.push('Full name is required.');
       if (!affiliation) errors.push('Affiliation must be Own Party Candidate, Opposing Party Candidate, or Independent.');
-      let partyName = raw.partyName;
       let profileId: string | null = null;
       if (affiliation === ContestantAffiliation.INDEPENDENT) partyName = 'Independent';
       if (affiliation === ContestantAffiliation.OPPOSING_PARTY) {
@@ -651,7 +732,8 @@ export class ContestantRosterService {
       }
       if (affiliation === ContestantAffiliation.OWN_PARTY) {
         partyName = ownPartyName;
-        const profile = await this.resolveOwnProfile(tx, organizationId, contestId, raw);
+        const profile = await this.resolveOwnProfile(tx, organizationId, contestId, raw)
+          || await this.resolveOwnProfileByName(tx, organizationId, contestId, raw.displayName);
         if (!profile) errors.push('Own-party rows must match an existing candidate assigned to this contest.');
         else {
           profileId = profile.id;
@@ -687,10 +769,11 @@ export class ContestantRosterService {
         displayName: raw.displayName,
         affiliation,
         partyName,
-        symbol: raw.symbol || null,
+        symbol: raw.symbol || (matched && matched.id !== organizationId ? matched.officialSymbol : null) || null,
         ballotNumber,
         candidateProfileId: profileId,
         errors,
+        uncertain: raw.uncertain || [],
       });
     }
     return preview;
@@ -729,6 +812,42 @@ export class ContestantRosterService {
         })
       : null;
     if (!profile || !registeredByEmail) return null;
+    return profile;
+  }
+
+  private matchParty(
+    value: string,
+    parties: { id: string; name: string; code: string | null; officialSymbol: string | null }[],
+  ) {
+    const key = value.trim().toLocaleLowerCase();
+    if (!key) return null;
+    return parties.find((party) => party.name.trim().toLocaleLowerCase() === key || party.code?.trim().toLocaleLowerCase() === key) || null;
+  }
+
+  private independentParty(value: string) {
+    const key = value.trim().toLocaleLowerCase();
+    return !key || ['independent', 'independent candidate', 'nil', 'none', '-', '—'].includes(key);
+  }
+
+  private async resolveOwnProfileByName(
+    tx: Prisma.TransactionClient,
+    organizationId: string,
+    contestId: string,
+    displayName: string,
+  ) {
+    if (!displayName.trim()) return null;
+    const user = await tx.user.findFirst({
+      where: { organizationId, role: 'CANDIDATE', fullName: { equals: displayName.trim(), mode: 'insensitive' } },
+      include: { candidateProfile: { include: { user: true } } },
+    });
+    const profile = user?.candidateProfile;
+    const registered = profile
+      ? await tx.candidateContestRegistration.findFirst({
+          where: { candidateProfileId: profile.id, contestId },
+          select: { id: true },
+        })
+      : null;
+    if (!profile || !registered) return null;
     return profile;
   }
 

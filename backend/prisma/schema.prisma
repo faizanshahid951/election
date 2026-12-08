@@ -93,6 +93,11 @@ enum ContestantImportStatus {
   CONFIRMED
 }
 
+enum CandidateImportStatus {
+  PREVIEWED
+  CONFIRMED
+}
+
 enum RosterPublicationStatus {
   DRAFT
   PUBLISHED
@@ -112,8 +117,10 @@ enum RosterSourceKind {
 model Organization {
   id                   String                         @id @default(uuid())
   code                 String                         @unique // e.g. "PRP", "PMLN", "PTI", "PPP", "DEMO-ORG"
+  shortName            String?
   name                 String
   officialSymbol       String?
+  partyHead            String?
   status               AccountStatus                  @default(ACTIVE)
   isSynthetic          Boolean                        @default(false)
   createdAt            DateTime                       @default(now())
@@ -133,8 +140,12 @@ model Organization {
   countingStates           StationCountingState[]
   managedContestants       ContestCandidate[]     @relation("ManagedContestants")
   contestantImports        ContestantImportBatch[]
+  candidateImports         CandidateImportBatch[]
+  candidateImportHolds     CandidateImportHold[]
+  constituencyReservations PartyConstituencyReservation[]
   contestantRosters        ContestantRoster[]
   stationResultDrafts      StationResultDraft[]
+  form49Results            Form49Result[]
 
   @@index([status])
 }
@@ -180,6 +191,7 @@ model User {
   accountSetupTokens       AccountSetupToken[]
   completedCountingStates  StationCountingState[]        @relation("CompletedCounting")
   contestantImports        ContestantImportBatch[]
+  candidateImports         CandidateImportBatch[]        @relation("CandidateImportAuthor")
   reviewedRosters          ContestantRoster[]           @relation("RosterReviewedBy")
   publishedRosters         ContestantRoster[]           @relation("RosterPublishedBy")
   rosterVersions           ContestantRosterVersion[]
@@ -254,6 +266,7 @@ model CandidateProfile {
 
   contestEntries    ContestCandidate[]
   contestRegistrations CandidateContestRegistration[]
+  constituencyReservations PartyConstituencyReservation[]
 
   @@index([organizationId, assignedContestId])
 }
@@ -268,6 +281,29 @@ model CandidateContestRegistration {
 
   @@unique([candidateProfileId, contestId])
   @@index([contestId])
+}
+
+// One candidate for a party in one constituency of an election.
+// The same candidate may hold several constituencies. Another party may use the same constituency.
+model PartyConstituencyReservation {
+  id                 String            @id @default(uuid())
+  organizationId     String
+  organization       Organization      @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  electionId         String
+  election           Election          @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  constituencyId     String
+  constituency       Constituency      @relation(fields: [constituencyId], references: [id], onDelete: Cascade)
+  candidateProfileId String?
+  candidateProfile   CandidateProfile? @relation(fields: [candidateProfileId], references: [id], onDelete: Cascade)
+  invitationId       String?           @unique
+  invitation         CandidateInvitation? @relation(fields: [invitationId], references: [id], onDelete: Cascade)
+  importHoldId       String?
+  importHold         CandidateImportHold? @relation(fields: [importHoldId], references: [id], onDelete: Cascade)
+  createdAt          DateTime          @default(now())
+
+  @@unique([organizationId, electionId, constituencyId])
+  @@index([candidateProfileId])
+  @@index([importHoldId])
 }
 
 model CandidateRegistrationRequest {
@@ -349,6 +385,7 @@ model CandidateInvitation {
   createdByUserId  String
   createdByUser    User            @relation("CreatedCandidateInvites", fields: [createdByUserId], references: [id])
   createdAt        DateTime        @default(now())
+  reservation      PartyConstituencyReservation?
 
   @@index([organizationId, contestId])
 }
@@ -391,9 +428,11 @@ model AgentRegistrationRequest {
 // -------------------------------------------------------------
 
 model ElectionTypeCatalog {
-  id        String   @id @default(uuid())
-  name      String   @unique
-  active    Boolean  @default(true)
+  id          String   @id @default(uuid())
+  code        String?  @unique
+  name        String   @unique
+  description String?
+  active      Boolean  @default(true)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -401,6 +440,39 @@ model ElectionTypeCatalog {
   constituencies Constituency[]
 
   @@index([active, name])
+}
+
+model ElectionCategory {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  elections Election[]
+}
+
+model AssemblyBody {
+  id          String   @id @default(uuid())
+  code        String   @unique
+  name        String   @unique
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  elections      ElectionAssemblySelection[]
+  constituencies Constituency[]
+}
+
+model ElectionAssemblySelection {
+  electionId     String
+  assemblyBodyId String
+  election       Election     @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  assemblyBody   AssemblyBody @relation(fields: [assemblyBodyId], references: [id], onDelete: Restrict)
+
+  @@id([electionId, assemblyBodyId])
+  @@index([assemblyBodyId])
 }
 
 model ElectionTypeSelection {
@@ -415,15 +487,22 @@ model ElectionTypeSelection {
 
 model Election {
   id             String         @id @default(uuid())
+  code           String?        @unique
   title          String
+  description    String?
+  categoryId     String?
+  category       ElectionCategory? @relation(fields: [categoryId], references: [id], onDelete: Restrict)
   date           DateTime
   status         ElectionStatus @default(SCHEDULED)
   isSynthetic    Boolean        @default(false)
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
-  constituencies Constituency[]
-  typeSelections ElectionTypeSelection[]
+  constituencies     Constituency[]
+  constituencyReservations PartyConstituencyReservation[]
+  typeSelections     ElectionTypeSelection[]
+  assemblySelections ElectionAssemblySelection[]
+  form49Results      Form49Result[]
 
   @@index([status, date])
 }
@@ -436,19 +515,46 @@ model Constituency {
   name             String         // "Lahore-II", "Chishtian"
   province         String         // "Punjab"
   district         String         // "Lahore"
-  registeredVoters Int            @default(0)
-  isSynthetic      Boolean        @default(false)
+  registeredVoters       Int
+  maleRegisteredVoters   Int?
+  femaleRegisteredVoters Int?
+  extentOfConstituency   String?
+  isSynthetic            Boolean        @default(false)
   electionTypeId   String
   electionType     ElectionTypeCatalog @relation(fields: [electionTypeId], references: [id], onDelete: Restrict)
+  assemblyBodyId   String?
+  assemblyBody     AssemblyBody? @relation(fields: [assemblyBodyId], references: [id], onDelete: Restrict)
   createdAt        DateTime       @default(now())
   updatedAt        DateTime       @updatedAt
 
   contests         ElectionContest[]
+  constituencyReservations PartyConstituencyReservation[]
   pollingStations  PollingStation[]
+  form49Results    Form49Result[]
 
   @@unique([electionId, code])
   @@index([province, district])
   @@index([electionTypeId])
+  @@index([assemblyBodyId])
+}
+
+model Form49Result {
+  id             String       @id @default(uuid())
+  electionId     String
+  election       Election     @relation(fields: [electionId], references: [id], onDelete: Cascade)
+  constituencyId String
+  constituency   Constituency @relation(fields: [constituencyId], references: [id], onDelete: Cascade)
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  candidateName  String
+  validVotes     Int
+  position       Int?
+  status         String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([electionId, constituencyId, candidateName])
+  @@index([organizationId])
 }
 
 model ElectionContest {
@@ -549,6 +655,49 @@ model ContestantImportBatch {
   @@index([organizationId, contestId, createdAt])
 }
 
+model CandidateImportBatch {
+  id               String                @id @default(uuid())
+  organizationId   String
+  organization     Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  createdByUserId  String
+  createdByUser    User                  @relation("CandidateImportAuthor", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  fileName         String
+  idempotencyKey   String?
+  status           CandidateImportStatus @default(PREVIEWED)
+  valid            Boolean               @default(false)
+  rowCount         Int
+  skippedCount     Int
+  errorCount       Int
+  previewJson      Json
+  resultJson       Json?
+  createdAt        DateTime              @default(now())
+  confirmedAt      DateTime?
+  holds            CandidateImportHold[]
+
+  @@unique([organizationId, idempotencyKey])
+  @@index([organizationId, createdAt])
+}
+
+model CandidateImportHold {
+  id                String              @id @default(uuid())
+  organizationId    String
+  organization      Organization        @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  batchId           String
+  batch             CandidateImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  fullName          String
+  phone             String?
+  symbol            String?
+  contestIds        String[]
+  constituencyCodes String[]
+  status            String              @default("PENDING_EMAIL")
+  createdUserId     String?             @unique
+  createdAt         DateTime            @default(now())
+  updatedAt         DateTime            @updatedAt
+  reservations      PartyConstituencyReservation[]
+
+  @@index([organizationId, status])
+}
+
 model ContestantRoster {
   id                        String                    @id @default(uuid())
   organizationId            String
@@ -634,6 +783,7 @@ model PollingStation {
   registeredVoters Int                  @default(0)
   maleVoters       Int                  @default(0)
   femaleVoters     Int                  @default(0)
+  genderType       String?
   totalBooths      Int                  @default(1)
   isSynthetic      Boolean              @default(false)
   provenance       String               @default("LEGACY")

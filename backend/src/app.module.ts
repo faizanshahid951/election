@@ -1,6 +1,7 @@
 import { StationsController } from './stations/stations.controller';
 import { StationsService } from './stations/stations.service';
 import { RegistryController } from './registry/registry.controller';
+import { BulkImportService } from './registry/bulk-import.service';
 import { RegistryService } from './registry/registry.service';
 import { Module } from '@nestjs/common';
 import { APP_INTERCEPTOR } from '@nestjs/core';
@@ -21,7 +22,7 @@ import { MailModule } from './mail/mail.module';
 
 @Module({
   controllers: [RegistryController, StationsController],
-  providers: [RegistryService, StationsService, { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor }],
+  providers: [RegistryService, BulkImportService, StationsService, { provide: APP_INTERCEPTOR, useClass: LoggingInterceptor }],
   imports: [
     CommonModule,
     MailModule,

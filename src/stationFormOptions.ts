@@ -23,12 +23,20 @@ export function electionOptions(contests: StationContestOption[]) {
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
+const CATEGORY_NAMES = new Set(["general election", "by-election", "by-election (zimni intikhab)", "local government election"]);
+
+export function isElectionCategoryName(name: string) {
+  return CATEGORY_NAMES.has(name.trim().toLowerCase());
+}
+
 export function typeOptions(contests: StationContestOption[], electionId: string) {
   const types = new Map<string, string>();
   for (const row of contests) {
     if (row.constituency.election.id !== electionId) continue;
     for (const selection of row.constituency.election.typeSelections || []) {
-      if (selection.electionType.id) types.set(selection.electionType.id, selection.electionType.name);
+      if (selection.electionType.id && !isElectionCategoryName(selection.electionType.name)) {
+        types.set(selection.electionType.id, selection.electionType.name);
+      }
     }
     if (row.constituency.electionType?.id) types.set(row.constituency.electionType.id, row.constituency.electionType.name);
   }

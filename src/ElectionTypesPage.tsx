@@ -1,36 +1,29 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "./api";
-import { EmptyState, SetupBadge } from "./ui";
+import { EmptyState } from "./ui";
 
-type ElectionTypeRow = {
-  id: string;
-  name: string;
-  active: boolean;
-  electionCount: number;
-  constituencyCount: number;
-};
-
-function inUse(row: ElectionTypeRow) {
-  return row.electionCount > 0 || row.constituencyCount > 0;
-}
+type CategoryRow = { id: string; code: string; name: string; description?: string | null; electionCount: number };
+type AssemblyRow = { id: string; code: string; name: string; description?: string | null; electionCount: number; constituencyCount: number };
 
 export function ElectionTypesPage({ notify }: { notify: (message: string) => void }) {
-  const [rows, setRows] = useState<ElectionTypeRow[]>([]);
+  const [categories, setCategories] = useState<CategoryRow[]>([]);
+  const [assemblies, setAssemblies] = useState<AssemblyRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
   const [creating, setCreating] = useState(false);
-  const [renaming, setRenaming] = useState<ElectionTypeRow | null>(null);
-  const [pendingDelete, setPendingDelete] = useState("");
-  const [busyId, setBusyId] = useState("");
 
   async function load() {
     setLoading(true);
     setError("");
     try {
-      setRows(await api.get("/election-types"));
+      const [categoryRows, assemblyRows] = await Promise.all([
+        api.get("/election-categories"),
+        api.get("/assembly-bodies"),
+      ]);
+      setCategories(categoryRows);
+      setAssemblies(assemblyRows);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load election types.");
+      setError(err instanceof Error ? err.message : "Could not load categories and assemblies.");
     } finally {
       setLoading(false);
     }
@@ -40,103 +33,71 @@ export function ElectionTypesPage({ notify }: { notify: (message: string) => voi
     void load();
   }, []);
 
-  const visible = rows.filter((row) => row.name.toLowerCase().includes(search.trim().toLowerCase()));
-
-  async function setActive(row: ElectionTypeRow, active: boolean) {
-    setBusyId(row.id);
-    try {
-      await api.patch(`/election-types/${row.id}`, { active });
-      notify(active ? "Election type activated." : "Election type deactivated.");
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not update this election type.");
-    } finally {
-      setBusyId("");
-    }
-  }
-
-  async function remove(row: ElectionTypeRow) {
-    setBusyId(row.id);
-    try {
-      await api.delete(`/election-types/${row.id}`);
-      notify("Election type deleted.");
-      await load();
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not delete this election type.");
-    } finally {
-      setBusyId("");
-    }
-  }
-
   return (
-    <>
-      <section className="party-election-board election-type-board" aria-labelledby="election-types-title">
-        <div className="party-election-head">
-          <h1 id="election-types-title">Election Types</h1>
-          <button type="button" className="button primary" onClick={() => setCreating(true)}>
-            New Election Type
-          </button>
-        </div>
-        <div className="party-election-toolbar">
-          <input
-            aria-label="Search Election Types"
-            placeholder="Search Election Types"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
-        </div>
-        {error ? <p role="alert">{error}</p> : null}
-        {loading ? <p role="status">Loading records…</p> : null}
-        {!loading && visible.length === 0 ? (
-          <EmptyState
-            title={error ? "Could not load election types" : "No matching records"}
-            body="Adjust the search or add a new election type."
-          />
-        ) : null}
-        {visible.length ? (
-          <>
-            <div className="party-election-cols" aria-hidden="true">
-              <span>Type Name</span>
-              <span>Status</span>
-              <span>Actions</span>
-            </div>
-            <ul className="party-election-list">
-              {visible.map((row) => (
-                <li key={row.id}>
-                  <div>
-                    <strong>{row.name}</strong>
-                  </div>
-                  <div className="party-election-status">
-                    <SetupBadge tone={row.active ? "green" : "gray"}>{row.active ? "Active" : "Inactive"}</SetupBadge>
-                  </div>
-                  <div className="election-type-actions">
-                    <button type="button" className="button secondary" disabled={busyId === row.id} onClick={() => setRenaming(row)}>
-                      Rename
-                    </button>
-                    <button
-                      type="button"
-                      className="button secondary"
-                      disabled={busyId === row.id}
-                      onClick={() => void setActive(row, !row.active)}
-                    >
-                      {row.active ? "Deactivate" : "Activate"}
-                    </button>
-                    {inUse(row) ? null : pendingDelete === row.id ? (
-                      <button type="button" className="button secondary" disabled={busyId === row.id} onClick={() => void remove(row)}>
-                        Confirm delete
-                      </button>
-                    ) : (
-                      <button type="button" className="button secondary" disabled={busyId === row.id} onClick={() => setPendingDelete(row.id)}>
-                        Delete
-                      </button>
-                    )}
-                  </div>
-                </li>
+    <section className="party-election-board election-type-board" aria-labelledby="election-types-title">
+      <div className="party-election-head">
+        <h1 id="election-types-title">Categories and assemblies</h1>
+        <button type="button" className="button primary" onClick={() => setCreating(true)}>
+          New Election Type
+        </button>
+      </div>
+      {error ? <p role="alert">{error}</p> : null}
+      {loading ? <p role="status">Loading records…</p> : null}
+      <h2>Election categories</h2>
+      {!loading && !categories.length ? <EmptyState title="No categories" body="The category list could not be loaded." /> : null}
+      {categories.length ? (
+        <div className="setup-table-wrap">
+          <table className="setup-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Name</th>
+                <th>Description</th>
+                <th>Elections</th>
+              </tr>
+            </thead>
+            <tbody>
+              {categories.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.code}</td>
+                  <td>{row.name}</td>
+                  <td>{row.description || "—"}</td>
+                  <td>{row.electionCount}</td>
+                </tr>
               ))}
-            </ul>
-          </>
-        ) : null}
-      </section>
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      <h2>Assembly and body types</h2>
+      {!loading && !assemblies.length ? <EmptyState title="No assemblies" body="The assembly list could not be loaded." /> : null}
+      {assemblies.length ? (
+        <div className="setup-table-wrap">
+          <table className="setup-table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Name</th>
+                <th>Description</th>
+                <th>Elections</th>
+                <th>Constituencies</th>
+              </tr>
+            </thead>
+            <tbody>
+              {assemblies.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.code}</td>
+                  <td>{row.name}</td>
+                  <td>{row.description || "—"}</td>
+                  <td>{row.electionCount}</td>
+                  <td>{row.constituencyCount}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      <p className="form-note">These lists are fixed.</p>
       {creating ? (
         <TypeNameDrawer
           title="New election type"
@@ -150,21 +111,7 @@ export function ElectionTypesPage({ notify }: { notify: (message: string) => voi
           }}
         />
       ) : null}
-      {renaming ? (
-        <TypeNameDrawer
-          title="Rename election type"
-          submitLabel="Save"
-          initial={renaming.name}
-          onClose={() => setRenaming(null)}
-          onSubmit={async (name) => {
-            await api.patch(`/election-types/${renaming.id}`, { name });
-            notify("Election type renamed.");
-            setRenaming(null);
-            await load();
-          }}
-        />
-      ) : null}
-    </>
+    </section>
   );
 }
 

@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsEmail, IsNotEmpty, IsOptional, IsString, IsUUID, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsEmail, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, ValidateIf, ValidateNested } from 'class-validator';
 
 export class ApproveCandidateDto {
   @IsString()
@@ -125,4 +125,54 @@ export class AssignExistingCandidateDto {
   @IsOptional()
   @IsString()
   constituencyId?: string;
+}
+
+export class CandidateImportEmailDto {
+  @Type(() => Number)
+  @IsInt()
+  row: number;
+
+  @IsEmail()
+  email: string;
+}
+
+export class CandidateImportCorrectionDto {
+  @Type(() => Number)
+  @IsInt()
+  row: number;
+
+  @IsOptional()
+  @IsString()
+  fullName?: string;
+
+  @IsOptional()
+  @IsString()
+  partyName?: string;
+
+  @IsOptional()
+  @IsString()
+  symbol?: string;
+
+  @IsOptional()
+  @IsString()
+  constituencyCode?: string;
+}
+
+export class ConfirmCandidateImportDto {
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CandidateImportEmailDto)
+  emails?: CandidateImportEmailDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CandidateImportCorrectionDto)
+  rows?: CandidateImportCorrectionDto[];
+}
+
+export class InviteImportedCandidateDto {
+  @IsEmail()
+  email: string;
 }

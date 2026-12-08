@@ -85,10 +85,10 @@ async function main() {
     const seat = async (code: string, name: string, typeId: string) => (await axios.post(`${baseURL}/constituencies`, {
       electionId: election.data.id, code, name, electionTypeId: typeId, province: 'Punjab', district: 'Lahore', registeredVoters: 1000,
     }, { headers })).data;
-    const nationalSeat = await seat(`NA-${suffix}`, 'National Halqa', national.id);
-    const provincialSeat = await seat(`PP-${suffix}`, 'Provincial Halqa', provincial.id);
-    const outsideSeat = await seat(`OS-${suffix}`, 'Outside Halqa', national.id);
-    const emptySeat = await seat(`EM-${suffix}`, 'Empty Halqa', provincial.id);
+    const nationalSeat = await seat(`NA-A${suffix}`, 'National Halqa', national.id);
+    const provincialSeat = await seat(`PP-A${suffix}`, 'Provincial Halqa', provincial.id);
+    const outsideSeat = await seat(`NA-B${suffix}`, 'Outside Halqa', national.id);
+    const emptySeat = await seat(`PP-B${suffix}`, 'Empty Halqa', provincial.id);
     const contests = await prisma.electionContest.findMany({
       where: { constituencyId: { in: [nationalSeat.id, provincialSeat.id, outsideSeat.id, emptySeat.id] } },
       select: { id: true, constituencyId: true },
@@ -234,9 +234,10 @@ async function main() {
       electionTypeId: provincial.id, constituencyId: emptySeat.id,
     }, { headers: adminA, validateStatus: () => true });
     record(
-      'Simultaneous creation on an empty contest stays inside the party and then blocks another active candidate',
-      raced.every((row) => row.status === 201 || row.status === 409) &&
-        raceUsers.length >= 1 &&
+      'Simultaneous creation on an empty contest keeps one invited candidate and blocks the other',
+      raced.filter((row) => row.status === 201).length === 1 &&
+        raced.filter((row) => row.status === 409).length === 1 &&
+        raceUsers.length === 1 &&
         raceUsers.every((row) => row.organizationId === partyA.organization.id) &&
         blocked.status === 409,
       `${raced.map((row) => row.status).join(',')} then ${blocked.status}`,
@@ -256,6 +257,7 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
+  const response = (error as { response?: { status?: number; data?: unknown } }).response;
+  console.error(response ? `${response.status} ${JSON.stringify(response.data)}` : (error instanceof Error ? error.message : error));
   process.exit(1);
 });

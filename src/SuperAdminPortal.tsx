@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "./api";
 import { EmptyState, SetupBadge, SetupPager } from "./ui";
 import { AddPartyForm } from "./AddPartyForm";
+import { BulkImportButton } from "./BulkImportDialog";
 
 type PartyAdminUser = {
   id: string;
@@ -57,6 +58,12 @@ export function SuperAdminPortal({
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [resendId, setResendId] = useState<string | null>(null);
+  const [addingAdmin, setAddingAdmin] = useState(false);
+  const [adminName, setAdminName] = useState("");
+  const [adminEmail, setAdminEmail] = useState("");
+  const [adminPhone, setAdminPhone] = useState("");
+  const [adminError, setAdminError] = useState("");
+  const [savingAdmin, setSavingAdmin] = useState(false);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
@@ -77,6 +84,14 @@ export function SuperAdminPortal({
     fetchData();
   }, [mode]);
 
+  useEffect(() => {
+    setAddingAdmin(false);
+    setAdminName("");
+    setAdminEmail("");
+    setAdminPhone("");
+    setAdminError("");
+  }, [selectedPartyId, selectedUserId]);
+
   const adding = mode === "create-party";
   const detailRequested = !adding && Boolean(selectedPartyId || selectedUserId);
   const drawerParty = useMemo(() => {
@@ -86,6 +101,11 @@ export function SuperAdminPortal({
   }, [detailRequested, parties, selectedPartyId, selectedUserId]);
 
   const closeDrawer = useCallback(() => {
+    setAddingAdmin(false);
+    setAdminName("");
+    setAdminEmail("");
+    setAdminPhone("");
+    setAdminError("");
     navigate("/super-admin/parties");
   }, [navigate]);
 
@@ -133,16 +153,50 @@ export function SuperAdminPortal({
     }
   };
 
-  async function resendAdmin(orgId: string) {
+  async function resendAdmin(orgId: string, userId: string) {
     try {
-      setResendId(orgId);
-      const res = await api.post(`/admin/parties/${orgId}/resend-admin-credentials`);
+      setResendId(userId);
+      const res = await api.post(`/admin/parties/${orgId}/resend-admin-credentials`, { userId });
       notify(res.message || "Replacement credentials emailed.");
       await fetchData();
     } catch (err: unknown) {
       notify(err instanceof Error ? err.message : "Could not resend credentials.");
     } finally {
       setResendId(null);
+    }
+  }
+
+  async function inviteAdmin(event: FormEvent) {
+    event.preventDefault();
+    if (!drawerParty || savingAdmin) return;
+    if (!adminName.trim()) {
+      setAdminError("Admin full name is required.");
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail.trim())) {
+      setAdminError("Enter a valid admin email.");
+      return;
+    }
+    setAdminError("");
+    setSavingAdmin(true);
+    try {
+      const res = await api.post(`/admin/parties/${drawerParty.id}/admins`, {
+        adminFullName: adminName.trim(),
+        adminEmail: adminEmail.trim().toLowerCase(),
+        adminPhone: adminPhone.trim() || undefined,
+      });
+      notify(res.message || "Party Admin invited.");
+      setAddingAdmin(false);
+      setAdminName("");
+      setAdminEmail("");
+      setAdminPhone("");
+      await fetchData();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Could not invite the Party Admin.";
+      setAdminError(message);
+      notify(message);
+    } finally {
+      setSavingAdmin(false);
     }
   }
 
@@ -156,6 +210,7 @@ export function SuperAdminPortal({
           <button type="button" className="button secondary" onClick={fetchData} disabled={loading}>
             {loading ? "Refreshing…" : "Refresh"}
           </button>
+          <BulkImportButton module="parties" onImported={() => void fetchData()} />
           <Link className="button primary" to="/super-admin/parties/create">
             Add Party
           </Link>
@@ -302,7 +357,39 @@ export function SuperAdminPortal({
                   >
                     {busyId === drawerParty.id ? "Updating…" : drawerParty.status === "ACTIVE" ? "Suspend" : "Activate"}
                   </button>
-                  <h3 id="party-admins">Party admins</h3>
+                  <div className="party-detail-admins-head">
+                    <h3 id="party-admins">Party admins</h3>
+                    <button
+                      type="button"
+                      className="button secondary small"
+                      onClick={() => {
+                        setAddingAdmin((open) => !open);
+                        setAdminError("");
+                      }}
+                    >
+                      Add Party Admin
+                    </button>
+                  </div>
+                  {addingAdmin ? (
+                    <form className="party-admin-invite" onSubmit={inviteAdmin} noValidate>
+                      <label>
+                        <span>Admin full name</span>
+                        <input required value={adminName} onChange={(event) => setAdminName(event.target.value)} autoComplete="name" />
+                      </label>
+                      <label>
+                        <span>Admin email</span>
+                        <input required type="email" value={adminEmail} onChange={(event) => setAdminEmail(event.target.value)} autoComplete="email" />
+                      </label>
+                      <label>
+                        <span>Admin phone (optional)</span>
+                        <input type="tel" value={adminPhone} onChange={(event) => setAdminPhone(event.target.value)} />
+                      </label>
+                      {adminError ? <p role="alert">{adminError}</p> : null}
+                      <button type="submit" className="button primary" disabled={savingAdmin}>
+                        {savingAdmin ? "Sending…" : "Send invitation"}
+                      </button>
+                    </form>
+                  ) : null}
                   {partyAdmins(drawerParty).length === 0 ? <p>No Party Admin is associated with this party.</p> : null}
                   {partyAdmins(drawerParty).length ? (
                     <ul className="party-detail-admins">
@@ -318,10 +405,10 @@ export function SuperAdminPortal({
                               <button
                                 type="button"
                                 className="button secondary small"
-                                disabled={resendId === drawerParty.id}
-                                onClick={() => resendAdmin(drawerParty.id)}
+                                disabled={resendId === admin.id}
+                                onClick={() => resendAdmin(drawerParty.id, admin.id)}
                               >
-                                {resendId === drawerParty.id ? "Sending…" : "Resend setup link"}
+                                {resendId === admin.id ? "Sending…" : "Resend setup link"}
                               </button>
                             ) : null}
                           </li>

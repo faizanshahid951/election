@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "./api";
 import { useShell } from "./AppShell";
-import { groupHalqas, overviewTotals, type HalqaStanding } from "./candidateOverviewMath";
+import { groupHalqas, liveVoteTotals, overviewTotals, performanceStanding, type HalqaStanding } from "./candidateOverviewMath";
 import { useCandidateContest } from "./candidateContest";
 import { Icon } from "./Icon";
 import { watchContests } from "./liveResults";
@@ -12,15 +12,21 @@ type StandingState = HalqaStanding;
 
 type OverviewRow = {
   contestId: string;
+  constituencyId?: string;
   constituencyCode: string;
+  registeredVoters?: number | null;
   constituencyName: string;
   election: string;
+  electionId?: string;
   electionTypeId: string | null;
   electionTypeName: string | null;
   province: string | null;
   candidateName: string;
   stationsReported: number;
   totalStations: number;
+  assignedStations?: number;
+  ownVotes?: number | null;
+  totalReportedVotes?: number | null;
   tileStanding: StandingState;
   tilePercentage: string | null;
   tileRank: string | null;
@@ -110,11 +116,17 @@ const TEXT = {
     loading: "Loading your halqas…",
     stale: "Showing the last successful update.",
     empty: "No constituencies are registered for this account.",
-    halqas: "My Halqas",
-    stations: "Polling Stations",
-    agents: "Polling Agents",
+    election: "Election",
+    allElections: "All elections",
+    halqas: "Total Halqas",
+    stations: "Total Polling Stations",
+    assignedStations: "Assigned Stations",
     received: "Reports Received",
     pending: "Reports Pending",
+    voterRoll: "Registered Voters",
+    reportedVotes: "Reported Votes",
+    myVotes: "My Votes",
+    voteSharePct: "Vote Share (%)",
     ahead: "Ahead",
     behind: "Behind",
     tied: "Equal",
@@ -163,11 +175,17 @@ const TEXT = {
     loading: "آپ کے حلقے لوڈ ہو رہے ہیں…",
     stale: "آخری کامیاب اعداد دکھائے جا رہے ہیں۔",
     empty: "اس اکاؤنٹ پر کوئی حلقہ رجسٹرڈ نہیں۔",
-    halqas: "میرے حلقے",
-    stations: "پولنگ اسٹیشن",
-    agents: "پولنگ ایجنٹ",
+    election: "الیکشن",
+    allElections: "تمام الیکشن",
+    halqas: "کل حلقے",
+    stations: "کل پولنگ اسٹیشن",
+    assignedStations: "مقرر اسٹیشن",
     received: "موصول رپورٹس",
     pending: "باقی رپورٹس",
+    voterRoll: "رجسٹرڈ ووٹر",
+    reportedVotes: "رپورٹ شدہ ووٹ",
+    myVotes: "میرے ووٹ",
+    voteSharePct: "ووٹ شیئر (%)",
     ahead: "آگے",
     behind: "پیچھے",
     tied: "برابر",
@@ -279,6 +297,8 @@ export function CandidateOverview() {
   const [error, setError] = useState("");
   const [stale, setStale] = useState("");
   const [query, setQuery] = useState("");
+  const [standingFilter, setStandingFilter] = useState<StandingState | "">("");
+  const [electionId, setElectionId] = useState("");
   const [openId, setOpenId] = useState("");
   const [openStationId, setOpenStationId] = useState("");
   const [stationQuery, setStationQuery] = useState("");
@@ -339,17 +359,28 @@ export function CandidateOverview() {
     return watchContests(contestKey.split(","), load);
   }, [contestKey]);
 
+  const elections = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const row of rows) {
+      if (row.electionId && !map.has(row.electionId)) map.set(row.electionId, row.election);
+    }
+    return [...map.entries()].sort((left, right) => left[1].localeCompare(right[1]));
+  }, [rows]);
+  const electionActive = electionId === "all" || elections.some(([id]) => id === electionId) ? electionId || elections[0]?.[0] || "all" : elections[0]?.[0] || "all";
+  const scoped = rows.filter((row) => electionActive === "all" || row.electionId === electionActive);
   const needle = query.trim().toLowerCase();
-  const visible = rows.filter((row) => {
+  const visible = scoped.filter((row) => {
     if (!needle) return true;
     return `${row.constituencyCode} ${row.constituencyName}`.toLowerCase().includes(needle);
   });
   const groups = useMemo(() => groupHalqas(visible), [visible]);
-  const totals = overviewTotals(rows);
+  const totals = overviewTotals(scoped);
   const progress = totals.stations ? Math.round((totals.reported / totals.stations) * 100) : 0;
-  const provisionalRows = rows.filter((row) => row.tileProvisional !== false).length;
-  const resultLabel = rows.length === 0 ? "" : provisionalRows === 0 ? text.final : provisionalRows === rows.length ? text.provisional : text.mixed;
-  const openRow = rows.find((row) => row.contestId === openId) || null;
+  const assignedStations = scoped.reduce((total, row) => total + (row.assignedStations || 0), 0);
+  const voteTotals = liveVoteTotals(scoped);
+  const provisionalRows = scoped.filter((row) => row.tileProvisional !== false).length;
+  const resultLabel = scoped.length === 0 ? "" : provisionalRows === 0 ? text.final : provisionalRows === scoped.length ? text.provisional : text.mixed;
+  const openRow = scoped.find((row) => row.contestId === openId) || null;
 
   useEffect(() => {
     if (!openId) return undefined;
@@ -363,11 +394,11 @@ export function CandidateOverview() {
   }, [openId, openStationId]);
 
   useEffect(() => {
-    if (openId && rows.length > 0 && !rows.some((row) => row.contestId === openId)) {
+    if (openId && !scoped.some((row) => row.contestId === openId)) {
       setOpenId("");
       setOpenStationId("");
     }
-  }, [openId, rows]);
+  }, [openId, rows, electionActive]);
 
   useEffect(() => {
     if (!openId) {
@@ -479,9 +510,24 @@ export function CandidateOverview() {
   return (
     <section className="cand-center" dir={language === "UR" ? "rtl" : "ltr"} aria-label={text.overview}>
       <header className="cand-center-heading">
-        <h1>{text.overview}</h1>
-        <p>{overview?.candidateName || "—"}</p>
-        {resultLabel ? <small className="cand-center-status">{resultLabel}</small> : null}
+        <div>
+          <h1>{text.overview}</h1>
+          <p>{overview?.candidateName || "—"}</p>
+          {resultLabel ? <small className="cand-center-status">{resultLabel}</small> : null}
+        </div>
+        {elections.length > 0 ? (
+          <div className="party-command-filters">
+            <label>
+              {text.election}
+              <select value={electionActive} onChange={(event) => setElectionId(event.target.value)} aria-label={text.election}>
+                <option value="all">{text.allElections}</option>
+                {elections.map(([id, title]) => (
+                  <option key={id} value={id}>{title}</option>
+                ))}
+              </select>
+            </label>
+          </div>
+        ) : null}
       </header>
       {error ? <p className="cand-command-status" role="alert">{error}</p> : null}
       {stale ? <p className="cand-command-status" role="status">{text.stale} {stale}</p> : null}
@@ -489,17 +535,30 @@ export function CandidateOverview() {
       <section className="party-command-stats" aria-label={text.overview}>
         <article><Icon name="map" size={18} /><span>{text.halqas}</span><strong>{totals.halqas}</strong></article>
         <article><Icon name="stations" size={18} /><span>{text.stations}</span><strong>{totals.stations}</strong></article>
-        <article><Icon name="people" size={18} /><span>{text.agents}</span><strong>{overview?.uniqueAgents ?? 0}</strong></article>
+        <article><Icon name="people" size={18} /><span>{text.assignedStations}</span><strong>{assignedStations}</strong></article>
         <article><Icon name="clipboard" size={18} /><span>{text.received}</span><strong>{totals.reported}</strong></article>
         <article><Icon name="alert" size={18} /><span>{text.pending}</span><strong>{totals.pending}</strong></article>
       </section>
 
+      <section className="party-command-stats is-four" aria-label={text.reportedVotes}>
+        <article><Icon name="people" size={18} /><span>{text.voterRoll}</span><strong>{voteTotals.registeredVoters === null ? "—" : voteTotals.registeredVoters}</strong></article>
+        <article><Icon name="clipboard" size={18} /><span>{text.reportedVotes}</span><strong>{voteTotals.totalVotes === null ? "—" : voteTotals.totalVotes}</strong></article>
+        <article><Icon name="trend" size={18} /><span>{text.myVotes}</span><strong>{voteTotals.ownVotes === null ? "—" : voteTotals.ownVotes}</strong></article>
+        <article><Icon name="verification" size={18} /><span>{text.voteSharePct}</span><strong>{voteTotals.share || "—"}</strong></article>
+      </section>
+
       <section className="party-command-standings" aria-label={text.legend}>
         {(["ahead", "behind", "tied", "waiting", "disputed"] as StandingState[]).map((state) => (
-          <article key={state} className={`is-${state}`}>
+          <button
+            key={state}
+            type="button"
+            className={`is-${state}`}
+            aria-pressed={standingFilter === state}
+            onClick={() => setStandingFilter((current) => current === state ? "" : state)}
+          >
             <span>{TILE[state].mark} {text[state]}</span>
             <strong>{totals[state]}</strong>
-          </article>
+          </button>
         ))}
       </section>
 
@@ -510,25 +569,25 @@ export function CandidateOverview() {
         </header>
         <div className="party-command-map-body">
           <div className="party-command-scroll">
-            {rows.length === 0 ? <p className="cand-center-empty">{text.empty}</p> : null}
-            {rows.length > 0 && visible.length === 0 ? <p className="cand-center-empty">{text.noMatch}</p> : null}
+            {scoped.length === 0 ? <p className="cand-center-empty">{text.empty}</p> : null}
+            {scoped.length > 0 && visible.length === 0 ? <p className="cand-center-empty">{text.noMatch}</p> : null}
             <div className="party-command-groups">
               {groups.map((group) => (
                 <section key={group.id} aria-label={group.heading}>
                   <h3>{group.heading} <span>{group.rows.length}</span></h3>
                   <div className="party-command-tiles">
                     {group.rows.map((row) => {
-                      const state = row.tileStanding || "waiting";
+                      const state = performanceStanding(row.tileStanding || "waiting", row.tileRank);
                       const rank = row.tileRank || "—";
-                      const share = row.tilePercentage ? `${row.tilePercentage}%` : "—";
+                      const votes = row.ownVotes === null || row.ownVotes === undefined ? "—" : String(row.ownVotes);
                       return (
                         <button
                           key={row.contestId}
                           type="button"
-                          className={`cand-halqa-tile ${openId === row.contestId ? "is-selected" : ""} ${rank.length > 4 ? "is-compact" : ""}`}
+                          className={`cand-halqa-tile ${openId === row.contestId ? "is-selected" : ""} ${rank.length > 4 ? "is-compact" : ""} ${standingFilter && (row.tileStanding || "waiting") !== standingFilter ? "is-dimmed" : ""}`}
                           style={{ background: TILE[state].color, color: TILE[state].ink }}
                           aria-pressed={openId === row.contestId}
-                          aria-label={`${row.constituencyCode}, ${rank}, ${share}, ${row.stationsReported}/${row.totalStations}, ${row.tileProvisional === false ? text.final : text.provisional}`}
+                          aria-label={`${row.constituencyCode}, ${rank}, ${votes} ${text.votesCount}`}
                           onClick={() => {
                             setOpenStationId("");
                             setOpenId(row.contestId);
@@ -536,8 +595,7 @@ export function CandidateOverview() {
                         >
                           <span>{row.constituencyCode}</span>
                           <strong>{rank}</strong>
-                          <small>{share}{state === "disputed" ? <i>!</i> : null}</small>
-                          <em>{row.stationsReported}/{row.totalStations}</em>
+                          <small>{votes}</small>
                         </button>
                       );
                     })}

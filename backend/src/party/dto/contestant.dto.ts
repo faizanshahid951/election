@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsBoolean, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Min, MinLength, ValidateIf } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsObject, IsOptional, IsString, Min, MinLength, ValidateIf, ValidateNested } from 'class-validator';
 
 export const CONTESTANT_AFFILIATIONS = ['OWN_PARTY', 'OPPOSING_PARTY', 'INDEPENDENT'] as const;
 export type ContestantAffiliationInput = (typeof CONTESTANT_AFFILIATIONS)[number];
@@ -97,4 +97,38 @@ export class ContestantCorrectionDto {
 
   @IsObject()
   changes: Record<string, unknown>;
+}
+
+export class ContestantImportCorrectionDto {
+  @Type(() => Number)
+  @IsInt()
+  row: number;
+
+  @IsOptional()
+  @IsString()
+  displayName?: string;
+
+  @IsOptional()
+  @IsString()
+  partyName?: string;
+
+  @IsOptional()
+  @IsString()
+  symbol?: string;
+
+  @IsOptional()
+  @IsString()
+  ballotNumber?: string;
+
+  @IsOptional()
+  @IsString()
+  constituencyCode?: string;
+}
+
+export class ConfirmContestantImportDto {
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ContestantImportCorrectionDto)
+  rows?: ContestantImportCorrectionDto[];
 }

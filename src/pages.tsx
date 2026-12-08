@@ -10,6 +10,7 @@ import { SuperAdminPortal } from "./SuperAdminPortal";
 import { useShell } from "./AppShell";
 import { AuthLoading } from "./NotFound";
 import { ROLE_HOME, safeNext, type Role } from "./routing";
+import { SetupBadge } from "./ui";
 
 const OperationsView = lazy(() =>
   import("./Operations").then((module) => ({ default: module.OperationsView })),
@@ -152,26 +153,31 @@ export function ProfilePage() {
       </section>
     );
   }
+  const roleLabel = user.role === "SUPER_ADMIN" ? "Super Admin" : "Party Admin";
+  const statusLabel = user.status === "ACTIVE" ? "Active" : user.status === "INVITED" ? "Pending setup" : user.status === "SUSPENDED" ? "Suspended" : user.status === "DEACTIVATED" ? "Deactivated" : user.status;
+  const statusTone = user.status === "ACTIVE" ? "green" : user.status === "INVITED" ? "amber" : user.status === "SUSPENDED" || user.status === "DEACTIVATED" ? "red" : "gray";
   return (
-    <section className="ops-panel sa-portal">
+    <section className="ops-panel sa-portal account-profile" aria-labelledby="account-profile-title">
       <div className="sa-portal-head">
         <div>
-          <h2>Profile</h2>
-          <p>Signed-in identity from the server session. Use Change Password in the account menu to request a reset.</p>
+          <h2 id="account-profile-title">Profile</h2>
+          <p>This is the account you are signed in with. Change the password from the account menu.</p>
         </div>
       </div>
-      <dl style={{ padding: "0 1.25rem 1.25rem" }}>
-        <dt>Name</dt>
-        <dd>{user.fullName}</dd>
-        <dt>Email</dt>
-        <dd>{user.email}</dd>
-        <dt>Role</dt>
-        <dd>{user.role.replace(/_/g, " ")}</dd>
-        <dt>Account status</dt>
-        <dd>{user.status}</dd>
-        <dt>Organization</dt>
-        <dd>{user.organizationName || "Platform"}</dd>
-      </dl>
+      <div className="account-profile-body">
+        <div className="account-profile-identity">
+          <strong>{user.fullName}</strong>
+          <span>{user.email}</span>
+          <div className="account-profile-badges">
+            <SetupBadge tone="gray">{roleLabel}</SetupBadge>
+            <SetupBadge tone={statusTone}>{statusLabel}</SetupBadge>
+          </div>
+          <p>
+            <span>Organization</span>
+            {user.organizationName || "Platform"}
+          </p>
+        </div>
+      </div>
     </section>
   );
 }

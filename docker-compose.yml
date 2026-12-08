@@ -17,6 +17,21 @@ services:
       timeout: 5s
       retries: 5
 
+  api:
+    profiles: ["api"]
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: election-command-api
+    container_name: election_command_api
+    env_file:
+      - ./backend/.env
+    ports:
+      - "${API_PORT:-3000}:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   minio:
     image: minio/minio:latest
     container_name: election_command_minio

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "./api";
+import { BulkImportButton } from "./BulkImportDialog";
 import { useCandidateContest } from "./candidateContest";
 import { watchContests } from "./liveResults";
 import { EmptyState } from "./ui";
@@ -110,6 +111,7 @@ export function RoleResults({
   const [evidenceUrl, setEvidenceUrl] = useState<string | null>(null);
   const [evidenceError, setEvidenceError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [form49, setForm49] = useState<{ id: string; candidateName: string; validVotes: number; position: number | null; status: string; election: { title: string }; constituency: { code: string; name: string }; organization: { code: string } }[]>([]);
 
   useEffect(() => {
     let live = true;
@@ -117,9 +119,13 @@ export function RoleResults({
       setLoading(true);
       try {
         if (mode === "party" && !activeContestId) {
-          const data = await api.get("/results/comparison/constituencies");
+          const [data, imported] = await Promise.all([
+            api.get("/results/comparison/constituencies"),
+            api.get("/imports/results"),
+          ]);
           if (!live) return;
           setRows(data.rows || []);
+          setForm49(imported || []);
           setContext({ label: data.label });
         } else if (activeContestId && stationId) {
           const data = await api.get(`/results/comparison/contests/${activeContestId}/stations/${stationId}`);
@@ -225,13 +231,46 @@ export function RoleResults({
   return (
     <section className="role-results">
       <header className="candidate-results-head">
-        <h1>{title}</h1>
+        <div className="import-actions">
+          <h1>{title}</h1>
+          {mode === "party" && !activeContestId ? <BulkImportButton module="results" onImported={() => setReloadKey((current) => current + 1)} /> : null}
+        </div>
         <p className="party-reported-label">{context?.label || "Party-Reported Station Result"}</p>
         <p>Accepted final station counts for your authorized party. These are not officially certified results.</p>
         {mode === "party" && !activeContestId ? <p>Reporting coverage counts polling stations registered for each halqa. It is not verified full constituency coverage.</p> : null}
         {context?.coverageNote ? <p>{context.coverageNote}</p> : null}
         {context?.election ? <p>{context.election} · {context.constituency}</p> : null}
       </header>
+      {mode === "party" && !activeContestId && form49.length ? (
+        <div className="bulk-preview-wrap">
+          <table className="bulk-preview">
+            <thead>
+              <tr>
+                <th>Election</th>
+                <th>Constituency</th>
+                <th>Candidate</th>
+                <th>Party</th>
+                <th>Valid votes</th>
+                <th>Position</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              {form49.map((row) => (
+                <tr key={row.id}>
+                  <td>{row.election.title}</td>
+                  <td>{row.constituency.code} · {row.constituency.name}</td>
+                  <td>{row.candidateName}</td>
+                  <td>{row.organization.code}</td>
+                  <td>{row.validVotes}</td>
+                  <td>{row.position ?? "—"}</td>
+                  <td>{row.status}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
       {mode === "party" && activeContestId ? <Link className="button secondary" to={stationId ? `/party-admin/results/contests/${activeContestId}` : "/party-admin/results"}>Back</Link> : null}
       {mode === "candidate" && stationId ? <Link className="button secondary" to="/candidate/results">Back</Link> : null}
       {loading ? <p className="role-results-status" role="status">Loading authorized results…</p> : null}

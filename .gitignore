@@ -12,6 +12,8 @@ logs/
 *.log
 .claude-replay.*
 .tmp-*
+.form33-tmp-*
+.form33-dump/
 /.figma/design-context/
 
 # Secrets, Databases, and Local Runtimes

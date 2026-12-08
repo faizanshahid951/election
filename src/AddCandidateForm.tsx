@@ -3,7 +3,13 @@ import { Link } from "react-router-dom";
 import { api, authStorage } from "./api";
 
 type ElectionTypeOption = { id: string; name: string; active?: boolean };
-type ElectionOption = { id: string; title: string; status: string; types?: ElectionTypeOption[] };
+type ElectionOption = {
+  id: string;
+  title: string;
+  status: string;
+  types?: ElectionTypeOption[];
+  assemblies?: { id: string; code: string; name: string }[];
+};
 type ContestOption = {
   id: string;
   contestTitle: string;
@@ -74,6 +80,7 @@ export function AddCandidateForm({
   const [seatQuery, setSeatQuery] = useState("");
   const [elections, setElections] = useState<ElectionOption[]>([]);
   const [contests, setContests] = useState<ContestOption[]>([]);
+  const [occupied, setOccupied] = useState<{ constituencyId: string; candidateUserId: string | null; candidateName: string }[]>([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingContests, setLoadingContests] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -108,6 +115,7 @@ export function AddCandidateForm({
     setTypeQuery("");
     setSeatQuery("");
     setContests([]);
+    setOccupied([]);
     if (!electionId) return;
     let live = true;
     setLoadingContests(true);
@@ -123,7 +131,11 @@ export function AddCandidateForm({
         page += 1;
         if (!batch.length) break;
       } while (items.length < total);
-      if (live) setContests(items);
+      const taken = await api.get(`/party/candidates/occupied-constituencies?electionId=${encodeURIComponent(electionId)}`);
+      if (live) {
+        setContests(items);
+        setOccupied(Array.isArray(taken) ? taken : []);
+      }
     };
     load()
       .catch((err: Error) => {
@@ -136,6 +148,17 @@ export function AddCandidateForm({
       live = false;
     };
   }, [electionId]);
+
+  const occupiedByConstituency = useMemo(() => {
+    const names = new Map<string, string[]>();
+    for (const row of occupied) {
+      if (row.candidateUserId && row.candidateUserId === candidate?.userId) continue;
+      const list = names.get(row.constituencyId) || [];
+      if (!list.includes(row.candidateName)) list.push(row.candidateName);
+      names.set(row.constituencyId, list);
+    }
+    return names;
+  }, [candidate?.userId, occupied]);
 
   const lockedContestIds = useMemo(
     () => new Set((candidate?.seats || []).filter((seat) => seat.lockedReason).map((seat) => seat.contestId)),
@@ -166,14 +189,16 @@ export function AddCandidateForm({
 
   const electionTypes = useMemo(() => {
     const selected = electionOptions.find((row) => row.id === electionId);
-    const catalog = new Map((selected?.types || []).map((type) => [type.id, type]));
+    const assemblyNames = new Set((selected?.assemblies || []).map((item) => item.name));
+    const listed = assemblyNames.size ? (selected?.types || []).filter((type) => assemblyNames.has(type.name)) : selected?.types || [];
+    const catalog = new Map(listed.map((type) => [type.id, type]));
     for (const row of contests) {
       const type = row.constituency.electionType;
       if (type && !catalog.has(type.id)) catalog.set(type.id, type);
     }
     for (const seat of candidate?.seats || []) {
       if (seat.electionId === electionId && seat.electionTypeId && !catalog.has(seat.electionTypeId)) {
-        catalog.set(seat.electionTypeId, { id: seat.electionTypeId, name: seat.electionTypeName || "Election type" });
+        catalog.set(seat.electionTypeId, { id: seat.electionTypeId, name: seat.electionTypeName || "Assembly" });
       }
     }
     return [...catalog.values()].sort((left, right) => left.name.localeCompare(right.name));
@@ -204,6 +229,8 @@ export function AddCandidateForm({
 
   function toggleContest(id: string) {
     if (lockedContestIds.has(id)) return;
+    const row = contests.find((item) => item.id === id);
+    if (row && occupiedByConstituency.has(row.constituency.id)) return;
     setContestIds((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
   }
 
@@ -212,7 +239,7 @@ export function AddCandidateForm({
     if (!email.trim()) return "Email is required.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Enter a valid email address.";
     if (!electionId) return "Select an election.";
-    if (!typeIds.length) return "Select at least one election type.";
+    if (!typeIds.length) return "Select at least one assembly.";
     if (!contestIds.length) return "Select at least one constituency.";
     return "";
   }
@@ -303,24 +330,24 @@ export function AddCandidateForm({
         </select>
       </label>
       <fieldset className="candidate-multi full" disabled={!electionId}>
-        <legend>Election types</legend>
+        <legend>Assemblies</legend>
         <input
           value={typeQuery}
           onChange={(event) => setTypeQuery(event.target.value)}
-          placeholder={electionId ? "Search election types" : "Select an election first"}
-          aria-label="Search election types"
+          placeholder={electionId ? "Search assemblies" : "Select an election first"}
+          aria-label="Search assemblies"
           disabled={!electionId}
         />
-        <div className="candidate-multi-list" role="group" aria-label="Election types">
+        <div className="candidate-multi-list" role="group" aria-label="Assemblies">
           {!electionId ? <p>Select an election first.</p> : null}
-          {electionId && !electionTypes.length ? <p>This election has no election types.</p> : null}
+          {electionId && !electionTypes.length ? <p>This election has no assemblies.</p> : null}
           {visibleTypes.map((type) => (
             <label key={type.id}>
               <input type="checkbox" checked={typeIds.includes(type.id)} onChange={() => toggleType(type.id)} />
               <span>{type.name}</span>
             </label>
           ))}
-          {electionId && electionTypes.length > 0 && !visibleTypes.length ? <p>No matching election types.</p> : null}
+          {electionId && electionTypes.length > 0 && !visibleTypes.length ? <p>No matching assemblies.</p> : null}
         </div>
       </fieldset>
       <fieldset className="candidate-multi full" disabled={!typeIds.length || loadingContests}>
@@ -328,32 +355,34 @@ export function AddCandidateForm({
         <input
           value={seatQuery}
           onChange={(event) => setSeatQuery(event.target.value)}
-          placeholder={!typeIds.length ? "Select election types first" : loadingContests ? "Loading constituencies…" : "Search code or name"}
+          placeholder={!typeIds.length ? "Select assemblies first" : loadingContests ? "Loading constituencies…" : "Search code or name"}
           aria-label="Search constituencies"
           disabled={!typeIds.length || loadingContests}
         />
         <div className="candidate-multi-list" role="group" aria-label="Constituencies">
-          {!typeIds.length ? <p>Select an election type first.</p> : null}
+          {!typeIds.length ? <p>Select an assembly first.</p> : null}
           {selectedTypes.map((type) => {
             const rows = contests.filter((row) => row.constituency.electionType?.id === type.id);
             const visible = rows.filter((row) => matches(seatQuery, constituencyLabel(row, rows)));
             return (
               <div key={type.id} className="candidate-multi-group">
                 <strong>{type.name}</strong>
-                {!rows.length && !loadingContests ? <p>No constituencies for this election type.</p> : null}
+                {!rows.length && !loadingContests ? <p>No constituencies for this assembly.</p> : null}
                 {visible.map((row) => {
                   const locked = candidate?.seats.find((seat) => seat.contestId === row.id)?.lockedReason;
+                  const takenNames = occupiedByConstituency.get(row.constituency.id) || [];
+                  const taken = takenNames.length ? `Assigned to ${takenNames.join(", ")}` : "";
                   return (
-                    <label key={row.id}>
+                    <label key={row.id} title={taken ? "This constituency is already assigned to another candidate from your party." : undefined}>
                       <input
                         type="checkbox"
                         checked={contestIds.includes(row.id)}
-                        disabled={Boolean(locked)}
+                        disabled={Boolean(locked) || Boolean(taken)}
                         onChange={() => toggleContest(row.id)}
                       />
                       <span>
                         {constituencyLabel(row, rows)}
-                        {locked ? ` · ${locked}` : ""}
+                        {locked ? ` · ${locked}` : taken ? ` · ${taken}` : ""}
                       </span>
                     </label>
                   );

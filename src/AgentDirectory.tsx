@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, authStorage } from "./api";
+import { compareStationNumbers } from "./stationFilters";
 import { useCandidateContest } from "./candidateContest";
 import { AddAgentForm } from "./AddAgentForm";
 import { EmptyState } from "./ui";
@@ -140,7 +141,7 @@ export function AgentDirectory({
     )
       .then((groups) => {
         if (!live) return;
-        setStations(groups.flatMap((group) => group.stations));
+        setStations(groups.flatMap((group) => group.stations).sort((left, right) => compareStationNumbers(left.stationNumber, right.stationNumber)));
         setHistory(groups.flatMap((group) => group.history));
       })
       .catch(() => {

@@ -3,22 +3,31 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { api, authStorage } from "./api";
 import { EmptyState, SetupBadge, SetupPager } from "./ui";
 import { useShell } from "./AppShell";
+import { BulkImportButton } from "./BulkImportDialog";
+import { constituencyPrefixProblem, optionalVoterCount } from "./constituencyRules";
 import { rolePrefix } from "./routing";
 
 type Area = "elections" | "constituencies";
 type Catalog = Area;
 type ElectionTypeChoice = {
   id: string;
+  code?: string | null;
   name: string;
-  active: boolean;
+  active?: boolean;
   constituencyCount?: number;
 };
+type CatalogChoice = { id: string; code: string; name: string; description?: string | null };
 type Election = {
   id: string;
+  code?: string | null;
   title: string;
+  description?: string | null;
   date: string;
   status: string;
   isSynthetic: boolean;
+  reopen?: { allowed: boolean; explanation: string | null };
+  category?: { id: string; code: string; name: string } | null;
+  assemblies?: ElectionTypeChoice[];
   types?: ElectionTypeChoice[];
   constituencies?: {
     id: string;
@@ -38,8 +47,12 @@ type Seat = {
   province: string;
   district: string;
   electionType?: { id: string; name: string; active: boolean } | null;
+  assemblyBody?: { id: string; code: string; name: string } | null;
   typeLocked?: boolean;
   registeredVoters: number;
+  maleRegisteredVoters?: number | null;
+  femaleRegisteredVoters?: number | null;
+  extentOfConstituency?: string | null;
   contests?: { id: string; contestTitle: string }[];
 };
 type Row = Election | Seat;
@@ -74,8 +87,20 @@ function moveAction(status: string): { label: "Open" | "Close"; next: string } |
 function closedElection(status?: string) {
   return status === "POLLING_CONCLUDED" || status === "ARCHIVED";
 }
-function typeNames(row: Pick<Election, "types">) {
-  return row.types?.map((type) => type.name).join(", ") || "";
+function assemblyFilterNames(catalog: { name: string }[], elections: Election[], rows: Row[]) {
+  const names = catalog.length
+    ? catalog.map((type) => type.name)
+    : [...new Set(elections.flatMap((election) => (election.assemblies || []).map((item) => item.name)))].sort();
+  const extra = rows
+    .filter((row): row is Seat => !("title" in row))
+    .map((row) => (row.assemblyBody?.name ? "" : row.electionType?.name || ""))
+    .filter((name) => name && !names.includes(name));
+  return [...names, ...new Set(extra)];
+}
+function structureLabel(row: Pick<Election, "category" | "assemblies">) {
+  const category = row.category?.name || "";
+  const assemblies = (row.assemblies || []).map((item) => item.name).join(", ");
+  return [category, assemblies].filter(Boolean).join(" · ");
 }
 function compactDate(iso: string) {
   const [year, month, day] = iso.slice(0, 10).split("-").map(Number);
@@ -95,17 +120,22 @@ function name(row: Row) {
 function details(row: Row): Record<string, string | number> {
   if ("title" in row)
     return {
-      Type: typeNames(row),
+      Category: row.category?.name || "",
+      Assemblies: (row.assemblies || []).map((item) => item.name).join(", "),
       Date: compactDate(row.date),
+      Description: row.description || "",
       Status: wordStatus(row.status),
     };
   if ("code" in row)
     return {
       Election: row.election.title,
-      "Election type": row.electionType?.name || "",
+      Assembly: row.assemblyBody?.name || row.electionType?.name || "",
       Province: row.province,
       District: row.district,
+      "Male registered voters": row.maleRegisteredVoters ?? "",
+      "Female registered voters": row.femaleRegisteredVoters ?? "",
       "Registered voters": row.registeredVoters,
+      "Extent of constituency": row.extentOfConstituency || "",
       "Election contest": row.contests?.map((contest) => contest.contestTitle).join("; ") || "Not created",
     };
   return {};
@@ -204,14 +234,17 @@ function ElectionFormDrawer({
   const { notify } = useShell();
   const titleRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState(election?.title || "");
+  const [description, setDescription] = useState(election?.description || "");
   const [date, setDate] = useState(election?.date.slice(0, 10) || "");
-  const [catalog, setCatalog] = useState<ElectionTypeChoice[]>([]);
-  const [selected, setSelected] = useState<string[]>(election?.types?.map((type) => type.id) || []);
+  const [categories, setCategories] = useState<CatalogChoice[]>([]);
+  const [assemblies, setAssemblies] = useState<CatalogChoice[]>([]);
+  const [categoryCode, setCategoryCode] = useState(election?.category?.code || "");
+  const [selected, setSelected] = useState<string[]>(election?.assemblies?.map((item) => item.code || "") || []);
   const [query, setQuery] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const locked = new Set((election?.types || []).filter((type) => (type.constituencyCount || 0) > 0).map((type) => type.id));
+  const locked = new Set((election?.assemblies || []).filter((item) => (item.constituencyCount || 0) > 0).map((item) => item.code || ""));
 
   useEffect(() => {
     titleRef.current?.focus();
@@ -219,20 +252,14 @@ function ElectionFormDrawer({
 
   useEffect(() => {
     let live = true;
-    api
-      .get("/election-types")
-      .then((rows: ElectionTypeChoice[]) => {
+    Promise.all([api.get("/election-categories"), api.get("/assembly-bodies")])
+      .then(([categoryRows, assemblyRows]: [CatalogChoice[], CatalogChoice[]]) => {
         if (!live) return;
-        const chosen = new Map((election?.types || []).map((type) => [type.id, type]));
-        const available = rows.filter((row) => row.active || chosen.has(row.id));
-        for (const type of chosen.values()) {
-          if (!available.some((row) => row.id === type.id)) available.push(type);
-        }
-        available.sort((left, right) => left.name.localeCompare(right.name));
-        setCatalog(available);
+        setCategories(categoryRows);
+        setAssemblies(assemblyRows);
       })
       .catch((err) => {
-        if (live) setError(err instanceof Error ? err.message : "Could not load election types.");
+        if (live) setError(err instanceof Error ? err.message : "Could not load election categories.");
       });
     return () => {
       live = false;
@@ -247,8 +274,8 @@ function ElectionFormDrawer({
     return () => window.removeEventListener("keydown", onKey);
   }, [busy, onClose]);
 
-  const visible = catalog.filter(
-    (type) => locked.has(type.id) || type.name.toLowerCase().includes(query.trim().toLowerCase()),
+  const visible = assemblies.filter(
+    (item) => locked.has(item.code) || item.name.toLowerCase().includes(query.trim().toLowerCase()),
   );
 
   function toggle(id: string) {
@@ -262,12 +289,14 @@ function ElectionFormDrawer({
     const problems: Record<string, string> = {};
     if (!title.trim()) problems.title = "Election title is required.";
     if (!date) problems.date = "Election date is required.";
-    if (!selected.length) problems.type = "Select at least one election type.";
+    if (description.trim().length > 2000) problems.description = "Description must be 2000 characters or less.";
+    if (!categoryCode) problems.category = "Election category is required.";
+    if (!selected.length) problems.type = "Select at least one assembly.";
     setFieldErrors(problems);
     if (Object.keys(problems).length) return;
     setBusy(true);
     setError("");
-    const body = { title: title.trim(), date, typeIds: selected };
+    const body = { title: title.trim(), date, description: description.trim(), categoryCode, assemblyCodes: selected };
     try {
       if (election) await api.patch("/elections/" + election.id, body);
       else await api.post("/elections", body);
@@ -319,30 +348,62 @@ function ElectionFormDrawer({
             />
             {fieldErrors.date ? <span className="field-error" id="election-date-error">{fieldErrors.date}</span> : null}
           </label>
+          {election?.code ? (
+            <p className="election-code-note">
+              Election code <strong>{election.code}</strong>
+            </p>
+          ) : null}
+          <label htmlFor="election-description">
+            Description
+            <textarea
+              id="election-description"
+              name="description"
+              value={description}
+              maxLength={2000}
+              placeholder="Describe this election"
+              aria-invalid={Boolean(fieldErrors.description)}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+            {fieldErrors.description ? <span className="field-error">{fieldErrors.description}</span> : null}
+          </label>
+          <label htmlFor="election-category">
+            Election category
+            <select
+              id="election-category"
+              value={categoryCode}
+              aria-invalid={Boolean(fieldErrors.category)}
+              onChange={(event) => setCategoryCode(event.target.value)}
+            >
+              <option value="">Select a category</option>
+              {categories.map((item) => (
+                <option key={item.code} value={item.code}>{item.name}</option>
+              ))}
+            </select>
+            {fieldErrors.category ? <span className="field-error">{fieldErrors.category}</span> : null}
+          </label>
           <div className="election-type-picker">
-            <span id="election-types-label">Election types</span>
+            <span id="election-types-label">Assemblies</span>
             <input
-              aria-label="Search election types"
-              placeholder="Search election types"
+              aria-label="Search assemblies"
+              placeholder="Search assemblies"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
             />
             <div role="group" aria-labelledby="election-types-label" aria-invalid={Boolean(fieldErrors.type)} className="election-type-options">
-              {visible.map((type) => (
-                <label key={type.id}>
+              {visible.map((item) => (
+                <label key={item.code}>
                   <input
                     type="checkbox"
-                    checked={selected.includes(type.id)}
-                    disabled={busy || locked.has(type.id)}
-                    onChange={() => toggle(type.id)}
+                    checked={selected.includes(item.code)}
+                    disabled={busy || locked.has(item.code)}
+                    onChange={() => toggle(item.code)}
                   />
-                  <span>{type.name}</span>
-                  {locked.has(type.id) ? <em>Used by a constituency</em> : null}
-                  {!type.active ? <em>Inactive</em> : null}
+                  <span>{item.name}</span>
+                  {locked.has(item.code) ? <em>Used by a constituency</em> : null}
                 </label>
               ))}
-              {!catalog.length ? <p>No active election types.</p> : null}
-              {catalog.length > 0 && !visible.length ? <p>No matching election types.</p> : null}
+              {!assemblies.length ? <p>No assemblies are available.</p> : null}
+              {assemblies.length > 0 && !visible.length ? <p>No matching assemblies.</p> : null}
             </div>
             {fieldErrors.type ? <span className="field-error">{fieldErrors.type}</span> : null}
           </div>
@@ -394,6 +455,9 @@ function ConstituencyCreateDrawer({
   const [province, setProvince] = useState("");
   const [district, setDistrict] = useState("");
   const [registeredVoters, setRegisteredVoters] = useState("");
+  const [maleRegisteredVoters, setMaleRegisteredVoters] = useState("");
+  const [femaleRegisteredVoters, setFemaleRegisteredVoters] = useState("");
+  const [extentOfConstituency, setExtentOfConstituency] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -414,17 +478,29 @@ function ConstituencyCreateDrawer({
     event.preventDefault();
     if (busy) return;
     const election = elections.find((row) => row.id === electionId);
-    const types = election?.types || [];
+    const types = election?.assemblies || [];
     const problems: Record<string, string> = {};
     if (!electionId) problems.electionId = "Election is required.";
-    else if (!types.length) problems.electionId = "This election has no election types.";
-    if (!electionTypeId) problems.electionTypeId = "Election type is required.";
-    else if (!types.some((type) => type.id === electionTypeId)) problems.electionTypeId = "Choose an election type selected for this election.";
+    else if (!types.length) problems.electionId = "This election has no assemblies.";
+    if (!electionTypeId) problems.electionTypeId = "Assembly is required.";
+    else if (!types.some((type) => type.code === electionTypeId)) problems.electionTypeId = "Choose an assembly selected for this election.";
     if (!code.trim()) problems.code = "Constituency code is required.";
     if (!seatName.trim()) problems.name = "Constituency name is required.";
     if (!province) problems.province = "Province is required.";
     if (!district.trim()) problems.district = "District is required.";
     if (!/^[1-9]\d*$/.test(registeredVoters.trim())) problems.registeredVoters = "Registered voters must be a positive whole number.";
+    const maleCount = optionalVoterCount(maleRegisteredVoters);
+    const femaleCount = optionalVoterCount(femaleRegisteredVoters);
+    if (maleRegisteredVoters.trim() && maleCount === undefined) problems.maleRegisteredVoters = "Male registered voters must be a whole number of zero or more.";
+    if (femaleRegisteredVoters.trim() && femaleCount === undefined) problems.femaleRegisteredVoters = "Female registered voters must be a whole number of zero or more.";
+    if (!problems.registeredVoters && maleCount != null && femaleCount != null && maleCount + femaleCount !== Number(registeredVoters.trim())) {
+      problems.registeredVoters = "Male and female registered voters must add up to the total registered voters.";
+    }
+    const typeName = types.find((type) => type.code === electionTypeId)?.name || "";
+    if (!problems.code && !problems.province && !problems.electionTypeId && typeName) {
+      const prefix = constituencyPrefixProblem(code, province, typeName);
+      if (prefix) problems.code = prefix;
+    }
     setFieldErrors(problems);
     setError("");
     if (Object.keys(problems).length) return;
@@ -433,12 +509,15 @@ function ConstituencyCreateDrawer({
     try {
       await api.post("/constituencies", {
         electionId,
-        electionTypeId,
+        assemblyCode: electionTypeId,
         code: storedCode,
         name: seatName.trim(),
         province,
         district: district.trim(),
         registeredVoters: Number(registeredVoters.trim()),
+        maleRegisteredVoters: maleCount,
+        femaleRegisteredVoters: femaleCount,
+        extentOfConstituency: extentOfConstituency.trim() || null,
       });
       notify("Constituency created.");
       onCreated(storedCode);
@@ -468,9 +547,9 @@ function ConstituencyCreateDrawer({
               aria-invalid={Boolean(fieldErrors.electionId)}
               onChange={(event) => {
                 const nextId = event.target.value;
-                const nextTypes = elections.find((row) => row.id === nextId)?.types || [];
+                const nextTypes = elections.find((row) => row.id === nextId)?.assemblies || [];
                 setElectionId(nextId);
-                setElectionTypeId(nextTypes.length === 1 ? nextTypes[0].id : "");
+                setElectionTypeId(nextTypes.length === 1 ? nextTypes[0].code || "" : "");
               }}
             >
               <option value="">Select an election</option>
@@ -483,16 +562,16 @@ function ConstituencyCreateDrawer({
             {fieldErrors.electionId ? <span className="field-error">{fieldErrors.electionId}</span> : null}
           </label>
           <label>
-            Election type
+            Assembly
             <select
               required
               value={electionTypeId}
               aria-invalid={Boolean(fieldErrors.electionTypeId)}
               onChange={(event) => setElectionTypeId(event.target.value)}
             >
-              <option value="">Select an election type</option>
-              {(elections.find((row) => row.id === electionId)?.types || []).map((type) => (
-                <option key={type.id} value={type.id}>
+              <option value="">Select an assembly</option>
+              {(elections.find((row) => row.id === electionId)?.assemblies || []).map((type) => (
+                <option key={type.code} value={type.code || ""}>
                   {type.name}
                 </option>
               ))}
@@ -560,6 +639,37 @@ function ConstituencyCreateDrawer({
               onChange={(event) => setRegisteredVoters(event.target.value)}
             />
             {fieldErrors.registeredVoters ? <span className="field-error">{fieldErrors.registeredVoters}</span> : null}
+          </label>
+          <label>
+            Male registered voters
+            <input
+              inputMode="numeric"
+              value={maleRegisteredVoters}
+              placeholder="Optional"
+              aria-invalid={Boolean(fieldErrors.maleRegisteredVoters)}
+              onChange={(event) => setMaleRegisteredVoters(event.target.value)}
+            />
+            {fieldErrors.maleRegisteredVoters ? <span className="field-error">{fieldErrors.maleRegisteredVoters}</span> : null}
+          </label>
+          <label>
+            Female registered voters
+            <input
+              inputMode="numeric"
+              value={femaleRegisteredVoters}
+              placeholder="Optional"
+              aria-invalid={Boolean(fieldErrors.femaleRegisteredVoters)}
+              onChange={(event) => setFemaleRegisteredVoters(event.target.value)}
+            />
+            {fieldErrors.femaleRegisteredVoters ? <span className="field-error">{fieldErrors.femaleRegisteredVoters}</span> : null}
+          </label>
+          <label>
+            Extent of constituency
+            <textarea
+              value={extentOfConstituency}
+              placeholder="Optional"
+              rows={3}
+              onChange={(event) => setExtentOfConstituency(event.target.value)}
+            />
           </label>
           {error ? <p className="field-error" role="alert">{error}</p> : null}
           <div className="election-drawer-actions">
@@ -630,7 +740,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
     if (!admin || area !== "constituencies") return;
     let live = true;
     api
-      .get("/election-types")
+      .get("/assembly-bodies")
       .then((rows: { id: string; name: string }[]) => {
         if (live) setCatalogTypes(rows);
       })
@@ -796,20 +906,23 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
           <div className="party-election-head">
             <h1 id="party-elections-title">Elections</h1>
             {admin ? (
-              <button
-                type="button"
-                className="button primary"
-                onClick={() => {
-                  setSelected(null);
-                  if (showingElection) {
-                    navigate(portalBase(role) + "/elections", { state: { createElection: true } });
-                    return;
-                  }
-                  setEditing(true);
-                }}
-              >
-                New Election
-              </button>
+              <div className="import-actions">
+                <BulkImportButton module="elections" onImported={() => reload((value) => value + 1)} />
+                <button
+                  type="button"
+                  className="button primary"
+                  onClick={() => {
+                    setSelected(null);
+                    if (showingElection) {
+                      navigate(portalBase(role) + "/elections", { state: { createElection: true } });
+                      return;
+                    }
+                    setEditing(true);
+                  }}
+                >
+                  New Election
+                </button>
+              </div>
             ) : null}
           </div>
           <div className="party-election-toolbar">
@@ -841,7 +954,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                   <li key={row.id}>
                     <div>
                       <strong>{row.title}</strong>
-                      <span>{typeNames(row)}</span>
+                      <span>{structureLabel(row) || "—"}</span>
                     </div>
                     <div className="party-election-date">{compactDate(row.date)}</div>
                     <div className="party-election-status">
@@ -881,6 +994,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
             onBack={closeElection}
             onEdit={() => setEditing(true)}
             onStatus={(next) => detail && status(detail, next)}
+            onReopened={saved}
           />
         ) : null}
         {editing ? (
@@ -906,6 +1020,8 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
         </div>
         <div className="ops-title-actions">
           {admin && area === "constituencies" && (
+            <div className="import-actions">
+            <BulkImportButton module="constituencies" onImported={() => reload((value) => value + 1)} />
             <button
               className="button primary"
               onClick={() => {
@@ -919,6 +1035,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
             >
               New Constituency
             </button>
+            </div>
           )}
         </div>
       </div>
@@ -948,9 +1065,9 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                     <option key={election.id} value={election.id}>{election.title}</option>
                   ))}
                 </select>
-                <select aria-label="Election type" value={filters.electionType || ""} onChange={(e) => filter("electionType", e.target.value)}>
-                  <option value="">All election types</option>
-                  {(catalogTypes.length ? catalogTypes.map((type) => type.name) : [...new Set(elections.flatMap((election) => election.types?.map((type) => type.name) || []))].sort()).map((name) => (
+                <select aria-label="Assembly" value={filters.electionType || ""} onChange={(e) => filter("electionType", e.target.value)}>
+                  <option value="">All assemblies</option>
+                  {assemblyFilterNames(catalogTypes, elections, rows).map((name) => (
                     <option key={name} value={name}>{name}</option>
                   ))}
                 </select>
@@ -996,13 +1113,13 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                 </option>
               ))}
             </select>
-            {["election type", "province", "district"].map((key) => (
+            {["assembly", "province", "district"].map((key) => (
               <input
                 key={key}
                 aria-label={"Filter by " + key}
                 placeholder={"Filter by " + key}
-                value={filters[key === "election type" ? "electionType" : key] || ""}
-                onChange={(e) => filter(key === "election type" ? "electionType" : key, e.target.value)}
+                value={filters[key === "assembly" ? "electionType" : key] || ""}
+                onChange={(e) => filter(key === "assembly" ? "electionType" : key, e.target.value)}
               />
             ))}
           </div>
@@ -1021,7 +1138,8 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                   {area === "elections" ? (
                     <>
                       <th>Election Name</th>
-                      <th>Election Type</th>
+                      <th>Category</th>
+                      <th>Assemblies</th>
                       <th>Election Date</th>
                       <th>Status</th>
                       <th>Actions</th>
@@ -1031,7 +1149,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                       <th>Code</th>
                       <th>Name</th>
                       <th>Election</th>
-                      <th>Election type</th>
+                      <th>Assembly</th>
                       <th>Province</th>
                       <th>Actions</th>
                     </>
@@ -1041,7 +1159,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
               <tbody>
                 {!loading && !rows.length ? (
                   <tr>
-                    <td colSpan={area === "elections" ? 5 : 6}>
+                    <td colSpan={area === "elections" ? 6 : 6}>
                       <EmptyState title="No matching records" body={admin ? "Adjust the search or filters, or add a new record." : "No authorized elections match this search."} />
                     </td>
                   </tr>
@@ -1053,7 +1171,8 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                           <td>
                             <strong className="setup-clip" title={row.title}>{row.title}</strong>
                           </td>
-                          <td>{typeNames(row)}</td>
+                          <td>{row.category?.name || "—"}</td>
+                          <td>{(row.assemblies || []).map((item) => item.name).join(", ") || "—"}</td>
                           <td>{compactDate(row.date)}</td>
                           <td><SetupBadge tone={statusTone(row.status)}>{wordStatus(row.status)}</SetupBadge></td>
                         </>
@@ -1062,7 +1181,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                           <td>{row.code}</td>
                           <td><span className="setup-clip" title={row.name}>{row.name}</span></td>
                           <td><span className="setup-clip" title={row.election.title}>{row.election.title}</span></td>
-                          <td>{row.electionType?.name || ""}</td>
+                          <td>{row.assemblyBody?.name || row.electionType?.name || ""}</td>
                           <td>{row.province}</td>
                         </>
                       )}
@@ -1145,7 +1264,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                 </div>
               ))}
             </dl>
-            {admin && "code" in selected && !closedElection(selected.election.status) && (
+            {admin && "code" in selected && !("title" in selected) && !closedElection(selected.election.status) && (
               <button className="button secondary" onClick={() => setEditing(true)}>
                 Update
               </button>
@@ -1228,6 +1347,7 @@ function ElectionDetail({
   onBack,
   onEdit,
   onStatus,
+  onReopened,
 }: {
   loading: boolean;
   error: string;
@@ -1236,8 +1356,49 @@ function ElectionDetail({
   onBack: () => void;
   onEdit: () => void;
   onStatus: (next: string) => void;
+  onReopened: () => void;
 }) {
+  const { notify } = useShell();
+  const [reopenOpen, setReopenOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [confirmed, setConfirmed] = useState(false);
+  const [reopenError, setReopenError] = useState("");
+  const [busy, setBusy] = useState(false);
   const unavailable = error === "You cannot view this election.";
+  const closed = closedElection(election?.status);
+  const blocked = Boolean(election?.reopen && election.reopen.allowed === false);
+
+  useEffect(() => {
+    setReopenOpen(false);
+    setReason("");
+    setConfirmed(false);
+    setReopenError("");
+    setBusy(false);
+  }, [election?.id, election?.status]);
+
+  async function reopen(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!election || busy || blocked) return;
+    if (!reason.trim()) {
+      setReopenError("A reopening reason is required.");
+      return;
+    }
+    if (!confirmed) {
+      setReopenError("Confirm reopening before this election can be opened.");
+      return;
+    }
+    setBusy(true);
+    setReopenError("");
+    try {
+      await api.post("/elections/" + election.id + "/reopen", { reason: reason.trim(), confirm: true });
+      notify("Election reopened.");
+      onReopened();
+    } catch (err) {
+      setReopenError(err instanceof Error ? err.message : "Could not reopen this election.");
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="agent-drawer-layer">
       <button type="button" className="agent-drawer-scrim" aria-label="Close election details" onClick={onBack} />
@@ -1255,13 +1416,27 @@ function ElectionDetail({
           {election ? (
             <>
               <dl>
+                {election.code ? (
+                  <div>
+                    <dt>Election code</dt>
+                    <dd>{election.code}</dd>
+                  </div>
+                ) : null}
                 <div>
                   <dt>Date</dt>
                   <dd>{compactDate(election.date)}</dd>
                 </div>
                 <div>
-                  <dt>Election types</dt>
-                  <dd>{typeNames(election)}</dd>
+                  <dt>Description</dt>
+                  <dd>{election.description || "—"}</dd>
+                </div>
+                <div>
+                  <dt>Category</dt>
+                  <dd>{election.category?.name || "—"}</dd>
+                </div>
+                <div>
+                  <dt>Assemblies</dt>
+                  <dd>{(election.assemblies || []).map((item) => item.name).join(", ") || "—"}</dd>
                 </div>
                 <div>
                   <dt>Status</dt>
@@ -1270,7 +1445,7 @@ function ElectionDetail({
                   </dd>
                 </div>
               </dl>
-              {admin && election.status !== "ARCHIVED" ? (
+              {admin ? (
                 <div className="election-detail-actions">
                   <button type="button" className="button secondary" onClick={onEdit}>
                     Edit
@@ -1287,7 +1462,45 @@ function ElectionDetail({
                       {moveAction(election.status)?.label}
                     </button>
                   ) : null}
+                  {closed ? (
+                    <button type="button" className="button primary" onClick={() => setReopenOpen((open) => !open)}>
+                      Reopen Election
+                    </button>
+                  ) : null}
                 </div>
+              ) : null}
+              {admin && closed && reopenOpen ? (
+                <form className="election-reopen" onSubmit={reopen}>
+                  {blocked ? (
+                    <p role="alert">{election.reopen?.explanation}</p>
+                  ) : (
+                    <p>Reopening changes this election to Open. Constituencies, stations, contestants, votes, and evidence stay as they are.</p>
+                  )}
+                  <label htmlFor="reopen-reason">
+                    Reopening reason
+                    <textarea
+                      id="reopen-reason"
+                      value={reason}
+                      maxLength={500}
+                      required
+                      disabled={blocked || busy}
+                      onChange={(event) => setReason(event.target.value)}
+                    />
+                  </label>
+                  <label className="election-reopen-confirm">
+                    <input
+                      type="checkbox"
+                      checked={confirmed}
+                      disabled={blocked || busy}
+                      onChange={(event) => setConfirmed(event.target.checked)}
+                    />
+                    <span>I confirm this election should be reopened to Open.</span>
+                  </label>
+                  {reopenError ? <p className="field-error" role="alert">{reopenError}</p> : null}
+                  <button type="submit" className="button primary" disabled={busy || blocked || !reason.trim() || !confirmed}>
+                    {busy ? "Reopening…" : "Reopen election"}
+                  </button>
+                </form>
               ) : null}
               <h3>Constituencies</h3>
               {election.constituencies?.length ? (
@@ -1333,13 +1546,12 @@ function ConstituencyDetail({
   const closed = closedElection(seat?.election.status);
   const canUpdate = Boolean(seat) && !closed;
   const [electionTypeId, setElectionTypeId] = useState("");
-  const typeChoices = seat?.election.types || [];
-  const selectedType = typeChoices.find((type) => type.id === electionTypeId);
+  const typeChoices = seat?.election.assemblies || [];
+  const selectedType = typeChoices.find((type) => type.code === electionTypeId);
 
   useEffect(() => {
     if (!seat) return;
-    const match = seat.electionType?.id || "";
-    setElectionTypeId(match);
+    setElectionTypeId(seat.assemblyBody?.code || "");
   }, [seat]);
 
   useEffect(() => {
@@ -1366,14 +1578,30 @@ function ConstituencyDetail({
     const province = String(data.province || "");
     const district = String(data.district || "");
     const voters = String(data.registeredVoters || "").trim();
+    const male = String(data.maleRegisteredVoters || "");
+    const female = String(data.femaleRegisteredVoters || "");
+    const extent = String(data.extentOfConstituency || "");
     const problems: Record<string, string> = {};
     if (!code.trim()) problems.code = "Constituency code is required.";
     if (!seatName.trim()) problems.name = "Constituency name is required.";
     if (!province) problems.province = "Province is required.";
     if (!district.trim()) problems.district = "District is required.";
-    if (!electionTypeId) problems.electionTypeId = "Election type is required.";
-    else if (!typeChoices.some((type) => type.id === electionTypeId)) problems.electionTypeId = "Choose an election type selected for this election.";
-    if (!/^\d+$/.test(voters)) problems.registeredVoters = "Registered voters must be a whole number of zero or more.";
+    const keepsLegacyAssembly = !seat.assemblyBody && !electionTypeId;
+    if (!electionTypeId && seat.assemblyBody) problems.electionTypeId = "Assembly is required.";
+    else if (electionTypeId && !typeChoices.some((type) => type.code === electionTypeId)) problems.electionTypeId = "Choose an assembly selected for this election.";
+    if (!/^[1-9]\d*$/.test(voters)) problems.registeredVoters = "Registered voters must be a positive whole number.";
+    const maleCount = optionalVoterCount(male);
+    const femaleCount = optionalVoterCount(female);
+    if (male.trim() && maleCount === undefined) problems.maleRegisteredVoters = "Male registered voters must be a whole number of zero or more.";
+    if (female.trim() && femaleCount === undefined) problems.femaleRegisteredVoters = "Female registered voters must be a whole number of zero or more.";
+    if (!problems.registeredVoters && maleCount != null && femaleCount != null && maleCount + femaleCount !== Number(voters)) {
+      problems.registeredVoters = "Male and female registered voters must add up to the total registered voters.";
+    }
+    const typeName = typeChoices.find((type) => type.code === electionTypeId)?.name || seat.assemblyBody?.name || seat.electionType?.name || "";
+    if (!problems.code && !problems.province && typeName) {
+      const prefix = constituencyPrefixProblem(code, province, typeName);
+      if (prefix) problems.code = prefix;
+    }
     setFieldErrors(problems);
     setFormError("");
     if (Object.keys(problems).length) return;
@@ -1385,7 +1613,10 @@ function ConstituencyDetail({
         province,
         district: district.trim(),
         registeredVoters: Number(voters),
-        electionTypeId,
+        maleRegisteredVoters: maleCount,
+        femaleRegisteredVoters: femaleCount,
+        extentOfConstituency: extent.trim() || null,
+        ...(keepsLegacyAssembly ? {} : { assemblyCode: electionTypeId }),
       });
       if (!mounted.current) return;
       notify("Constituency updated.");
@@ -1428,19 +1659,19 @@ function ConstituencyDetail({
               </label>
               <p className="form-note">Election: {seat.election.title}</p>
               {seat.typeLocked ? (
-                <p className="form-note">Election type: {selectedType?.name || seat.electionType?.name || ""}</p>
+                <p className="form-note">Assembly: {selectedType?.name || seat.assemblyBody?.name || seat.electionType?.name || ""}</p>
               ) : (
                 <label>
-                  Election type
+                  Assembly
                   <select
-                    required
+                    required={Boolean(seat.assemblyBody)}
                     value={electionTypeId}
                     aria-invalid={Boolean(fieldErrors.electionTypeId)}
                     onChange={(event) => setElectionTypeId(event.target.value)}
                   >
-                    <option value="">Select an election type</option>
+                    <option value="">{seat.assemblyBody ? "Select an assembly" : `Keep ${seat.electionType?.name || "the current record"}`}</option>
                     {typeChoices.map((type) => (
-                      <option key={type.id} value={type.id}>{type.name}</option>
+                      <option key={type.code} value={type.code || ""}>{type.name}</option>
                     ))}
                   </select>
                   {fieldErrors.electionTypeId ? <span className="field-error">{fieldErrors.electionTypeId}</span> : null}
@@ -1471,6 +1702,20 @@ function ConstituencyDetail({
                 />
                 {fieldErrors.registeredVoters ? <span className="field-error">{fieldErrors.registeredVoters}</span> : null}
               </label>
+              <label>
+                Male registered voters
+                <input name="maleRegisteredVoters" inputMode="numeric" defaultValue={seat.maleRegisteredVoters ?? ""} aria-invalid={Boolean(fieldErrors.maleRegisteredVoters)} />
+                {fieldErrors.maleRegisteredVoters ? <span className="field-error">{fieldErrors.maleRegisteredVoters}</span> : null}
+              </label>
+              <label>
+                Female registered voters
+                <input name="femaleRegisteredVoters" inputMode="numeric" defaultValue={seat.femaleRegisteredVoters ?? ""} aria-invalid={Boolean(fieldErrors.femaleRegisteredVoters)} />
+                {fieldErrors.femaleRegisteredVoters ? <span className="field-error">{fieldErrors.femaleRegisteredVoters}</span> : null}
+              </label>
+              <label>
+                Extent of constituency
+                <textarea name="extentOfConstituency" rows={3} defaultValue={seat.extentOfConstituency || ""} />
+              </label>
               {formError ? <p className="field-error" role="alert">{formError}</p> : null}
               <div className="election-drawer-actions">
                 <button type="submit" className="button primary" disabled={busy}>
@@ -1495,8 +1740,8 @@ function ConstituencyDetail({
                   <dd>{seat.election.title}</dd>
                 </div>
                 <div>
-                  <dt>Election type</dt>
-                  <dd>{seat.electionType?.name || ""}</dd>
+                  <dt>Assembly</dt>
+                  <dd>{seat.assemblyBody?.name || seat.electionType?.name || ""}</dd>
                 </div>
                 <div>
                   <dt>Province</dt>
@@ -1509,6 +1754,18 @@ function ConstituencyDetail({
                 <div>
                   <dt>Registered voters</dt>
                   <dd>{seat.registeredVoters.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt>Male registered voters</dt>
+                  <dd>{seat.maleRegisteredVoters == null ? "—" : seat.maleRegisteredVoters.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt>Female registered voters</dt>
+                  <dd>{seat.femaleRegisteredVoters == null ? "—" : seat.femaleRegisteredVoters.toLocaleString()}</dd>
+                </div>
+                <div>
+                  <dt>Extent of constituency</dt>
+                  <dd>{seat.extentOfConstituency || "—"}</dd>
                 </div>
               </dl>
               {canUpdate ? (
