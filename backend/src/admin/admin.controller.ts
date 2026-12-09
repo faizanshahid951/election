@@ -1,6 +1,6 @@
 import { Controller, Post, Get, Patch, Body, Param, UseGuards } from '@nestjs/common';
 import { AdminService } from './admin.service';
-import { CreatePartyDto, InvitePartyAdminDto, ResendPartyAdminDto, UpdatePartyStatusDto } from './dto/admin.dto';
+import { CreatePartyDto, InvitePartyAdminDto, ResendPartyAdminDto, UpdatePartyDto, UpdatePartyStatusDto } from './dto/admin.dto';
 import { RejectCandidateDto } from '../party/dto/party.dto';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -41,6 +41,11 @@ export class AdminController {
     @CurrentUser('id') adminId: string,
   ) {
     return this.adminService.resendPartyAdminCredentials(partyId, adminId, dto.userId);
+  }
+
+  @Patch('parties/:id')
+  async updateParty(@Param('id') partyId: string, @Body() dto: UpdatePartyDto, @CurrentUser('id') adminId: string) {
+    return this.adminService.updateParty(partyId, dto, adminId);
   }
 
   @Patch('parties/:id/status')

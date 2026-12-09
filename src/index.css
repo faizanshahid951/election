@@ -9649,6 +9649,35 @@ tbody tr:hover {
   color: #445960;
   font-size: 14px;
 }
+.catalog-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.catalog-section-head h2 {
+  margin: 0;
+  color: #123944;
+  font-size: 18px;
+  line-height: 1.3;
+}
+.catalog-drawer {
+  width: min(440px, 100vw);
+}
+.election-drawer-form input:disabled {
+  background: #f4f7f8;
+  color: #405865;
+}
+.election-type-board .setup-table .button {
+  height: 32px;
+  font-size: 13px;
+}
+@media (max-width: 720px) {
+  .catalog-section-head {
+    align-items: stretch;
+    flex-direction: column;
+  }
+}
 .election-type-board .party-election-cols,
 .election-type-board .party-election-list li {
   grid-template-columns: minmax(0, 1.6fr) 160px minmax(280px, auto);
@@ -14751,6 +14780,11 @@ tbody tr:hover {
   color: #17313b;
   font-size: 15px;
   overflow-wrap: anywhere;
+}
+.party-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 .party-detail-admins-head {
   display: flex;

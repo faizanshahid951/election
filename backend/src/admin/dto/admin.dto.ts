@@ -45,6 +45,20 @@ export class ResendPartyAdminDto {
   userId?: string;
 }
 
+export class UpdatePartyDto {
+  @IsString()
+  @IsNotEmpty()
+  code: string;
+
+  @IsString()
+  @IsNotEmpty()
+  name: string;
+
+  @IsString()
+  @IsOptional()
+  officialSymbol?: string;
+}
+
 export class UpdatePartyStatusDto {
   @IsString()
   @IsNotEmpty()

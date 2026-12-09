@@ -30,6 +30,8 @@ import {
   ElectionEdit,
   ElectionInput,
   ReopenElectionInput,
+  CatalogRecordEdit,
+  CatalogRecordInput,
   ElectionTypeEdit,
   ElectionTypeInput,
   LifecycleInput,
@@ -187,6 +189,30 @@ export class RegistryController {
   @Roles("SUPER_ADMIN")
   listAssemblies() {
     return this.registry.assemblies();
+  }
+
+  @Post("election-categories")
+  @Roles("SUPER_ADMIN")
+  createCategory(@CurrentUser() user, @Body() input: CatalogRecordInput) {
+    return this.registry.createCategory(user, input);
+  }
+
+  @Patch("election-categories/:id")
+  @Roles("SUPER_ADMIN")
+  updateCategory(@CurrentUser() user, @Param("id") id: string, @Body() input: CatalogRecordEdit) {
+    return this.registry.updateCategory(user, id, input);
+  }
+
+  @Post("assembly-bodies")
+  @Roles("SUPER_ADMIN")
+  createAssembly(@CurrentUser() user, @Body() input: CatalogRecordInput) {
+    return this.registry.createAssembly(user, input);
+  }
+
+  @Patch("assembly-bodies/:id")
+  @Roles("SUPER_ADMIN")
+  updateAssembly(@CurrentUser() user, @Param("id") id: string, @Body() input: CatalogRecordEdit) {
+    return this.registry.updateAssembly(user, id, input);
   }
 
   @Get("election-types")

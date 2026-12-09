@@ -16,7 +16,7 @@ import { MailService } from '../mail/mail.service';
 import { TEMP_PASSWORD_HOURS } from '../auth/temp-password';
 import { hashSecret, newSetupSecret } from '../auth/token-hash';
 import { allocateUsername } from '../auth/username';
-import { CreatePartyDto, InvitePartyAdminDto, UpdatePartyStatusDto } from './dto/admin.dto';
+import { CreatePartyDto, InvitePartyAdminDto, UpdatePartyDto, UpdatePartyStatusDto } from './dto/admin.dto';
 import { AccountStatus, Prisma, RegistrationStatus, UserRole } from '@prisma/client';
 
 const partyAdminSelect = {
@@ -379,6 +379,61 @@ export class AdminService {
       },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async updateParty(partyId: string, dto: UpdatePartyDto, currentSuperAdminId: string) {
+    const org = await this.prisma.organization.findUnique({ where: { id: partyId } });
+    if (!org) throw new NotFoundException('Political party not found.');
+    const code = dto.code.trim().toUpperCase();
+    const name = dto.name.trim().replace(/\s+/g, ' ');
+    const officialSymbol = dto.officialSymbol?.trim() || null;
+    if (!code || !name) throw new BadRequestException('Party code and party name are required.');
+    const conflict = await this.prisma.organization.findFirst({
+      where: {
+        id: { not: partyId },
+        OR: [
+          { code: { equals: code, mode: 'insensitive' } },
+          { name: { equals: name, mode: 'insensitive' } },
+        ],
+      },
+      select: { id: true, code: true, name: true },
+    });
+    if (conflict) {
+      throw new ConflictException(`Political party with code '${code}' or name '${name}' already exists.`);
+    }
+    const previous = { code: org.code, name: org.name, officialSymbol: org.officialSymbol };
+    const next = { code, name, officialSymbol };
+    const changed = previous.code !== next.code || previous.name !== next.name || (previous.officialSymbol || null) !== next.officialSymbol;
+    if (!changed) {
+      return { message: 'No changes to save.', organization: { id: org.id, code: org.code, name: org.name, officialSymbol: org.officialSymbol, status: org.status } };
+    }
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const organization = await tx.organization.update({
+        where: { id: partyId },
+        data: { code, name, officialSymbol },
+      });
+      await tx.auditLog.create({
+        data: {
+          userId: currentSuperAdminId,
+          organizationId: partyId,
+          action: 'ORGANIZATION_UPDATED',
+          entityType: 'Organization',
+          entityId: partyId,
+          metadata: { previous, updated: next },
+        },
+      });
+      return organization;
+    });
+    return {
+      message: `Political party '${updated.name}' updated.`,
+      organization: {
+        id: updated.id,
+        code: updated.code,
+        name: updated.name,
+        officialSymbol: updated.officialSymbol,
+        status: updated.status,
+      },
+    };
   }
 
   async updatePartyStatus(partyId: string, dto: UpdatePartyStatusDto, currentSuperAdminId: string) {

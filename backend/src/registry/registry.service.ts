@@ -475,6 +475,101 @@ export class RegistryService {
       constituencyCount: row._count.constituencies,
     })));
   }
+  private catalogCode(code: string) {
+    const cleaned = code.trim().toUpperCase();
+    if (!/^[A-Z0-9_-]+$/.test(cleaned) || cleaned.length > 16) {
+      throw new BadRequestException("Code must use letters, numbers, hyphens, or underscores.");
+    }
+    return cleaned;
+  }
+  private catalogName(name: string, label: string) {
+    const cleaned = name.trim().replace(/\s+/g, " ");
+    if (!cleaned) throw new BadRequestException(`${label} is required.`);
+    if (cleaned.length > 120) throw new BadRequestException(`${label} must be 120 characters or fewer.`);
+    return cleaned;
+  }
+  private catalogDescription(value?: string | null) {
+    if (value === undefined) return undefined;
+    const cleaned = value.trim().replace(/\s+/g, " ");
+    return cleaned || null;
+  }
+  private async catalogTaken(
+    tx: Tx,
+    model: "electionCategory" | "assemblyBody",
+    code: string,
+    name: string,
+    id?: string,
+  ) {
+    const rows = model === "electionCategory"
+      ? await tx.electionCategory.findMany({ select: { id: true, code: true, name: true } })
+      : await tx.assemblyBody.findMany({ select: { id: true, code: true, name: true } });
+    const others = rows.filter((row) => row.id !== id);
+    if (others.some((row) => row.code.toLowerCase() === code.toLowerCase())) {
+      throw new ConflictException("This code is already in use.");
+    }
+    if (others.some((row) => row.name.toLowerCase() === name.toLowerCase())) {
+      throw new ConflictException("This name is already in use.");
+    }
+  }
+  createCategory(actor: Actor, input: { code: string; name: string; description?: string }) {
+    const code = this.catalogCode(input.code);
+    const name = this.catalogName(input.name, "Category name");
+    const description = this.catalogDescription(input.description) ?? null;
+    return this.write(actor, "ELECTION_CATEGORY_CREATED", "ElectionCategory", async (tx) => {
+      await this.catalogTaken(tx, "electionCategory", code, name);
+      return tx.electionCategory.create({ data: { code, name, description } });
+    }, { code, name });
+  }
+  updateCategory(actor: Actor, id: string, input: { code?: string; name?: string; description?: string }) {
+    const code = input.code === undefined ? undefined : this.catalogCode(input.code);
+    const name = input.name === undefined ? undefined : this.catalogName(input.name, "Category name");
+    const description = this.catalogDescription(input.description);
+    return this.write(actor, "ELECTION_CATEGORY_UPDATED", "ElectionCategory", async (tx) => {
+      const current = await tx.electionCategory.findUnique({ where: { id }, include: { _count: { select: { elections: true } } } });
+      if (!current) throw new NotFoundException("Election category was not found.");
+      const nextCode = code ?? current.code;
+      const nextName = name ?? current.name;
+      if (nextCode !== current.code && current._count.elections) {
+        throw new ConflictException("This code is linked to an election and cannot be changed.");
+      }
+      await this.catalogTaken(tx, "electionCategory", nextCode, nextName, id);
+      return tx.electionCategory.update({
+        where: { id },
+        data: { code: nextCode, name: nextName, ...(description !== undefined ? { description } : {}) },
+      });
+    }, { code: code ?? null, name: name ?? null });
+  }
+  createAssembly(actor: Actor, input: { code: string; name: string; description?: string }) {
+    const code = this.catalogCode(input.code);
+    const name = this.catalogName(input.name, "Assembly name");
+    const description = this.catalogDescription(input.description) ?? null;
+    return this.write(actor, "ASSEMBLY_BODY_CREATED", "AssemblyBody", async (tx) => {
+      await this.catalogTaken(tx, "assemblyBody", code, name);
+      return tx.assemblyBody.create({ data: { code, name, description } });
+    }, { code, name });
+  }
+  updateAssembly(actor: Actor, id: string, input: { code?: string; name?: string; description?: string }) {
+    const code = input.code === undefined ? undefined : this.catalogCode(input.code);
+    const name = input.name === undefined ? undefined : this.catalogName(input.name, "Assembly name");
+    const description = this.catalogDescription(input.description);
+    return this.write(actor, "ASSEMBLY_BODY_UPDATED", "AssemblyBody", async (tx) => {
+      const current = await tx.assemblyBody.findUnique({
+        where: { id },
+        include: { _count: { select: { elections: true, constituencies: true } } },
+      });
+      if (!current) throw new NotFoundException("Assembly type was not found.");
+      const nextCode = code ?? current.code;
+      const nextName = name ?? current.name;
+      if (nextCode !== current.code && (current._count.elections || current._count.constituencies)) {
+        throw new ConflictException("This code is linked to an election or constituency and cannot be changed.");
+      }
+      await this.catalogTaken(tx, "assemblyBody", nextCode, nextName, id);
+      return tx.assemblyBody.update({
+        where: { id },
+        data: { code: nextCode, name: nextName, ...(description !== undefined ? { description } : {}) },
+      });
+    }, { code: code ?? null, name: name ?? null });
+  }
   electionTypes() {
     return this.db.electionTypeCatalog.findMany({
       orderBy: [{ name: "asc" }, { id: "asc" }],

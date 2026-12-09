@@ -33,6 +33,7 @@ const ACTION_LABELS: Record<string, string> = {
   CONTESTANT_ROSTER_REOPENED: 'Ballot list returned to draft',
   CONTESTANT_ROSTER_LOCKED: 'Ballot list locked',
   ELECTION_UPDATED: 'Election updated',
+  ORGANIZATION_UPDATED: 'Political party updated',
   ELECTION_REOPENED: 'Election reopened',
 };
 
@@ -206,6 +207,12 @@ export class AuditQueryService {
       const previous = typeof data.previousStatus === 'string' ? data.previousStatus.replace(/_/g, ' ') : 'closed';
       const reason = typeof data.reason === 'string' ? data.reason : '';
       return `Reopened from ${previous} to Open. Reason: ${reason}`;
+    }
+    if (action === 'ORGANIZATION_UPDATED' && data.previous && data.updated && typeof data.previous === 'object' && typeof data.updated === 'object') {
+      const previous = data.previous as { name?: string; code?: string; officialSymbol?: string | null };
+      const updated = data.updated as { name?: string; code?: string; officialSymbol?: string | null };
+      const symbol = updated.officialSymbol ? ` Symbol: ${updated.officialSymbol}.` : '';
+      return `Updated from “${previous.name || 'party'}” (${previous.code || '—'}) to “${updated.name || 'party'}” (${updated.code || '—'}).${symbol}`;
     }
     if (action === 'ELECTION_UPDATED' && data.previous && data.updated && typeof data.previous === 'object' && typeof data.updated === 'object') {
       const previous = data.previous as { title?: string; category?: string | null; assemblies?: string[] };

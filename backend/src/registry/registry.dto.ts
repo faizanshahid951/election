@@ -29,6 +29,26 @@ export class ElectionTypeEdit {
   @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/\S/) @MaxLength(80) name?: string;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() active?: boolean;
 }
+export class CatalogRecordInput {
+  @ApiProperty() @IsString() @Matches(/^[A-Za-z0-9_-]+$/) @MaxLength(16) code: string;
+  @ApiProperty() @IsString() @Matches(/\S/) @MaxLength(120) name: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+}
+export class CatalogRecordEdit {
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/^[A-Za-z0-9_-]+$/) @MaxLength(16) code?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @Matches(/\S/) @MaxLength(120) name?: string;
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsString()
+  @MaxLength(500)
+  description?: string;
+}
 export class ElectionInput {
   @ApiProperty() @IsString() @Matches(/\S/) title: string;
   @ApiPropertyOptional({ type: [String] })

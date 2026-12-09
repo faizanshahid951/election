@@ -59,6 +59,7 @@ export function SuperAdminPortal({
   const [busyId, setBusyId] = useState<string | null>(null);
   const [resendId, setResendId] = useState<string | null>(null);
   const [addingAdmin, setAddingAdmin] = useState(false);
+  const [editingParty, setEditingParty] = useState(false);
   const [adminName, setAdminName] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPhone, setAdminPhone] = useState("");
@@ -86,6 +87,7 @@ export function SuperAdminPortal({
 
   useEffect(() => {
     setAddingAdmin(false);
+    setEditingParty(false);
     setAdminName("");
     setAdminEmail("");
     setAdminPhone("");
@@ -101,6 +103,7 @@ export function SuperAdminPortal({
   }, [detailRequested, parties, selectedPartyId, selectedUserId]);
 
   const closeDrawer = useCallback(() => {
+    setEditingParty(false);
     setAddingAdmin(false);
     setAdminName("");
     setAdminEmail("");
@@ -110,14 +113,18 @@ export function SuperAdminPortal({
   }, [navigate]);
 
   useEffect(() => {
-    if (!adding && !detailRequested) return;
+    if (!adding && !detailRequested && !editingParty) return;
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
+      if (editingParty) {
+        setEditingParty(false);
+        return;
+      }
       closeDrawer();
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [adding, closeDrawer, detailRequested]);
+  }, [adding, closeDrawer, detailRequested, editingParty]);
 
   const filteredParties = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -349,14 +356,19 @@ export function SuperAdminPortal({
                       </dd>
                     </div>
                   </dl>
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={busyId === drawerParty.id}
-                    onClick={() => handleToggleStatus(drawerParty.id, drawerParty.status)}
-                  >
-                    {busyId === drawerParty.id ? "Updating…" : drawerParty.status === "ACTIVE" ? "Suspend" : "Activate"}
-                  </button>
+                  <div className="party-detail-actions">
+                    <button type="button" className="button secondary" onClick={() => setEditingParty(true)}>
+                      Edit
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={busyId === drawerParty.id}
+                      onClick={() => handleToggleStatus(drawerParty.id, drawerParty.status)}
+                    >
+                      {busyId === drawerParty.id ? "Updating…" : drawerParty.status === "ACTIVE" ? "Suspend" : "Activate"}
+                    </button>
+                  </div>
                   <div className="party-detail-admins-head">
                     <h3 id="party-admins">Party admins</h3>
                     <button
@@ -419,6 +431,29 @@ export function SuperAdminPortal({
                 </>
               ) : null}
             </div>
+          </aside>
+        </div>
+      ) : null}
+
+      {editingParty && drawerParty ? (
+        <div className="agent-drawer-layer">
+          <button type="button" className="agent-drawer-scrim" aria-label="Close edit party" onClick={() => setEditingParty(false)} />
+          <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-party-title">
+            <header className="agent-drawer-head">
+              <h2 id="edit-party-title">Edit party</h2>
+              <button type="button" className="button secondary" onClick={() => setEditingParty(false)}>
+                Close
+              </button>
+            </header>
+            <AddPartyForm
+              key={drawerParty.id}
+              party={drawerParty}
+              notify={notify}
+              onCreated={() => {
+                setEditingParty(false);
+                void fetchData();
+              }}
+            />
           </aside>
         </div>
       ) : null}
