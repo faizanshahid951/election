@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsEmail, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsEmail, IsInt, IsNotEmpty, IsOptional, IsString, IsUUID, ValidateIf, ValidateNested } from 'class-validator';
 
 export class ApproveCandidateDto {
   @IsString()
@@ -156,6 +156,10 @@ export class CandidateImportCorrectionDto {
   @IsOptional()
   @IsString()
   constituencyCode?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  remove?: boolean;
 }
 
 export class ConfirmCandidateImportDto {

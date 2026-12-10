@@ -78,7 +78,7 @@ async function main() {
     const national = await catalogType(prisma, 'National Assembly');
     const provincial = await catalogType(prisma, 'Provincial Assembly');
     const election = await axios.post(`${baseURL}/elections`, {
-      title: `Access Election ${suffix}`, typeIds: [national.id, provincial.id], date: '2026-12-01', isSynthetic: true,
+      title: `Access Election ${suffix}`, code: `ELA${suffix}`, typeIds: [national.id, provincial.id], date: '2026-12-01', isSynthetic: true,
     }, { headers });
     createdElectionIds.push(election.data.id);
     await axios.patch(`${baseURL}/elections/${election.data.id}/status`, { status: 'SCHEDULED' }, { headers });

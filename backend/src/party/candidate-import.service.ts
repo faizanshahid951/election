@@ -132,7 +132,7 @@ export class CandidateImportService {
     emails: { row: number; email: string }[] | undefined,
     idempotencyKey: string | undefined,
     meta: { ip?: string; ua?: string },
-    corrections: { row: number; fullName?: string; partyName?: string; symbol?: string; constituencyCode?: string }[] = [],
+    corrections: { row: number; fullName?: string; partyName?: string; symbol?: string; constituencyCode?: string; remove?: boolean }[] = [],
   ) {
     this.assertEnabled();
     if (!organizationId) throw new ForbiddenException('Organization scope is required.');
@@ -483,10 +483,11 @@ export class CandidateImportService {
 
   private applyCandidateCorrections(
     rawRows: RawCandidateRow[],
-    corrections: { row: number; fullName?: string; partyName?: string; symbol?: string; constituencyCode?: string }[],
+    corrections: { row: number; fullName?: string; partyName?: string; symbol?: string; constituencyCode?: string; remove?: boolean }[],
   ) {
-    const byRow = new Map(corrections.map((item) => [item.row, item]));
-    return rawRows.map((row) => {
+    const removed = new Set(corrections.filter((item) => item.remove).map((item) => item.row));
+    const byRow = new Map(corrections.filter((item) => !item.remove).map((item) => [item.row, item]));
+    const kept = rawRows.filter((row) => !removed.has(row.number)).map((row) => {
       const fix = byRow.get(row.number);
       if (!fix) return row;
       const uncertain = new Set(row.uncertain || []);
@@ -510,6 +511,21 @@ export class CandidateImportService {
       next.uncertain = [...uncertain];
       return next;
     });
+    const added = corrections.flatMap((item) => {
+      if (item.remove || rawRows.some((row) => row.number === item.row) || !item.fullName?.trim()) return [];
+      return [{
+        number: item.row,
+        fullName: item.fullName.trim(),
+        email: "",
+        phone: "",
+        partyName: item.partyName?.trim() || "",
+        symbol: item.symbol?.trim() || "",
+        electionCode: "",
+        constituencyCode: item.constituencyCode?.trim() || "",
+        format: "template" as const,
+      }];
+    });
+    return [...kept, ...added];
   }
 
   private async review(

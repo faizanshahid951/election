@@ -91,7 +91,7 @@ async function main() {
       overview.status === 200 && Array.isArray(overview.data.contests) && overview.data.contests.length === 0 && (overview.data.kpis || []).some((row: { label: string }) => row.label === 'Elections'),
     );
     record('Super Admin keeps the audit log', audit.status === 200 && Array.isArray(audit.data.rows));
-    const election = await axios.post(`${baseURL}/elections`, { title: `Access Election ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true }, { headers: saHeaders });
+    const election = await axios.post(`${baseURL}/elections`, { title: `Access Election ${suffix}`, code: `ELA${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true }, { headers: saHeaders });
     await axios.patch(`${baseURL}/elections/${election.data.id}/status`, { status: 'SCHEDULED' }, { headers: saHeaders });
     await axios.patch(`${baseURL}/elections/${election.data.id}/status`, { status: 'POLLING_ACTIVE' }, { headers: saHeaders });
     const seat = await axios.post(`${baseURL}/constituencies`, { electionId: election.data.id, code: `NA-P${suffix}`, name: 'Access Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 1000 }, { headers: saHeaders });

@@ -17,6 +17,7 @@ import { TEMP_PASSWORD_HOURS } from '../auth/temp-password';
 import { hashSecret, newSetupSecret } from '../auth/token-hash';
 import { allocateUsername } from '../auth/username';
 import { CreateAgentDto, InviteAgentDto } from './dto/agent.dto';
+import { ContestantPublicationService } from '../party/contestant-publication.service';
 import { AccountStatus, RegistrationStatus, ResultReportKind, UserRole } from '@prisma/client';
 
 @Injectable()
@@ -27,6 +28,7 @@ export class AgentService {
     private prisma: PrismaService,
     private mail: MailService,
     private config: ConfigService,
+    private publication: ContestantPublicationService,
   ) {}
 
   private isCandidateCreateAgentEnabled() {
@@ -463,31 +465,54 @@ export class AgentService {
     });
   }
 
-  async getMyAgentAssignment(agentUserId: string) {
+  async getMyAgentAssignment(user: { id: string; organizationId: string | null }) {
+    if (!user.organizationId) {
+      throw new NotFoundException('No active polling station assignment found for this agent account.');
+    }
     const assignment = await this.prisma.pollingAgentAssignment.findFirst({
       where: {
-        userId: agentUserId,
+        userId: user.id,
+        organizationId: user.organizationId,
         status: AccountStatus.ACTIVE,
       },
-      include: {
-        pollingStation: true,
+      select: {
+        id: true,
+        contestId: true,
+        pollingStationId: true,
+        isPrimary: true,
+        status: true,
+        pollingStation: {
+          select: { id: true, name: true, stationNumber: true, area: true, registeredVoters: true },
+        },
         contest: {
-          include: {
-            constituency: true,
-            candidates: {
-              orderBy: { ballotNumber: 'asc' },
+          select: {
+            id: true,
+            contestTitle: true,
+            constituency: {
+              select: {
+                code: true,
+                name: true,
+                electionType: { select: { name: true } },
+                election: { select: { title: true, status: true } },
+              },
             },
           },
         },
-        organization: true,
       },
+      orderBy: { createdAt: 'asc' },
     });
 
     if (!assignment) {
       throw new NotFoundException('No active polling station assignment found for this agent account.');
     }
 
-    return assignment;
+    return {
+      ...assignment,
+      contest: {
+        ...assignment.contest,
+        candidates: await this.publication.contestantsForAgent(user, assignment.contestId),
+      },
+    };
   }
 
   async listRegistrationRequests(user: any) {

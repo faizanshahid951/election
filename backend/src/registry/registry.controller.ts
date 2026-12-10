@@ -39,6 +39,7 @@ import {
   SeatBatchInput,
   SeatEdit,
   SeatInput,
+  ImportConfirmDto,
 } from "./registry.dto";
 
 @ApiTags("Election management")
@@ -60,14 +61,20 @@ export class RegistryController {
 
   @Post("imports/:module/preview")
   @Roles("SUPER_ADMIN", "PARTY_ADMIN")
-  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), limits: { fileSize: 30 * 1024 * 1024 } }))
   preview(@CurrentUser() user, @Param("module") module: string, @UploadedFile() file: { originalname: string; buffer: Buffer }) {
     return this.bulk.preview(user, module, file);
   }
 
+  @Post("imports/:module/confirm")
+  @Roles("SUPER_ADMIN", "PARTY_ADMIN")
+  confirmRows(@CurrentUser() user, @Param("module") module: string, @Body() body: ImportConfirmDto) {
+    return this.bulk.confirmRows(user, module, body.rows as Record<string, string>[], body.officialTotal);
+  }
+
   @Post("imports/:module")
   @Roles("SUPER_ADMIN", "PARTY_ADMIN")
-  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), limits: { fileSize: 8 * 1024 * 1024 } }))
+  @UseInterceptors(FileInterceptor("file", { storage: memoryStorage(), limits: { fileSize: 30 * 1024 * 1024 } }))
   commit(@CurrentUser() user, @Param("module") module: string, @UploadedFile() file: { originalname: string; buffer: Buffer }) {
     return this.bulk.commit(user, module, file);
   }

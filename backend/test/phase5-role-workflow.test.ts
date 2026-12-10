@@ -77,7 +77,7 @@ async function main() {
     const sa = await login(baseURL, process.env.SUPER_ADMIN_EMAIL || 'superadmin@electioncommand.internal', password);
     const saHeaders = { Authorization: `Bearer ${sa}` };
     const election = await axios.post(`${baseURL}/elections`, {
-      title: `Role Election ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true,
+      title: `Role Election ${suffix}`, code: `ELR${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true,
     }, { headers: saHeaders });
     await axios.patch(`${baseURL}/elections/${election.data.id}/status`, { status: 'SCHEDULED' }, { headers: saHeaders });
     await axios.patch(`${baseURL}/elections/${election.data.id}/status`, { status: 'POLLING_ACTIVE' }, { headers: saHeaders });

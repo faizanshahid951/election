@@ -6,6 +6,7 @@ import { Icon } from "./Icon";
 import { watchContests } from "./liveResults";
 import { liveVoteTotals, performanceStanding } from "./candidateOverviewMath";
 import { GeographicReporting } from "./GeographicReporting";
+import { StationOverview } from "./StationOverview";
 import { stationCandidatePlace, stationSort, type StationRow } from "./stationTiles";
 
 export type ComparisonRow = {
@@ -278,6 +279,28 @@ function rankLabel(votes: number | null, rows: { votes: number | null }[]) {
   const ten = place % 10;
   const suffix = hundred >= 11 && hundred <= 13 ? "th" : ten === 1 ? "st" : ten === 2 ? "nd" : ten === 3 ? "rd" : "th";
   return `${tied ? "=" : ""}${place}${suffix}`;
+}
+
+function aggregateContestants(stations: PartyStation[] | null) {
+  if (!stations) return null;
+  const totals = new Map<string, ReportedContestant>();
+  for (const station of stations) {
+    if (station.reportingStatus !== "reported") continue;
+    const seen = new Set<string>();
+    for (const entry of station.contestants || []) {
+      if (!entry.contestantId || seen.has(entry.contestantId) || entry.votes === null) continue;
+      seen.add(entry.contestantId);
+      const current = totals.get(entry.contestantId);
+      if (!current) totals.set(entry.contestantId, { ...entry, votes: entry.votes });
+      else current.votes = (current.votes || 0) + entry.votes;
+    }
+  }
+  return [...totals.values()].sort((left, right) => {
+    if (left.votes === null && right.votes === null) return left.name.localeCompare(right.name);
+    if (left.votes === null) return 1;
+    if (right.votes === null) return -1;
+    return right.votes - left.votes || left.name.localeCompare(right.name);
+  });
 }
 
 function stationFromParty(row: PartyStation, halqa: string): StationRow {
@@ -787,6 +810,10 @@ export function PartyHalqaMap({
   const selectedTotal = selectedContestants.some((row) => row.votes !== null)
     ? selectedContestants.reduce((total, row) => total + (row.votes || 0), 0)
     : null;
+  const constituencyContestants = aggregateContestants(partyStations);
+  const constituencyTotal = constituencyContestants?.some((row) => row.votes !== null)
+    ? constituencyContestants.reduce((total, row) => total + (row.votes || 0), 0)
+    : null;
 
   const stationFiles = selected?.partyStation?.evidenceFiles || [];
   const canVerify = selected?.partyStation?.countingStatus === "COMPLETED" && stationFiles.length > 0 && Boolean(selected.partyStation.reviewSubmissionId);
@@ -977,6 +1004,16 @@ export function PartyHalqaMap({
             </div>
           </section>
 
+          <StationOverview
+            contests={scoped
+              .filter((row) => candidateActive === "all" || (row.candidateProfileId || row.candidateName) === candidateActive)
+              .map((row) => ({ contestId: row.contestId, code: row.code, name: row.halqaName }))}
+            onOpen={(contestId, stationId) => {
+              setOpenId(contestId);
+              setOpenStationId(stationId);
+            }}
+          />
+
           <section className="party-command-panels">
             <article className="party-command-panel" aria-label={text.reporting}>
               <h2>{text.reporting}</h2>
@@ -1131,6 +1168,21 @@ export function PartyHalqaMap({
                     </article>
                     <article><span>{marginLabel}</span><strong>{marginValue}</strong></article>
                     <article><span>{text.totalReported}</span><strong>{countLabel(summary?.totalVotes)}</strong></article>
+                  </section>
+                  <section className="halqa-station-detail" aria-label={text.contestants}>
+                    <h4>{text.contestants}</h4>
+                    {constituencyContestants !== null && constituencyContestants.length === 0 ? <p className="cand-drawer-note">{text.noContestants}</p> : null}
+                    {constituencyContestants?.map((row) => (
+                      <div className={`halqa-contestant ${row.isOwn ? "is-own" : ""}`} key={row.contestantId}>
+                        <strong>{rankLabel(row.votes, constituencyContestants)}</strong>
+                        <span>
+                          <b>{row.name}</b>
+                          {row.party ? <small>{row.party}</small> : null}
+                        </span>
+                        <em>{countLabel(row.votes)} · {percentLabel(row.votes || 0, row.votes === null || constituencyTotal === null ? 0 : constituencyTotal)}</em>
+                      </div>
+                    ))}
+                    {constituencyContestants !== null ? <p className="halqa-station-total"><span>{text.stationTotal}</span><strong>{countLabel(constituencyTotal)}</strong></p> : null}
                   </section>
                   <section className="halqa-progress" aria-label={text.reporting}>
                     <div>

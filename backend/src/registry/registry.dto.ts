@@ -51,6 +51,12 @@ export class CatalogRecordEdit {
 }
 export class ElectionInput {
   @ApiProperty() @IsString() @Matches(/\S/) title: string;
+  @ApiProperty()
+  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value))
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]+$/)
+  @MaxLength(32)
+  code: string;
   @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
@@ -148,4 +154,55 @@ export class RegistryQuery {
   @ApiPropertyOptional() @IsOptional() @IsString() electionType?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() province?: string;
   @ApiPropertyOptional() @IsOptional() @IsString() district?: string;
+}
+
+class ImportConfirmRowDto {
+  @IsOptional() @IsString() type_code?: string;
+  @IsOptional() @IsString() type_name?: string;
+  @IsOptional() @IsString() description?: string;
+  @IsOptional() @IsString() category_code?: string;
+  @IsOptional() @IsString() category_name?: string;
+  @IsOptional() @IsString() assembly_code?: string;
+  @IsOptional() @IsString() assembly_name?: string;
+  @IsOptional() @IsString() party_code?: string;
+  @IsOptional() @IsString() short_name?: string;
+  @IsOptional() @IsString() full_name?: string;
+  @IsOptional() @IsString() election_symbol?: string;
+  @IsOptional() @IsString() party_head?: string;
+  @IsOptional() @IsString() election_code?: string;
+  @IsOptional() @IsString() title?: string;
+  @IsOptional() @IsString() election_category?: string;
+  @IsOptional() @IsString() election_date?: string;
+  @IsOptional() @IsString() year?: string;
+  @IsOptional() @IsString() status?: string;
+  @IsOptional() @IsString() constituency_code?: string;
+  @IsOptional() @IsString() constituency_name?: string;
+  @IsOptional() @IsString() province?: string;
+  @IsOptional() @IsString() district?: string;
+  @IsOptional() @IsString() male_registered_voters?: string;
+  @IsOptional() @IsString() female_registered_voters?: string;
+  @IsOptional() @IsString() registered_voters?: string;
+  @IsOptional() @IsString() extent_of_constituency?: string;
+  @IsOptional() @IsString() station_no?: string;
+  @IsOptional() @IsString() station_name?: string;
+  @IsOptional() @IsString() gender_type?: string;
+  @IsOptional() @IsString() male_voters?: string;
+  @IsOptional() @IsString() female_voters?: string;
+  @IsOptional() @IsString() total_assigned_voters?: string;
+  @IsOptional() @IsString() candidate_name?: string;
+  @IsOptional() @IsString() valid_votes?: string;
+  @IsOptional() @IsString() position?: string;
+}
+
+export class ImportConfirmDto {
+  @IsArray()
+  @ArrayMaxSize(5000)
+  @ValidateNested({ each: true })
+  @Type(() => ImportConfirmRowDto)
+  rows: ImportConfirmRowDto[];
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  officialTotal?: number | null;
 }

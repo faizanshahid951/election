@@ -9,7 +9,7 @@ export {};
 const prisma = new PrismaClient();
 const baseURL = "http://localhost:3000";
 const stamp = Date.now().toString(36);
-const code = `EL-REOPEN-${stamp}`.slice(0, 40);
+const code = `EL-REOPEN-${stamp}`.slice(0, 32);
 let electionId = "";
 let concludedId = "";
 
@@ -70,6 +70,7 @@ async function main() {
     `${baseURL}/elections`,
     {
       title: `Reopen probe ${stamp}`,
+      code,
       date: "2026-12-20",
       description: "Probe description",
       typeIds: [national.id, other.id],
@@ -267,7 +268,7 @@ async function main() {
 
   const concluded = await axios.post(
     `${baseURL}/elections`,
-    { title: `Concluded probe ${stamp}`, date: "2026-12-22", description: "Concluded probe", typeIds: [national.id] },
+    { title: `Concluded probe ${stamp}`, code: `EL-CONC-${stamp}`.slice(0, 32), date: "2026-12-22", description: "Concluded probe", typeIds: [national.id] },
     { headers, validateStatus: () => true },
   );
   assert.strictEqual(concluded.status, 201, text(concluded.data));

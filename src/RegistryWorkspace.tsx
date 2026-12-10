@@ -234,6 +234,7 @@ function ElectionFormDrawer({
   const { notify } = useShell();
   const titleRef = useRef<HTMLInputElement>(null);
   const [title, setTitle] = useState(election?.title || "");
+  const [code, setCode] = useState(election?.code || "");
   const [description, setDescription] = useState(election?.description || "");
   const [date, setDate] = useState(election?.date.slice(0, 10) || "");
   const [categories, setCategories] = useState<CatalogChoice[]>([]);
@@ -288,6 +289,9 @@ function ElectionFormDrawer({
     if (busy) return;
     const problems: Record<string, string> = {};
     if (!title.trim()) problems.title = "Election title is required.";
+    const electionCode = code.trim();
+    if (!electionCode) problems.code = "Election code is required.";
+    else if (!/^[A-Za-z0-9_-]+$/.test(electionCode) || electionCode.length > 32) problems.code = "Use letters, numbers, hyphens, or underscores, up to 32 characters.";
     if (!date) problems.date = "Election date is required.";
     if (description.trim().length > 2000) problems.description = "Description must be 2000 characters or less.";
     if (!categoryCode) problems.category = "Election category is required.";
@@ -296,7 +300,7 @@ function ElectionFormDrawer({
     if (Object.keys(problems).length) return;
     setBusy(true);
     setError("");
-    const body = { title: title.trim(), date, description: description.trim(), categoryCode, assemblyCodes: selected };
+    const body = { title: title.trim(), code: electionCode, date, description: description.trim(), categoryCode, assemblyCodes: selected };
     try {
       if (election) await api.patch("/elections/" + election.id, body);
       else await api.post("/elections", body);
@@ -348,11 +352,21 @@ function ElectionFormDrawer({
             />
             {fieldErrors.date ? <span className="field-error" id="election-date-error">{fieldErrors.date}</span> : null}
           </label>
-          {election?.code ? (
-            <p className="election-code-note">
-              Election code <strong>{election.code}</strong>
-            </p>
-          ) : null}
+          <label htmlFor="election-code">
+            Election code
+            <input
+              id="election-code"
+              name="code"
+              value={code}
+              placeholder="Enter the election code"
+              required
+              maxLength={32}
+              aria-invalid={Boolean(fieldErrors.code)}
+              aria-describedby={fieldErrors.code ? "election-code-error" : undefined}
+              onChange={(event) => setCode(event.target.value)}
+            />
+            {fieldErrors.code ? <span className="field-error" id="election-code-error">{fieldErrors.code}</span> : null}
+          </label>
           <label htmlFor="election-description">
             Description
             <textarea

@@ -109,7 +109,7 @@ async function main() {
     const headers = { Authorization: `Bearer ${superLogin.data.accessToken}` };
     const overviewData = await axios.get(`${baseURL}/results/command-overview`, { headers });
     record('Overview data includes setup counts', (overviewData.data.kpis || []).some((row: { label: string }) => row.label === 'Elections'));
-    const election = await axios.post(`${baseURL}/elections`, { title: `Nav Election ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true }, { headers });
+    const election = await axios.post(`${baseURL}/elections`, { title: `Nav Election ${suffix}`, code: `ELN${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true }, { headers });
     const seat = await axios.post(`${baseURL}/constituencies`, { electionId: election.data.id, code: `NA-N${suffix}`, name: 'Nav Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000 }, { headers });
     const contest = await prisma.electionContest.findFirst({ where: { constituencyId: seat.data.id } });
     record('A constituency still creates its contest', contest?.contestTitle === `Nav Election ${suffix} - NA-N${suffix}`);

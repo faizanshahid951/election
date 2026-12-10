@@ -120,6 +120,63 @@ function halqaText(seat: CandidateSeat) {
   return seat.code || seat.name || "No halqa";
 }
 
+function assemblyCode(name: string) {
+  const trimmed = name.trim();
+  if (!trimmed) return "";
+  if (/^[A-Za-z0-9_-]{1,6}$/.test(trimmed)) return trimmed.toUpperCase();
+  const lower = trimmed.toLowerCase();
+  if (lower.includes("ajk")) return "AJK";
+  if (lower.includes("gilgit")) return "GB";
+  if (lower.includes("local government")) return "LG";
+  if (lower.includes("national assembly")) return "NA";
+  if (
+    lower.includes("provincial") ||
+    lower.includes("punjab") ||
+    lower.includes("sindh") ||
+    lower.includes("kpk") ||
+    lower.includes("khyber") ||
+    lower.includes("balochistan")
+  ) {
+    return "PA";
+  }
+  return trimmed;
+}
+
+function assembliesOf(seats: CandidateSeat[]) {
+  const seen = new Set<string>();
+  const items: { id: string; code: string; name: string }[] = [];
+  for (const seat of seats) {
+    const id = seat.electionTypeId || seat.electionTypeName;
+    if (!id || seen.has(id)) continue;
+    seen.add(id);
+    const name = seat.electionTypeName || "Assembly";
+    items.push({ id, code: assemblyCode(name) || name, name });
+  }
+  return items;
+}
+
+function halqaCount(count: number) {
+  return count === 1 ? "1 Halqa" : `${count} Halqas`;
+}
+
+function EyeIcon() {
+  return (
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
+  );
+}
+
+function PencilIcon() {
+  return (
+    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
+    </svg>
+  );
+}
+
 function stationLabel(station?: { stationNumber?: string; name?: string } | null) {
   const name = station?.name?.trim();
   const number = station?.stationNumber?.trim();
@@ -153,6 +210,7 @@ export function PartyCandidateDirectory({
   const [importing, setImporting] = useState(false);
   const [editing, setEditing] = useState<PartyCandidate | null>(null);
   const [resendId, setResendId] = useState<string | null>(null);
+  const [openHalqas, setOpenHalqas] = useState<Set<string>>(() => new Set());
   const [agents, setAgents] = useState<AgentAssignment[]>([]);
   const [agentsError, setAgentsError] = useState("");
   const [agentsLoading, setAgentsLoading] = useState(false);
@@ -291,6 +349,15 @@ export function PartyCandidateDirectory({
     setPage(1);
   }
 
+  function toggleHalqas(id: string) {
+    setOpenHalqas((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
   function openAdd() {
     setSelected(null);
     setAdding(true);
@@ -412,41 +479,103 @@ export function PartyCandidateDirectory({
             <span>Candidate</span>
             <span>Election</span>
             <span>Assembly</span>
-            <span>Halqa</span>
+            <span>Halqas</span>
             <span>Status</span>
             <span />
           </div>
           <ul className="party-candidate-list">
             {pageRows.map((row) => {
               const rowStatus = setupStatus(row.user.status);
+              const seats = seatsOf(row);
+              const elections = unique(seats.map((seat) => seat.electionTitle));
+              const assemblies = assembliesOf(seats);
+              const open = openHalqas.has(row.id);
+              const preview = seats.slice(0, 2);
               return (
-                <li key={row.id}>
-                  <div>
-                    <strong>{row.user.fullName}</strong>
-                    <span>{row.user.email}</span>
+                <li key={row.id} className={open ? "is-open" : undefined}>
+                  <div className="party-candidate-row">
+                    <div className="party-candidate-person">
+                      <strong>{row.user.fullName}</strong>
+                      <span title={row.user.email}>{row.user.email}</span>
+                    </div>
+                    <div className="party-candidate-election" title={elections.join("\n") || undefined}>
+                      {elections.length ? elections.join(", ") : "No election"}
+                    </div>
+                    <div className="party-candidate-type">
+                      {assemblies.length ? (
+                        <span className="party-candidate-tags">
+                          {assemblies.map((assembly) => (
+                            <span key={assembly.id} className="party-candidate-tag" title={assembly.name}>
+                              {assembly.code}
+                            </span>
+                          ))}
+                        </span>
+                      ) : (
+                        <span>No election type</span>
+                      )}
+                    </div>
+                    <div className="party-candidate-halqa">
+                      {seats.length ? (
+                        <>
+                          <span className="party-candidate-tags">
+                            {preview.map((seat) => (
+                              <span key={seat.contestId} className="party-candidate-tag" title={halqaText(seat)}>
+                                {seat.code || seat.name || "Halqa"}
+                              </span>
+                            ))}
+                          </span>
+                          {seats.length > 2 ? (
+                            <button
+                              type="button"
+                              className="party-candidate-more"
+                              aria-expanded={open}
+                              onClick={() => toggleHalqas(row.id)}
+                            >
+                              +{seats.length - 2} more
+                            </button>
+                          ) : null}
+                          <span className="party-candidate-count">{halqaCount(seats.length)}</span>
+                        </>
+                      ) : (
+                        <span>No halqa</span>
+                      )}
+                    </div>
+                    <div className="party-candidate-status">
+                      <SetupBadge tone={rowStatus.tone}>{rowStatus.label}</SetupBadge>
+                    </div>
+                    <div className="party-candidate-row-actions">
+                      <button type="button" className="icon-button" title="View Details" aria-label="View Details" onClick={() => openDetails(row)}>
+                        <EyeIcon />
+                      </button>
+                      <button
+                        type="button"
+                        className="icon-button"
+                        title="Edit Candidate"
+                        aria-label="Edit Candidate"
+                        onClick={() => {
+                          setSelected(null);
+                          setAdding(false);
+                          setEditing(row);
+                        }}
+                      >
+                        <PencilIcon />
+                      </button>
+                    </div>
                   </div>
-                  <div className="party-candidate-election">{stacked(seatsOf(row).map((seat) => seat.electionTitle), "No election")}</div>
-                  <div className="party-candidate-type">{stacked(seatsOf(row).map((seat) => seat.electionTypeName), "No election type")}</div>
-                  <div className="party-candidate-halqa">{stacked(seatsOf(row).map(halqaText), "No halqa")}</div>
-                  <div className="party-candidate-status">
-                    <SetupBadge tone={rowStatus.tone}>{rowStatus.label}</SetupBadge>
-                  </div>
-                  <div className="party-candidate-row-actions">
-                    <button type="button" className="button secondary" onClick={() => openDetails(row)}>
-                      View Details
-                    </button>
-                    <button
-                      type="button"
-                      className="button secondary"
-                      onClick={() => {
-                        setSelected(null);
-                        setAdding(false);
-                        setEditing(row);
-                      }}
-                    >
-                      Edit
-                    </button>
-                  </div>
+                  {open ? (
+                    <div className="party-candidate-expand">
+                      <span className="party-candidate-tags">
+                        {seats.map((seat) => (
+                          <span key={seat.contestId} className="party-candidate-tag" title={halqaText(seat)}>
+                            {seat.code || seat.name || "Halqa"}
+                          </span>
+                        ))}
+                      </span>
+                      <button type="button" className="party-candidate-more" onClick={() => toggleHalqas(row.id)}>
+                        Show less
+                      </button>
+                    </div>
+                  ) : null}
                 </li>
               );
             })}

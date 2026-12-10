@@ -80,13 +80,13 @@ async function main() {
     const national = await catalogType(prisma, 'National Assembly');
     const legacy = await axios.post(
       `${baseURL}/elections`,
-      { title: `Legacy ${suffix}`, type: 'NATIONAL_ASSEMBLY', date: '2026-12-01', isSynthetic: true },
+      { title: `Legacy ${suffix}`, code: `ELL${suffix}`, type: 'NATIONAL_ASSEMBLY', date: '2026-12-01', isSynthetic: true },
       { headers, validateStatus: () => true },
     );
     record('The old election type enum is rejected', legacy.status === 400, `${legacy.status}`);
     const election = await axios.post(
       `${baseURL}/elections`,
-      { title: `Catalog ${suffix}`, typeIds: [national.id, custom.data.id], date: '2026-12-01', isSynthetic: true },
+      { title: `Catalog ${suffix}`, code: `ELC${suffix}`, typeIds: [national.id, custom.data.id], date: '2026-12-01', isSynthetic: true },
       { headers, validateStatus: () => true },
     );
     if (election.data?.id) createdElectionIds.push(election.data.id);
@@ -97,7 +97,7 @@ async function main() {
     record('An election stores every selected catalog type', election.status === 201 && names.join('|') === ['National Assembly', `Senate ${suffix}`].sort().join('|'), names.join('|'));
     const missing = await axios.post(
       `${baseURL}/elections`,
-      { title: `No type ${suffix}`, date: '2026-12-01', isSynthetic: true },
+      { title: `No type ${suffix}`, code: `ELN${suffix}`, date: '2026-12-01', isSynthetic: true },
       { headers, validateStatus: () => true },
     );
     record('An election requires at least one type', missing.status === 400, `${missing.status}`);

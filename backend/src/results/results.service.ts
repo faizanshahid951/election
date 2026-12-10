@@ -93,45 +93,57 @@ export class ResultsService {
   }
 
   async assignments(user: { id: string; organizationId: string }) {
-    return this.prisma.pollingAgentAssignment.findMany({
+    const rows = await this.prisma.pollingAgentAssignment.findMany({
       where: { userId: user.id, organizationId: user.organizationId, status: AccountStatus.ACTIVE },
-      include: {
-        pollingStation: true,
+      select: {
+        id: true,
+        contestId: true,
+        pollingStationId: true,
+        isPrimary: true,
+        status: true,
+        createdAt: true,
+        pollingStation: {
+          select: { id: true, name: true, stationNumber: true, area: true, registeredVoters: true },
+        },
         assignedByUser: {
           select: { id: true, fullName: true, role: true, candidateProfile: { select: { id: true } } },
         },
         contest: {
-          include: {
+          select: {
+            id: true,
+            contestTitle: true,
             constituency: {
-              include: {
-                electionType: { select: { id: true, name: true } },
+              select: {
+                code: true,
+                name: true,
+                electionType: { select: { name: true } },
                 election: {
-                  include: {
-                    typeSelections: { include: { electionType: { select: { id: true, name: true } } } },
+                  select: {
+                    title: true,
+                    status: true,
+                    typeSelections: { select: { electionType: { select: { name: true } } } },
                   },
                 },
               },
-            },
-            candidates: {
-              orderBy: { ballotNumber: 'asc' },
-              include: { candidateProfile: { select: { id: true, organizationId: true } } },
             },
           },
         },
       },
       orderBy: { createdAt: 'asc' },
     });
+    return Promise.all(
+      rows.map(async (row) => ({
+        ...row,
+        contest: {
+          ...row.contest,
+          candidates: await this.publication.contestantsForAgent(user, row.contestId),
+        },
+      })),
+    );
   }
 
   async ballot(user: { id: string; organizationId: string }, contestId: string) {
-    const assigned = await this.prisma.pollingAgentAssignment.findFirst({
-      where: { userId: user.id, organizationId: user.organizationId, contestId, status: AccountStatus.ACTIVE },
-    });
-    if (!assigned) throw new ForbiddenException('You are not assigned to this contest.');
-    return this.prisma.contestCandidate.findMany({
-      where: { contestId },
-      orderBy: { ballotNumber: 'asc' },
-    });
+    return this.publication.contestantsForAgent(user, contestId, { required: true });
   }
 
   async submit(user: any, dto: SubmitResultDto, meta: { ip?: string; ua?: string }) {

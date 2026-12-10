@@ -69,7 +69,7 @@ async function main() {
     const token = (await axios.post(`${baseURL}/auth/login`, { emailOrPhone: process.env.SUPER_ADMIN_EMAIL || 'superadmin@electioncommand.internal', password })).data.accessToken as string;
     const headers = { Authorization: `Bearer ${token}` };
     const election = await axios.post(`${baseURL}/elections`, {
-      title: `Setup Election ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true,
+      title: `Setup Election ${suffix}`, code: `ELP${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true,
     }, { headers });
     const code = `NA-S${suffix}`;
     const seat = await axios.post(`${baseURL}/constituencies`, {

@@ -495,7 +495,7 @@ export class ContestantRosterService {
     batchId: string,
     idempotencyKey: string | undefined,
     meta: { ip?: string; ua?: string },
-    corrections: { row: number; displayName?: string; partyName?: string; symbol?: string; ballotNumber?: string; constituencyCode?: string }[] = [],
+    corrections: { row: number; displayName?: string; partyName?: string; symbol?: string; ballotNumber?: string; constituencyCode?: string; remove?: boolean }[] = [],
   ) {
     const key = idempotencyKey?.trim() || null;
     if (key) {
@@ -636,10 +636,11 @@ export class ContestantRosterService {
 
   private applyContestantCorrections(
     rawRows: RawContestantRow[],
-    corrections: { row: number; displayName?: string; partyName?: string; symbol?: string; ballotNumber?: string; constituencyCode?: string }[],
+    corrections: { row: number; displayName?: string; partyName?: string; symbol?: string; ballotNumber?: string; constituencyCode?: string; remove?: boolean }[],
   ) {
-    const byRow = new Map(corrections.map((item) => [item.row, item]));
-    return rawRows.map((row) => {
+    const removed = new Set(corrections.filter((item) => item.remove).map((item) => item.row));
+    const byRow = new Map(corrections.filter((item) => !item.remove).map((item) => [item.row, item]));
+    const kept = rawRows.filter((row) => !removed.has(row.number)).map((row) => {
       const fix = byRow.get(row.number);
       if (!fix) return row;
       const uncertain = new Set(row.uncertain || []);
@@ -668,6 +669,21 @@ export class ContestantRosterService {
       next.uncertain = [...uncertain];
       return next;
     });
+    const added = corrections.flatMap((item) => {
+      if (item.remove || rawRows.some((row) => row.number === item.row) || !item.displayName?.trim()) return [];
+      return [{
+        number: item.row,
+        displayName: item.displayName.trim(),
+        affiliation: "",
+        partyName: item.partyName?.trim() || "",
+        symbol: item.symbol?.trim() || "",
+        ballotNumber: item.ballotNumber?.trim() || "",
+        candidateProfileId: "",
+        candidateEmail: "",
+        constituencyCode: item.constituencyCode?.trim() || "",
+      }];
+    });
+    return [...kept, ...added];
   }
 
   private async reviewRows(

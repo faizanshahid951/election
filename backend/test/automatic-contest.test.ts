@@ -89,7 +89,7 @@ async function main() {
     const headers = await authHeader();
     const election = await axios.post(
       `${baseURL}/elections`,
-      { title: `General Election ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true },
+      { title: `General Election ${suffix}`, code: `ELG${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true },
       { headers },
     );
     const electionContests = await prisma.electionContest.count({ where: { constituency: { electionId: election.data.id } } });
@@ -166,7 +166,7 @@ async function main() {
     record('An existing pair of contests is not replaced or extended', multiAfter.length === 2 && multiAfter.map((row) => row.id).join() === multiIds.join());
     const otherElection = await axios.post(
       `${baseURL}/elections`,
-      { title: `Other Election ${suffix}`, typeIds: [(await catalogType(prisma, 'Provincial Assembly')).id], date: '2026-11-28', isSynthetic: true },
+      { title: `Other Election ${suffix}`, code: `ELX${suffix}`, typeIds: [(await catalogType(prisma, 'Provincial Assembly')).id], date: '2026-11-28', isSynthetic: true },
       { headers },
     );
     const relink = await axios.patch(

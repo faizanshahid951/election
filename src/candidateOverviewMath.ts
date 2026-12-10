@@ -45,12 +45,8 @@ export function groupHalqas<T extends HalqaRow>(rows: T[]) {
     .sort((left, right) => left.heading.localeCompare(right.heading));
 }
 
-export function performanceStanding(standing: HalqaStanding, rank: string | null | undefined): Exclude<HalqaStanding, "disputed"> {
-  if (standing !== "disputed") return standing;
-  if (!rank || rank === "—") return "waiting";
-  if (rank.startsWith("=")) return "tied";
-  if (rank === "1st") return "ahead";
-  return "behind";
+export function performanceStanding(standing: HalqaStanding, _rank?: string | null): HalqaStanding {
+  return standing;
 }
 
 export function formatVoteShare(ownVotes: number, totalVotes: number) {

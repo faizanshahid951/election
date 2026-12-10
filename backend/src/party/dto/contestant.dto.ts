@@ -123,6 +123,10 @@ export class ContestantImportCorrectionDto {
   @IsOptional()
   @IsString()
   constituencyCode?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  remove?: boolean;
 }
 
 export class ConfirmContestantImportDto {

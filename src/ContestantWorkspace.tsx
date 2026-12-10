@@ -1116,6 +1116,8 @@ function ContestantImport({
   const [error, setError] = useState("");
   const [edits, setEdits] = useState<Record<number, { displayName: string; partyName: string; symbol: string; ballotNumber: string; constituencyCode: string }>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [removed, setRemoved] = useState<number[]>([]);
+  const [added, setAdded] = useState<PreviewRow[]>([]);
 
   useEffect(() => {
     if (!contestId) {
@@ -1152,6 +1154,8 @@ function ContestantImport({
       form.set("file", file);
       const next = await api.upload("/party/contestants/import-preview", form);
       setPreview(next);
+      setRemoved([]);
+      setAdded([]);
       setTouched({});
       setEdits(Object.fromEntries((next.rows || []).map((row: PreviewRow) => [row.row, {
         displayName: row.displayName || "",
@@ -1186,13 +1190,17 @@ function ContestantImport({
       let imported: { replayed?: boolean; created?: number } = {};
       const result = await onCommit(async () => {
         imported = await api.post(`/party/contestants/imports/${preview.id}/confirm`, {
-          rows: preview.rows.flatMap((row) => {
-            const edit = edits[row.row];
-            if (!edit) return [];
-            const fields = ["displayName", "partyName", "symbol", "ballotNumber", "constituencyCode"] as const;
-            const changed = fields.some((field) => touched[`${row.row}:${field}`]);
-            return changed ? [{ row: row.row, ...edit }] : [];
-          }),
+          rows: [
+            ...removed.map((row) => ({ row, remove: true })),
+            ...preview.rows.filter((row) => !removed.includes(row.row)).flatMap((row) => {
+              const edit = edits[row.row];
+              if (!edit) return [];
+              const fields = ["displayName", "partyName", "symbol", "ballotNumber", "constituencyCode"] as const;
+              const changed = fields.some((field) => touched[`${row.row}:${field}`]);
+              return changed ? [{ row: row.row, ...edit }] : [];
+            }),
+            ...added.map((row) => ({ row: row.row, ...(edits[row.row] || { displayName: "", partyName: "", symbol: "", ballotNumber: "", constituencyCode: "" }) })),
+          ],
         }, { "Idempotency-Key": preview.id });
       });
       if (result.status === "LOCKED") notify("List updated. Results are already recorded, so it is locked.");
@@ -1243,7 +1251,15 @@ function ContestantImport({
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       {preview ? (
         <section className="import-preview">
-          <p className="import-summary">{preview.valid ? `${preview.rowCount} rows are ready.` : `${preview.errorCount} rows need a correction.`}</p>
+          <p className="import-summary">
+            {preview.valid ? `${preview.rowCount} rows are ready.` : `${preview.errorCount} rows need a correction.`}
+            <button type="button" className="button secondary" onClick={() => {
+              const row = Math.max(0, ...preview.rows.map((item) => item.row), ...added.map((item) => item.row)) + 1;
+              const blank = { displayName: "", partyName: "", symbol: "", ballotNumber: "", constituencyCode: "" };
+              setAdded((current) => [...current, { row, affiliation: null, errors: [], displayName: "", partyName: "", symbol: "", ballotNumber: null, constituencyCode: "" }]);
+              setEdits((current) => ({ ...current, [row]: blank }));
+            }}>Add row</button>
+          </p>
           <div className="ballot-table-wrap">
             <table className="ballot-table">
               <thead>
@@ -1256,7 +1272,7 @@ function ContestantImport({
                 </tr>
               </thead>
               <tbody>
-                {preview.rows.map((row) => {
+                {[...preview.rows.filter((row) => !removed.includes(row.row)), ...added].map((row) => {
                   const edit = edits[row.row] || {
                     displayName: row.displayName,
                     partyName: row.partyName || "",
@@ -1270,7 +1286,13 @@ function ContestantImport({
                   };
                   return (
                     <tr key={row.row}>
-                      <td>{row.row}</td>
+                      <td>
+                        {row.row}
+                        <button type="button" className="button secondary" aria-label={`Remove row ${row.row}`} onClick={() => {
+                          if (added.some((item) => item.row === row.row)) setAdded((current) => current.filter((item) => item.row !== row.row));
+                          else setRemoved((current) => [...current, row.row]);
+                        }}>Remove</button>
+                      </td>
                       <td>
                         <div className="import-stack">
                           <input aria-label={`Name for row ${row.row}`} value={edit.displayName} onChange={(event) => change("displayName", event.target.value)} />
@@ -1305,7 +1327,7 @@ function ContestantImport({
             </div>
           ) : (
             <div className="import-preview-actions">
-              <button type="button" className="button primary" disabled={busy || preview.rows.some((row) => {
+              <button type="button" className="button primary" disabled={busy || [...preview.rows.filter((row) => !removed.includes(row.row)), ...added].some((row) => {
                 const hard = row.errors.some((item) => !/unclear/i.test(item) && !/not the selected constituency/i.test(item));
                 const needsTouch = (row.uncertain || []).some((field) => !touched[`${row.row}:${field}`]) || (row.errors.some((item) => /not the selected constituency/i.test(item)) && !touched[`${row.row}:constituencyCode`]);
                 return hard || needsTouch;

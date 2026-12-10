@@ -13,11 +13,20 @@ const TEMPLATES: Record<string, string[]> = {
   results: ["election_code", "constituency_code", "candidate_name", "party_code", "valid_votes", "position", "status"],
 };
 
+type PreviewRow = {
+  line: number;
+  values: Record<string, string>;
+  errors: string[];
+  uncertain?: string[];
+  action: string;
+};
+
 type Preview = {
   total: number;
   valid: number;
   invalid: number;
-  rows: { line: number; values: Record<string, string>; errors: string[]; action: string }[];
+  officialTotal?: number | null;
+  rows: PreviewRow[];
 };
 
 export function BulkImportButton({
@@ -34,6 +43,7 @@ export function BulkImportButton({
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState("");
+  const columns = module === "stations" ? ["election_code", ...TEMPLATES.stations] : TEMPLATES[module];
 
   function close() {
     setOpen(false);
@@ -44,7 +54,7 @@ export function BulkImportButton({
   }
 
   function download() {
-    const blob = new Blob([`${TEMPLATES[module].join(",")}\n`], { type: "text/csv" });
+    const blob = new Blob([`${columns.join(",")}\n`], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
     link.href = url;
@@ -70,16 +80,46 @@ export function BulkImportButton({
     }
   }
 
+  function changeCell(line: number, column: string, value: string) {
+    setPreview((current) => current && ({
+      ...current,
+      rows: current.rows.map((row) => row.line === line ? {
+        ...row,
+        errors: [],
+        uncertain: (row.uncertain || []).filter((field) => field !== column),
+        values: { ...row.values, [column]: value },
+      } : row),
+    }));
+  }
+
+  function addRow() {
+    setPreview((current) => {
+      if (!current) return current;
+      const line = current.rows.reduce((max, row) => Math.max(max, row.line), 1) + 1;
+      const values = Object.fromEntries(columns.map((column) => [column, ""]));
+      return { ...current, total: current.total + 1, rows: [...current.rows, { line, values, errors: [], uncertain: [], action: "insert" }] };
+    });
+  }
+
+  function removeRow(line: number) {
+    setPreview((current) => current && ({
+      ...current,
+      total: Math.max(0, current.total - 1),
+      rows: current.rows.filter((row) => row.line !== line),
+    }));
+  }
+
   async function confirm() {
-    if (!file) return;
+    if (!preview?.rows.length) return;
     setBusy(true);
     setProgress(0);
     setError("");
     try {
-      const form = new FormData();
-      form.append("file", file);
-      const result = await api.upload(`/imports/${module}`, form, setProgress);
-      notify(`${result.inserted} inserted, ${result.updated} updated, ${result.failed} failed.`);
+      const result = await api.post(`/imports/${module}/confirm`, {
+        rows: preview.rows.map((row) => Object.fromEntries(columns.map((column) => [column, row.values[column] || ""]))),
+        officialTotal: preview.officialTotal ?? null,
+      });
+      notify(`${result.inserted} inserted, ${result.updated} updated.`);
       onImported?.();
       close();
     } catch (err) {
@@ -89,7 +129,6 @@ export function BulkImportButton({
     }
   }
 
-  const columns = preview?.rows[0] ? Object.keys(preview.rows[0].values) : TEMPLATES[module];
   const heading = (column: string) => column.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
 
   return (
@@ -109,23 +148,25 @@ export function BulkImportButton({
               <label className={`bulk-drop ${file ? "has-file" : ""}`}>
                 <input
                   type="file"
-                  accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  accept=".csv,.xls,.xlsx,.pdf,text/csv,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                   onChange={(event) => {
                     const next = event.target.files?.[0];
                     if (next) void inspect(next);
                   }}
                 />
-                <strong>{file ? file.name : "Drop a .csv or .xlsx file here"}</strong>
-                <span>{file ? "Choose another file to replace this one." : "The first row must use the template headers."}</span>
+                <strong>{file ? file.name : "Drop a .csv, .xls, .xlsx, or .pdf file here"}</strong>
+                <span>{file ? "Choose another file to replace this one." : "Templates use the column headings. Official ECP files are read from their headings."}</span>
               </label>
               {busy ? <p className="bulk-import-status" role="status">Reading the file… {progress ? `${progress}%` : ""}</p> : null}
               {error ? <p className="bulk-error" role="alert">{error}</p> : null}
               {preview ? (
                 <section className="bulk-preview-panel">
                   <div className="bulk-preview-summary">
-                    <span>{preview.valid} ready</span>
-                    <span className={preview.invalid ? "is-error" : ""}>{preview.invalid} with errors</span>
-                    {preview.total > preview.rows.length ? <span>Showing the first {preview.rows.length}</span> : null}
+                    <span>{preview.rows.filter((row) => row.errors.length === 0).length} ready</span>
+                    <span className={preview.rows.some((row) => row.errors.length) ? "is-error" : ""}>
+                      {preview.rows.filter((row) => row.errors.length).length} with errors
+                    </span>
+                    <button type="button" className="button secondary" onClick={addRow}>Add row</button>
                   </div>
                   <div className="bulk-preview-wrap">
                     <table className="bulk-preview">
@@ -139,11 +180,22 @@ export function BulkImportButton({
                       <tbody>
                         {preview.rows.map((row) => (
                           <tr key={row.line} className={row.errors.length ? "is-invalid" : ""}>
-                            <td>{row.line}</td>
-                            {columns.map((column) => <td key={column}>{row.values[column] || "—"}</td>)}
+                            <td>
+                              {row.line}
+                              <button type="button" className="button secondary" aria-label={`Remove row ${row.line}`} onClick={() => removeRow(row.line)}>Remove</button>
+                            </td>
+                            {columns.map((column) => (
+                              <td key={column} className={(row.uncertain || []).includes(column) ? "is-uncertain" : ""}>
+                                <input
+                                  aria-label={`${heading(column)} for row ${row.line}`}
+                                  value={row.values[column] || ""}
+                                  onChange={(event) => changeCell(row.line, column, event.target.value)}
+                                />
+                              </td>
+                            ))}
                             <td>
                               <span className={row.errors.length ? "bulk-pill is-error" : "bulk-pill"}>
-                                {row.errors.join(" ") || (row.action === "update" ? "Update" : "New")}
+                                {row.errors.join(" ") || ((row.uncertain || []).length ? "Check the highlighted cells" : row.action === "update" ? "Update" : "New")}
                               </span>
                             </td>
                           </tr>
@@ -155,8 +207,8 @@ export function BulkImportButton({
               ) : null}
               <div className="bulk-import-footer">
                 <button type="button" className="button secondary" onClick={download}>Download Sample Template</button>
-                <button type="button" className="button primary" disabled={!preview?.valid || busy} onClick={() => void confirm()}>
-                  Import {preview?.valid || 0} rows
+                <button type="button" className="button primary" disabled={!preview?.rows.length || busy} onClick={() => void confirm()}>
+                  Import {preview?.rows.length || 0} rows
                 </button>
               </div>
             </div>

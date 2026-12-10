@@ -86,6 +86,7 @@ async function main() {
     const provincial = await catalogType(prisma, 'Provincial Assembly');
     const election = await axios.post(`${baseURL}/elections`, {
       title: `Multi Candidate ${suffix}`,
+      code: `ELM${suffix}`,
       typeIds: [national.id, provincial.id],
       date: '2026-12-01',
       isSynthetic: true,
@@ -102,6 +103,7 @@ async function main() {
     }, { headers });
     const other = await axios.post(`${baseURL}/elections`, {
       title: `Other Election ${suffix}`,
+      code: `ELO${suffix}`,
       typeIds: [national.id],
       date: '2026-12-01',
       isSynthetic: true,

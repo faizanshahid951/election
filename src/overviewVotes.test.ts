@@ -37,10 +37,13 @@ assert.equal(mixedElections.ownVotes, null);
 assert.equal(mixedElections.totalVotes, null);
 assert.equal(mixedElections.share, null);
 
-assert.equal(performanceStanding("disputed", "1st"), "ahead");
-assert.equal(performanceStanding("disputed", "=1st"), "tied");
-assert.equal(performanceStanding("disputed", "2nd"), "behind");
-assert.equal(performanceStanding("disputed", null), "waiting");
+assert.equal(performanceStanding("disputed", "1st"), "disputed");
+assert.equal(performanceStanding("disputed", "=1st"), "disputed");
+assert.equal(performanceStanding("disputed", "2nd"), "disputed");
+assert.equal(performanceStanding("disputed", null), "disputed");
+assert.equal(performanceStanding("ahead", "1st"), "ahead");
 assert.equal(performanceStanding("behind", "2nd"), "behind");
+assert.equal(performanceStanding("tied", "=1st"), "tied");
+assert.equal(performanceStanding("waiting", null), "waiting");
 
 console.log("overview vote checks passed");

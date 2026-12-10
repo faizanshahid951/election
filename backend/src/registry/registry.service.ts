@@ -775,8 +775,12 @@ export class RegistryService {
   saveElection(actor: Actor, input: ElectionInput | ElectionEdit, id?: string) {
     if (actor.role !== "SUPER_ADMIN") throw new ForbiddenException("Only a Super Admin can change an election.");
     const isSynthetic = "isSynthetic" in input ? input.isSynthetic : undefined;
+    const code = "code" in input && input.code !== undefined ? input.code.trim() : undefined;
+    if (!id && !code) throw new BadRequestException("Election code is required.");
+    if (code) this.assertElectionCode(code);
     const data = {
       ...(input.title ? { title: input.title.trim() } : {}),
+      ...(code ? { code } : {}),
       ...(input.date ? { date: new Date(input.date) } : {}),
       ...("description" in input ? { description: input.description?.trim() || null } : {}),
     };
@@ -817,15 +821,14 @@ export class RegistryService {
             types: row.typeSelections.map((item) => item.electionType.name).sort((left, right) => left.localeCompare(right)),
           };
         };
+        if (code) await this.assertElectionCodeFree(tx, code, id);
         if (!id) {
-          const created = await tx.election.create({
-            data: {
-              ...data,
-              date: data.date || new Date(input.date || Date.now()),
-              title: data.title || "",
-              status: "DRAFT",
-              ...(isSynthetic !== undefined ? { isSynthetic } : {}),
-            },
+          const created = await this.createElectionRow(tx, {
+            ...data,
+            date: data.date || new Date(input.date || Date.now()),
+            title: data.title || "",
+            status: "DRAFT",
+            ...(isSynthetic !== undefined ? { isSynthetic } : {}),
           });
           if (structured) await this.applyStructure(tx, created.id, input.categoryCode || "", input.assemblyCodes || []);
           else {
@@ -840,7 +843,7 @@ export class RegistryService {
           return created;
         }
         const previous = await snapshot(id);
-        const updated = await tx.election.update({ where: { id }, data });
+        const updated = await this.updateElectionRow(tx, id, data);
         if (structured) await this.applyStructure(tx, id, input.categoryCode || "", input.assemblyCodes || []);
         else if (selected) {
           await this.replaceSelections(tx, id, selected);
@@ -1172,6 +1175,40 @@ export class RegistryService {
     const voters = constituencyVoterProblem(registeredVoters, male, female);
     if (voters) throw new BadRequestException(voters);
   }
+  private assertElectionCode(code: string) {
+    if (!/^[A-Za-z0-9_-]+$/.test(code) || code.length > 32) {
+      throw new BadRequestException("Election code must use letters, numbers, hyphens, or underscores and be 32 characters or fewer.");
+    }
+  }
+  private async assertElectionCodeFree(tx: Tx, code: string, id?: string) {
+    const taken = await tx.election.findFirst({
+      where: { id: id ? { not: id } : undefined, code: { equals: code, mode: "insensitive" } },
+      select: { id: true },
+    });
+    if (taken) throw new ConflictException("This election code is already in use.");
+  }
+  private duplicateElectionCode(error: unknown): never | void {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      const target = Array.isArray(error.meta?.target) ? error.meta.target.join(",") : String(error.meta?.target || "");
+      if (target.toLowerCase().includes("code")) throw new ConflictException("This election code is already in use.");
+    }
+  }
+  private async createElectionRow(tx: Tx, data: Prisma.ElectionCreateInput) {
+    try {
+      return await tx.election.create({ data });
+    } catch (error) {
+      this.duplicateElectionCode(error);
+      throw error;
+    }
+  }
+  private async updateElectionRow(tx: Tx, id: string, data: Prisma.ElectionUpdateInput) {
+    try {
+      return await tx.election.update({ where: { id }, data });
+    } catch (error) {
+      this.duplicateElectionCode(error);
+      throw error;
+    }
+  }
   private duplicateSeat(error: unknown): never | void {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       throw new ConflictException("This constituency code already exists in this election.");
@@ -1225,6 +1262,9 @@ export class RegistryService {
         this.editable(seat.election.status);
         await this.lockContest(tx, constituencyId);
         const contestTitle = input.contestTitle.trim();
+        if (!id && (await tx.electionContest.count({ where: { constituencyId } })) > 0) {
+          throw new ConflictException("This constituency already has a contest.");
+        }
         if (
           await tx.electionContest.count({
             where: {

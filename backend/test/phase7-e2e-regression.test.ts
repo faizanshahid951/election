@@ -118,7 +118,7 @@ async function main() {
     await forceActivateUser(prisma, party.data.partyAdmin.id, known);
     const adminToken = await login(baseURL, `e2e_${suffix}@party.pk`, known);
     const adminHeaders = { Authorization: `Bearer ${adminToken}` };
-    const election = await call({ method: 'post', url: `${baseURL}/elections`, headers: saHeaders, data: { title: `E2E Election ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true } });
+    const election = await call({ method: 'post', url: `${baseURL}/elections`, headers: saHeaders, data: { title: `E2E Election ${suffix}`, code: `ELE${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: '2026-11-28', isSynthetic: true } });
     record('3 create election', election.status < 300 && (await prisma.electionContest.count({ where: { constituency: { electionId: election.data.id } } })) === 0, `${election.status}`);
     await call({ method: 'patch', url: `${baseURL}/elections/${election.data.id}/status`, headers: saHeaders, data: { status: 'SCHEDULED' } });
     await call({ method: 'patch', url: `${baseURL}/elections/${election.data.id}/status`, headers: saHeaders, data: { status: 'POLLING_ACTIVE' } });

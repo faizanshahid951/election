@@ -5,6 +5,8 @@ import { Workbook } from "exceljs";
 import { PrismaService } from "../prisma/prisma.service";
 import { canonicalProvince, constituencyPrefixProblem, constituencyVoterProblem } from "./constituency-rules";
 import { assemblyFromCell, CATEGORIES, ASSEMBLIES } from "./election-structure";
+import * as XLSX from "xlsx";
+import { readOfficialPdf } from "./official-pdf";
 import { RegistryService } from "./registry.service";
 
 export const IMPORT_MODULES = [
@@ -72,7 +74,8 @@ const STATUSES: Record<string, ElectionStatus> = {
 };
 
 type SheetRow = Record<string, string>;
-type Planned = { line: number; values: SheetRow; errors: string[]; action: "insert" | "update" | "skip" };
+type Planned = { line: number; values: SheetRow; errors: string[]; uncertain: string[]; action: "insert" | "update" | "skip" };
+type ReadSheet = { rows: SheetRow[]; officialTotal: number | null; uncertain: string[][] };
 
 @Injectable()
 export class BulkImportService {
@@ -86,15 +89,44 @@ export class BulkImportService {
   async preview(user: { role: string; organizationId?: string | null }, moduleName: string, file?: { originalname: string; buffer: Buffer }) {
     const module = this.module(moduleName);
     this.assertRole(user, module);
-    const planned = await this.plan(user, module, await this.read(file, module));
-    return this.summary(module, planned);
+    const sheet = await this.read(file, module);
+    const planned = await this.plan(user, module, sheet.rows, sheet.uncertain, sheet.officialTotal);
+    return this.summary(module, planned, sheet.officialTotal);
   }
 
   async commit(user: { id: string; role: string; organizationId?: string | null }, moduleName: string, file?: { originalname: string; buffer: Buffer }) {
     const module = this.module(moduleName);
     this.assertRole(user, module);
-    const planned = await this.plan(user, module, await this.read(file, module));
-    const ready = planned.filter((row) => row.errors.length === 0);
+    const sheet = await this.read(file, module);
+    const planned = await this.plan(user, module, sheet.rows, sheet.uncertain, sheet.officialTotal);
+    return this.write(user, module, planned);
+  }
+
+  async confirmRows(
+    user: { id: string; role: string; organizationId?: string | null },
+    moduleName: string,
+    rows: SheetRow[],
+    officialTotal?: number | null,
+  ) {
+    const module = this.module(moduleName);
+    this.assertRole(user, module);
+    const cleaned = (Array.isArray(rows) ? rows : []).map((row) => {
+      const next: SheetRow = {};
+      for (const [key, value] of Object.entries(row || {})) {
+        if (!key.startsWith("_") && (HEADERS[module].includes(key) || key === "election_code")) next[key] = String(value ?? "").trim();
+      }
+      return next;
+    }).filter((row) => Object.values(row).some(Boolean));
+    const planned = await this.plan(user, module, cleaned, cleaned.map(() => []), officialTotal ?? null);
+    return this.write(user, module, planned);
+  }
+
+  private async write(user: { id: string; role: string; organizationId?: string | null }, module: ImportModule, planned: Planned[]) {
+    const failed = planned.filter((row) => row.errors.length);
+    if (failed.length || !planned.length) {
+      throw new BadRequestException(failed.slice(0, 20).map((row) => `Row ${row.line}: ${row.errors.join(" ")}`).join(" ") || "The file has no data rows.");
+    }
+    const ready = planned;
     let inserted = 0;
     let updated = 0;
     if (ready.length) {
@@ -108,7 +140,7 @@ export class BulkImportService {
               action: `Bulk imported ${applied.inserted + applied.updated} records into ${LABELS[module]}.`,
               entityType: "BulkImport",
               entityId: user.id,
-              metadata: { module, inserted: applied.inserted, updated: applied.updated, failed: planned.length - ready.length },
+              metadata: { module, inserted: applied.inserted, updated: applied.updated, failed: 0 },
             },
           });
           return applied;
@@ -121,8 +153,8 @@ export class BulkImportService {
     return {
       inserted,
       updated,
-      failed: planned.length - ready.length,
-      errors: planned.filter((row) => row.errors.length).slice(0, 50).map((row) => `Row ${row.line}: ${row.errors.join(" ")}`),
+      failed: 0,
+      errors: [] as string[],
     };
   }
 
@@ -153,35 +185,65 @@ export class BulkImportService {
     throw new ForbiddenException("Only Super Admin can import this module.");
   }
 
-  private summary(module: ImportModule, planned: Planned[]) {
+  private summary(module: ImportModule, planned: Planned[], officialTotal: number | null) {
     return {
       module,
       label: LABELS[module],
       total: planned.length,
       valid: planned.filter((row) => row.errors.length === 0).length,
       invalid: planned.filter((row) => row.errors.length > 0).length,
-      rows: planned.slice(0, 50).map((row) => ({
+      officialTotal,
+      rows: planned.map((row) => ({
         line: row.line,
-        values: row.values,
+        values: Object.fromEntries(Object.entries(row.values).filter(([key]) => !key.startsWith("_"))),
         errors: row.errors,
+        uncertain: row.uncertain,
         action: row.errors.length ? "failed" : row.action,
       })),
     };
   }
 
-  private async read(file: { originalname: string; buffer: Buffer } | undefined, module: ImportModule): Promise<SheetRow[]> {
-    if (!file?.buffer?.length) throw new BadRequestException("Choose a CSV or Excel file.");
+  private async read(file: { originalname: string; buffer: Buffer } | undefined, module: ImportModule): Promise<ReadSheet> {
+    if (!file?.buffer?.length) throw new BadRequestException("Choose a CSV, Excel, or PDF file.");
     const name = file.originalname.toLowerCase();
-    const grid = name.endsWith(".csv") ? this.readCsv(file.buffer) : await this.readWorkbook(file.buffer, module);
+    if (name.endsWith(".pdf")) {
+      const official = await readOfficialPdf(file.buffer, module);
+      return {
+        rows: official.rows.map((row) => row.values),
+        officialTotal: official.officialTotal,
+        uncertain: official.rows.map((row) => row.uncertain),
+      };
+    }
+    const grid = name.endsWith(".csv")
+      ? this.readCsv(file.buffer)
+      : name.endsWith(".xlsx")
+        ? await this.readWorkbook(file.buffer, module)
+        : name.endsWith(".xls")
+          ? this.readXls(file.buffer)
+          : await this.readWorkbook(file.buffer, module);
     if (grid.length < 2) throw new BadRequestException("The file needs a header row and at least one data row.");
     const headers = grid[0].map((cell) => cell.trim().toLowerCase().replace(/\s+/g, "_"));
-    return grid.slice(1).map((cells) => {
+    const rows = grid.slice(1).map((cells) => {
       const row: SheetRow = {};
       headers.forEach((header, index) => {
         if (header) row[header] = (cells[index] || "").trim();
       });
       return row;
     }).filter((row) => Object.values(row).some(Boolean));
+    return { rows, officialTotal: null, uncertain: rows.map(() => []) };
+  }
+
+  private readXls(buffer: Buffer) {
+    let grid: unknown[][];
+    try {
+      const book = XLSX.read(buffer, { type: "buffer" });
+      const sheet = book.Sheets[book.SheetNames[0]];
+      if (!sheet) throw new Error("empty");
+      grid = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: "" }) as unknown[][];
+    } catch {
+      throw new BadRequestException("This Excel file could not be read. Save the sheet again as a clean .xlsx or .csv file.");
+    }
+    return grid.map((row) => (Array.isArray(row) ? row : []).map((cell) => String(cell ?? "")));
   }
 
   private readCsv(buffer: Buffer) {
@@ -222,17 +284,24 @@ export class BulkImportService {
     if (missing.length) throw new BadRequestException(`Missing columns: ${missing.join(", ")}.`);
   }
 
-  private async plan(user: { role: string; organizationId?: string | null }, module: ImportModule, rows: SheetRow[]) {
+  private async plan(
+    user: { role: string; organizationId?: string | null },
+    module: ImportModule,
+    rows: SheetRow[],
+    uncertain: string[][] = [],
+    officialTotal: number | null = null,
+  ) {
     if (!rows.length) throw new BadRequestException("The file has no data rows.");
     this.requireHeaders(module, rows[0]);
-    if (module === "election-types") return this.planTypes(rows);
-    if (module === "election-categories") return this.planCanonical(rows, "category_code", "category_name", CATEGORIES);
-    if (module === "assembly-bodies") return this.planCanonical(rows, "assembly_code", "assembly_name", ASSEMBLIES);
-    if (module === "parties") return this.planParties(rows);
-    if (module === "elections") return this.planElections(rows);
-    if (module === "constituencies") return this.planConstituencies(rows);
-    if (module === "stations") return this.planStations(rows);
-    return this.planResults(user, rows);
+    const planned = module === "election-types" ? await this.planTypes(rows)
+      : module === "election-categories" ? this.planCanonical(rows, "category_code", "category_name", CATEGORIES)
+      : module === "assembly-bodies" ? this.planCanonical(rows, "assembly_code", "assembly_name", ASSEMBLIES)
+      : module === "parties" ? await this.planParties(rows)
+      : module === "elections" ? await this.planElections(rows)
+      : module === "constituencies" ? await this.planConstituencies(rows)
+      : module === "stations" ? await this.planStations(rows, officialTotal)
+      : await this.planResults(user, rows);
+    return planned.map((row, index) => ({ ...row, uncertain: uncertain[index] || row.uncertain || [] }));
   }
 
   private async planTypes(rows: SheetRow[]): Promise<Planned[]> {
@@ -246,17 +315,30 @@ export class BulkImportService {
         codes.add(values.type_code.toLowerCase());
         names.add(values.type_name.toLowerCase());
       }
-      return { line: index + 2, values, errors, action };
+      return { line: index + 2, values, errors, uncertain: [], action };
     });
   }
 
   private async planParties(rows: SheetRow[]): Promise<Planned[]> {
-    const existing = new Set((await this.prisma.organization.findMany({ select: { code: true } })).map((row) => row.code.toLowerCase()));
+    const organizations = await this.prisma.organization.findMany({ select: { code: true, shortName: true, name: true } });
+    const existing = new Set(organizations.map((row) => row.code.toLowerCase()));
+    const byName = new Map<string, { code: string; shortName: string }[]>();
+    for (const organization of organizations) {
+      const key = organization.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+      byName.set(key, [...(byName.get(key) || []), { code: organization.code, shortName: organization.shortName || "" }]);
+    }
     return rows.map((values, index) => {
+      if (!values.party_code && values.full_name) {
+        const matches = byName.get(values.full_name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()) || [];
+        if (matches.length === 1) {
+          values.party_code = matches[0].code;
+          if (!values.short_name) values.short_name = matches[0].shortName;
+        }
+      }
       const errors = this.required(values, ["party_code", "short_name", "full_name"]);
-      const action = existing.has(values.party_code.toLowerCase()) ? "update" : "insert";
+      const action = existing.has((values.party_code || "").toLowerCase()) ? "update" : "insert";
       if (!errors.length) existing.add(values.party_code.toLowerCase());
-      return { line: index + 2, values, errors, action };
+      return { line: index + 2, values, errors, uncertain: [], action };
     });
   }
 
@@ -268,7 +350,7 @@ export class BulkImportService {
       if (match && values[nameHeader] && values[nameHeader].toLowerCase() !== match.name.toLowerCase()) {
         errors.push(`${codeHeader} ${match.code} uses the name ${match.name}.`);
       }
-      return { line: index + 2, values, errors, action: match ? "update" : "insert" };
+      return { line: index + 2, values, errors, uncertain: [], action: match ? "update" : "insert" };
     });
   }
 
@@ -282,6 +364,8 @@ export class BulkImportService {
       errors.push("year does not match election_date.");
     }
     if (values.status && !STATUSES[values.status.toLowerCase().replace(/\s+/g, "_")]) errors.push("status must be Draft, Open, Scheduled, Polling, Concluded, Closed, or Completed.");
+    if (values.election_code && !/^[A-Za-z0-9_-]+$/.test(values.election_code)) errors.push("election_code must use letters, numbers, hyphens, or underscores.");
+    if (values.election_code && values.election_code.length > 32) errors.push("election_code must be 32 characters or fewer.");
     return errors;
   }
 
@@ -307,7 +391,7 @@ export class BulkImportService {
       const first = (grouped.get(values.election_code.toLowerCase()) || [])[0] === index;
       const action: Planned["action"] = existing.has(values.election_code.toLowerCase()) || !first ? "update" : "insert";
       if (!errors.length && first) existing.add(values.election_code.toLowerCase());
-      return { line: index + 2, values, errors, action };
+      return { line: index + 2, values, errors, uncertain: [], action };
     }).map((row, _index, planned) => {
       const siblings = planned.filter((item) => item.values.election_code.toLowerCase() === row.values.election_code.toLowerCase());
       if (siblings.some((item) => item.errors.length) && !row.errors.length) row.errors.push("Another row for this election code has an error.");
@@ -380,17 +464,23 @@ export class BulkImportService {
         seen.add(key);
         known.add(key);
       }
-      return { line: index + 2, values, errors, action };
+      return { line: index + 2, values, errors, uncertain: [], action };
     });
   }
 
-  private async planStations(rows: SheetRow[]): Promise<Planned[]> {
+  private async planStations(rows: SheetRow[], officialTotal: number | null = null): Promise<Planned[]> {
     const seats = await this.prisma.constituency.findMany({
       select: { id: true, code: true, electionId: true, province: true, district: true, registeredVoters: true, election: { select: { code: true, status: true } }, pollingStations: { select: { stationNumber: true, registeredVoters: true } } },
     });
     const sums = new Map<string, number>();
-    return rows.map((values, index) => {
+    const seen = new Set<string>();
+    const planned = rows.map((values, index) => {
       const errors = this.required(values, ["constituency_code", "station_no", "station_name"]);
+      if (values._reconciliation) errors.push(values._reconciliation);
+      delete values._reconciliation;
+      const gender = (values.gender_type || "").trim();
+      if (gender && !/^(male|female|combined)$/i.test(gender)) errors.push("gender_type must be Male, Female, or Combined.");
+      else if (gender) values.gender_type = gender[0].toUpperCase() + gender.slice(1).toLowerCase();
       const seat = this.seatByCode(seats, values.constituency_code, values.election_code);
       if (typeof seat === "string") errors.push(seat);
       else if (seat.election.status === "ARCHIVED" || seat.election.status === "POLLING_CONCLUDED") errors.push("This election is closed and cannot receive stations.");
@@ -398,6 +488,12 @@ export class BulkImportService {
       const female = this.optionalInt(values.female_voters, "female_voters", errors);
       const total = values.total_assigned_voters ? this.optionalInt(values.total_assigned_voters, "total_assigned_voters", errors) : (male || 0) + (female || 0);
       if (!values.total_assigned_voters && !values.male_voters && !values.female_voters) errors.push("total_assigned_voters is required.");
+      if (male != null && female != null && total != null && values.male_voters && values.female_voters && values.total_assigned_voters && male + female !== total) {
+        errors.push("male_voters and female_voters must add up to total_assigned_voters.");
+      }
+      const duplicateKey = `${(values.constituency_code || "").toLowerCase()}:${(values.station_no || "").toLowerCase()}`;
+      if (values.station_no && seen.has(duplicateKey)) errors.push(`Station ${values.station_no} is repeated for ${values.constituency_code}.`);
+      if (values.station_no) seen.add(duplicateKey);
       if (typeof seat !== "string" && total !== null && errors.length === 0) {
         const current = sums.get(seat.id) ?? seat.pollingStations.reduce((sum, station) => sum + station.registeredVoters, 0);
         const known = seat.pollingStations.some((station) => station.stationNumber === values.station_no);
@@ -405,9 +501,14 @@ export class BulkImportService {
         sums.set(seat.id, next);
         if (next > seat.registeredVoters) errors.push(`Assigned voters would exceed the constituency total of ${seat.registeredVoters}.`);
       }
-      const action = typeof seat !== "string" && seat.pollingStations.some((station) => station.stationNumber === values.station_no) ? "update" : "insert";
-      return { line: index + 2, values, errors, action };
+      const action: Planned["action"] = typeof seat !== "string" && seat.pollingStations.some((station) => station.stationNumber === values.station_no) ? "update" : "insert";
+      return { line: index + 2, values, errors, uncertain: [] as string[], action };
     });
+    if (officialTotal != null && planned.length) {
+      const sum = planned.reduce((total, row) => total + (Number(row.values.total_assigned_voters) || 0), 0);
+      if (sum !== officialTotal) planned[0].errors.push(`The polling-station totals add up to ${sum}, which does not match the official grand total of ${officialTotal}.`);
+    }
+    return planned;
   }
 
   private async planResults(user: { role: string; organizationId?: string | null }, rows: SheetRow[]): Promise<Planned[]> {
@@ -434,7 +535,7 @@ export class BulkImportService {
       const key = election && matches.length === 1 ? `${election.id}:${matches[0].id}:${values.candidate_name.toLowerCase()}` : "";
       const action = key && known.has(key) ? "update" : "insert";
       if (!errors.length && key) known.add(key);
-      return { line: index + 2, values, errors, action };
+      return { line: index + 2, values, errors, uncertain: [], action };
     });
   }
 
@@ -598,10 +699,13 @@ export class BulkImportService {
     for (const row of rows) {
       const seats = await tx.constituency.findMany({
         where: { code: { equals: row.values.constituency_code, mode: "insensitive" } },
-        include: { election: { select: { code: true } }, contests: { select: { id: true }, take: 1 } },
+        include: { election: { select: { code: true } }, contests: { select: { id: true } } },
       });
       const seat = this.seatByCode(seats, row.values.constituency_code, row.values.election_code);
       if (typeof seat === "string") throw new BadRequestException(seat);
+      if (seat.contests.length !== 1) {
+        throw new BadRequestException(`Constituency ${row.values.constituency_code} must have exactly one contest before its polling stations can be imported.`);
+      }
       const male = Number(row.values.male_voters || 0);
       const female = Number(row.values.female_voters || 0);
       const registeredVoters = row.values.total_assigned_voters ? Number(row.values.total_assigned_voters) : male + female;
@@ -631,9 +735,7 @@ export class BulkImportService {
             verificationStatus: "UNVERIFIED",
           },
         });
-        if (seat.contests[0]) {
-          await tx.stationContestLink.create({ data: { pollingStationId: created.id, contestId: seat.contests[0].id } });
-        }
+        await tx.stationContestLink.create({ data: { pollingStationId: created.id, contestId: seat.contests[0].id } });
         inserted += 1;
       }
     }

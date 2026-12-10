@@ -47,6 +47,8 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
   const [emails, setEmails] = useState<Record<number, string>>({});
   const [edits, setEdits] = useState<Record<number, { fullName: string; partyName: string; symbol: string; constituencyCode: string }>>({});
   const [touched, setTouched] = useState<Record<string, boolean>>({});
+  const [removed, setRemoved] = useState<number[]>([]);
+  const [added, setAdded] = useState<PreviewRow[]>([]);
   const [holds, setHolds] = useState<Hold[]>([]);
   const [holdEmails, setHoldEmails] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -111,6 +113,8 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
       if (constituencyId) form.set("constituencyId", constituencyId);
       const next = (await api.upload("/party/candidates/import-preview", form)) as Preview;
       setPreview(next);
+      setRemoved([]);
+      setAdded([]);
       setTouched({});
       setEmails(Object.fromEntries(next.rows.filter((row) => row.email).map((row) => [row.row, row.email])));
       setEdits(Object.fromEntries(next.rows.map((row) => [row.row, {
@@ -136,12 +140,16 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
         .map((row) => ({ row: row.row, email: emails[row.row].trim() }));
       const result = await api.post(`/party/candidates/imports/${preview.id}/confirm`, {
         emails: filled,
-        rows: preview.rows.flatMap((row) => {
-          const edit = edits[row.row];
-          if (!edit) return [];
-          const fields = ["fullName", "partyName", "symbol", "constituencyCode"] as const;
-          return fields.some((field) => touched[`${row.row}:${field}`]) ? [{ row: row.row, ...edit }] : [];
-        }),
+        rows: [
+          ...removed.map((row) => ({ row, remove: true })),
+          ...preview.rows.filter((row) => !removed.includes(row.row)).flatMap((row) => {
+            const edit = edits[row.row];
+            if (!edit) return [];
+            const fields = ["fullName", "partyName", "symbol", "constituencyCode"] as const;
+            return fields.some((field) => touched[`${row.row}:${field}`]) ? [{ row: row.row, ...edit }] : [];
+          }),
+          ...added.map((row) => ({ row: row.row, ...(edits[row.row] || { fullName: "", partyName: "", symbol: "", constituencyCode: "" }) })),
+        ],
       }, { "Idempotency-Key": preview.id });
       setPreview(null);
       setFile(null);
@@ -227,6 +235,12 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
         <section className="import-preview">
           <p className="import-summary">
             {preview.importCount} ready, {preview.skippedCount} skipped, {preview.errorCount} need a correction.
+            <button type="button" className="button secondary" onClick={() => {
+              const row = Math.max(0, ...preview.rows.map((item) => item.row), ...added.map((item) => item.row)) + 1;
+              const blank = { fullName: "", partyName: "", symbol: "", constituencyCode: "" };
+              setAdded((current) => [...current, { row, email: "", decision: "import", detail: "Added", needsEmail: false, ...blank }]);
+              setEdits((current) => ({ ...current, [row]: blank }));
+            }}>Add row</button>
           </p>
           <div className="ballot-table-wrap">
             <table className="ballot-table">
@@ -240,7 +254,7 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
                 </tr>
               </thead>
               <tbody>
-                {preview.rows.map((row) => {
+                {[...preview.rows.filter((row) => !removed.includes(row.row)), ...added].map((row) => {
                   const edit = edits[row.row] || {
                     fullName: row.fullName,
                     partyName: row.partyName || "",
@@ -253,7 +267,13 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
                   };
                   return (
                     <tr key={row.row}>
-                      <td>{row.row}</td>
+                      <td>
+                        {row.row}
+                        <button type="button" className="button secondary" aria-label={`Remove row ${row.row}`} onClick={() => {
+                          if (added.some((item) => item.row === row.row)) setAdded((current) => current.filter((item) => item.row !== row.row));
+                          else setRemoved((current) => [...current, row.row]);
+                        }}>Remove</button>
+                      </td>
                       <td>
                         <div className="import-stack">
                           <input aria-label={`Name for row ${row.row}`} value={edit.fullName} onChange={(event) => change("fullName", event.target.value)} />
@@ -285,7 +305,7 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
             </table>
           </div>
           <div className="import-preview-actions">
-            <button type="button" className="button primary" disabled={busy || preview.rows.some((row) => row.decision !== "skip" && ((row.uncertain || []).some((field) => !touched[`${row.row}:${field}`]) || (row.decision === "error" && !/unclear/i.test(row.detail))))} onClick={() => void confirm()}>
+            <button type="button" className="button primary" disabled={busy || [...preview.rows.filter((row) => !removed.includes(row.row)), ...added].some((row) => row.decision !== "skip" && ((row.uncertain || []).some((field) => !touched[`${row.row}:${field}`]) || (row.decision === "error" && !/unclear/i.test(row.detail))))} onClick={() => void confirm()}>
               Confirm import
             </button>
           </div>

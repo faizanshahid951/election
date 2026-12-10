@@ -219,6 +219,33 @@ export class ContestantPublicationService {
   }
 
   async forAgent(user: { id: string; organizationId: string | null; role: string }, contestId: string) {
+    const loaded = await this.loadAgentRoster(user, contestId);
+    if (!loaded) throw new ForbiddenException('Your party has not published the contestant list for this contest.');
+    return {
+      contestId,
+      organizationId: user.organizationId,
+      status: loaded.roster.status,
+      version: loaded.roster.version,
+      versionId: loaded.version.id,
+      officiallyVerified: false,
+      contestants: loaded.snapshot,
+    };
+  }
+
+  async contestantsForAgent(
+    user: { id: string; organizationId: string | null },
+    contestId: string,
+    options?: { required?: boolean },
+  ) {
+    const loaded = await this.loadAgentRoster(user, contestId);
+    if (!loaded) {
+      if (options?.required) throw new ForbiddenException('Your party has not published the contestant list for this contest.');
+      return [];
+    }
+    return this.portalContestants(loaded.snapshot);
+  }
+
+  private async loadAgentRoster(user: { id: string; organizationId: string | null }, contestId: string) {
     if (!user.organizationId) throw new ForbiddenException('You are not authorized for this roster.');
     const assignment = await this.prisma.pollingAgentAssignment.findFirst({
       where: { userId: user.id, organizationId: user.organizationId, contestId, status: 'ACTIVE' },
@@ -228,19 +255,33 @@ export class ContestantPublicationService {
       where: { organizationId_contestId: { organizationId: user.organizationId, contestId } },
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
     });
-    if (!roster || roster.status === RosterPublicationStatus.DRAFT || !roster.versions[0]) {
-      throw new ForbiddenException('Your party has not published the contestant list for this contest.');
-    }
-    const snapshot = roster.versions[0].snapshot as Array<Record<string, unknown>>;
-    return {
-      contestId,
-      organizationId: user.organizationId,
-      status: roster.status,
-      version: roster.version,
-      versionId: roster.versions[0].id,
-      officiallyVerified: false,
-      contestants: snapshot,
-    };
+    const version = roster?.versions[0];
+    if (!roster || roster.status === RosterPublicationStatus.DRAFT || !version) return null;
+    return { roster, version, snapshot: version.snapshot as Array<Record<string, unknown>> };
+  }
+
+  private portalContestants(snapshot: Array<Record<string, unknown>>) {
+    return [...snapshot]
+      .map((row) => {
+        const id = typeof row.id === 'string' ? row.id : '';
+        if (!id) return null;
+        const profileId = typeof row.candidateProfileId === 'string' ? row.candidateProfileId : null;
+        const name = typeof row.displayName === 'string' ? row.displayName : typeof row.candidateName === 'string' ? row.candidateName : '';
+        const symbol = typeof row.symbol === 'string' ? row.symbol : typeof row.partySymbol === 'string' ? row.partySymbol : null;
+        return {
+          id,
+          candidateName: name,
+          partyName: typeof row.partyName === 'string' ? row.partyName : null,
+          affiliation: typeof row.affiliation === 'string' ? row.affiliation : null,
+          ballotNumber: typeof row.ballotNumber === 'number' ? row.ballotNumber : null,
+          partySymbol: symbol,
+          isIndependent: row.isIndependent === true || row.affiliation === 'INDEPENDENT',
+          candidateProfileId: profileId,
+          candidateProfile: profileId ? { id: profileId } : null,
+        };
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== null)
+      .sort((left, right) => (left.ballotNumber ?? Number.MAX_SAFE_INTEGER) - (right.ballotNumber ?? Number.MAX_SAFE_INTEGER));
   }
 
   async stampNewSubmission(tx: Prisma.TransactionClient, actorId: string, organizationId: string, contestId: string) {

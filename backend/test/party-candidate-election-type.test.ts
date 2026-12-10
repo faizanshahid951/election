@@ -76,6 +76,7 @@ async function main() {
     createdTypeIds.push(custom.data.id);
     const election = await axios.post(`${baseURL}/elections`, {
       title: `Candidate Types ${suffix}`,
+      code: `ELT${suffix}`,
       typeIds: [national.id, custom.data.id],
       date: '2026-12-01',
       isSynthetic: true,

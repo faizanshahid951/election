@@ -60,8 +60,8 @@ export class AgentController {
 
   @Get('my-station')
   @Roles(UserRole.POLLING_AGENT)
-  async getMyStation(@CurrentUser('id') agentId: string) {
-    return this.agentService.getMyAgentAssignment(agentId);
+  async getMyStation(@CurrentUser() user: { id: string; organizationId: string | null }) {
+    return this.agentService.getMyAgentAssignment(user);
   }
 
   @Get('requests')
