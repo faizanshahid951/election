@@ -92,7 +92,6 @@ export default function App() {
             <Route path="results/:electionId" element={<Navigate to="/party-admin/results" replace />} />
             <Route path="reports" element={<OpsPage view="Reports" />} />
             <Route path="activity-log" element={<OpsPage view="Activity Log" />} />
-            <Route path="settings" element={<OpsPage view="Settings" />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="requests" element={<Navigate to="/party-admin/candidates" replace />} />
           </Route>

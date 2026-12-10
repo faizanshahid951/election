@@ -91,7 +91,7 @@ export function OperationsView({
     content = <VerificationWorkspace notify={notify} />;
   else if (activeView === "Activity Log" && role === "CANDIDATE")
     content = <CandidateActivityLog notify={notify} />;
-  else if (["Reports", "Activity Log", "Settings"].includes(activeView))
+  else if (["Reports", "Activity Log"].includes(activeView))
     content = (
       <Suspense
         fallback={

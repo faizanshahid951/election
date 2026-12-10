@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { api, authStorage } from "./api";
+import { api } from "./api";
 
 type Props = {
   activeView: string;
@@ -1314,26 +1314,7 @@ function ActivityLog({ notify }: Pick<Props, "notify">) {
   );
 }
 
-function AccountSettings() {
-  const user = authStorage.getUser();
-  return (
-    <section className="ops-panel">
-      <h1>Account</h1>
-      <p>Organization branding, publication, custom roles, and retention are not approved settings in this release. Signed-in context is shown below. There is no settings persistence API.</p>
-      <dl>
-        <dt>Name</dt>
-        <dd>{user?.fullName}</dd>
-        <dt>Role</dt>
-        <dd>{user?.role}</dd>
-        <dt>Organization</dt>
-        <dd>{user?.organizationName || "Platform"}</dd>
-      </dl>
-    </section>
-  );
-}
-
 export function GovernanceView({ activeView, notify }: Props) {
   if (activeView === "Reports") return <ReportsView notify={notify} />;
-  if (activeView === "Activity Log") return <ActivityLog notify={notify} />;
-  return <AccountSettings />;
+  return <ActivityLog notify={notify} />;
 }
