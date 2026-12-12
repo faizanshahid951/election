@@ -245,7 +245,17 @@ function ElectionFormDrawer({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [closing, setClosing] = useState(false);
   const locked = new Set((election?.assemblies || []).filter((item) => (item.constituencyCount || 0) > 0).map((item) => item.code || ""));
+
+  function requestClose() {
+    if (busy || closing) return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      onClose();
+      return;
+    }
+    setClosing(true);
+  }
 
   useEffect(() => {
     titleRef.current?.focus();
@@ -269,11 +279,17 @@ function ElectionFormDrawer({
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
+      if (event.key === "Escape") requestClose();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
+  }, [busy, closing, onClose]);
+
+  useEffect(() => {
+    if (!closing) return undefined;
+    const timer = window.setTimeout(onClose, 180);
+    return () => window.clearTimeout(timer);
+  }, [closing, onClose]);
 
   const visible = assemblies.filter(
     (item) => locked.has(item.code) || item.name.toLowerCase().includes(query.trim().toLowerCase()),
@@ -313,122 +329,130 @@ function ElectionFormDrawer({
   }
 
   return (
-    <div className="agent-drawer-layer">
-      <button type="button" className="agent-drawer-scrim" aria-label="Close" onClick={onClose} disabled={busy} />
-      <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="new-election-title">
-        <header className="agent-drawer-head">
-          <h2 id="new-election-title">{election ? "Edit election" : "New election"}</h2>
-          <button type="button" className="button secondary" onClick={onClose} disabled={busy}>
-            Close
-          </button>
+    <div className={`election-modal-layer${closing ? " is-closing" : ""}`}>
+      <button type="button" className="election-modal-scrim" aria-label="Close" onClick={requestClose} disabled={busy || closing} />
+      <section className={`election-modal${closing ? " is-closing" : ""}`} role="dialog" aria-modal="true" aria-labelledby="new-election-title">
+        <header className="election-modal-head">
+          <h2 id="new-election-title">{election ? "Edit Election" : "New Election"}</h2>
         </header>
-        <form className="agent-drawer-form election-drawer-form" noValidate onSubmit={save}>
-          <label htmlFor="election-title">
-            Title
-            <input
-              id="election-title"
-              ref={titleRef}
-              name="title"
-              value={title}
-              placeholder="Enter the election title"
-              required
-              aria-invalid={Boolean(fieldErrors.title)}
-              aria-describedby={fieldErrors.title ? "election-title-error" : undefined}
-              onChange={(event) => setTitle(event.target.value)}
-            />
-            {fieldErrors.title ? <span className="field-error" id="election-title-error">{fieldErrors.title}</span> : null}
-          </label>
-          <label htmlFor="election-date">
-            Date
-            <input
-              id="election-date"
-              name="date"
-              type="date"
-              value={date}
-              required
-              aria-invalid={Boolean(fieldErrors.date)}
-              aria-describedby={fieldErrors.date ? "election-date-error" : undefined}
-              onChange={(event) => setDate(event.target.value)}
-            />
-            {fieldErrors.date ? <span className="field-error" id="election-date-error">{fieldErrors.date}</span> : null}
-          </label>
-          <label htmlFor="election-code">
-            Election code
-            <input
-              id="election-code"
-              name="code"
-              value={code}
-              placeholder="Enter the election code"
-              required
-              maxLength={32}
-              aria-invalid={Boolean(fieldErrors.code)}
-              aria-describedby={fieldErrors.code ? "election-code-error" : undefined}
-              onChange={(event) => setCode(event.target.value)}
-            />
-            {fieldErrors.code ? <span className="field-error" id="election-code-error">{fieldErrors.code}</span> : null}
-          </label>
-          <label htmlFor="election-description">
-            Description
-            <textarea
-              id="election-description"
-              name="description"
-              value={description}
-              maxLength={2000}
-              placeholder="Describe this election"
-              aria-invalid={Boolean(fieldErrors.description)}
-              onChange={(event) => setDescription(event.target.value)}
-            />
-            {fieldErrors.description ? <span className="field-error">{fieldErrors.description}</span> : null}
-          </label>
-          <label htmlFor="election-category">
-            Election category
-            <select
-              id="election-category"
-              value={categoryCode}
-              aria-invalid={Boolean(fieldErrors.category)}
-              onChange={(event) => setCategoryCode(event.target.value)}
-            >
-              <option value="">Select a category</option>
-              {categories.map((item) => (
-                <option key={item.code} value={item.code}>{item.name}</option>
-              ))}
-            </select>
-            {fieldErrors.category ? <span className="field-error">{fieldErrors.category}</span> : null}
-          </label>
-          <div className="election-type-picker">
-            <span id="election-types-label">Assemblies</span>
-            <input
-              aria-label="Search assemblies"
-              placeholder="Search assemblies"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-            <div role="group" aria-labelledby="election-types-label" aria-invalid={Boolean(fieldErrors.type)} className="election-type-options">
-              {visible.map((item) => (
-                <label key={item.code}>
-                  <input
-                    type="checkbox"
-                    checked={selected.includes(item.code)}
-                    disabled={busy || locked.has(item.code)}
-                    onChange={() => toggle(item.code)}
-                  />
-                  <span>{item.name}</span>
-                  {locked.has(item.code) ? <em>Used by a constituency</em> : null}
-                </label>
-              ))}
-              {!assemblies.length ? <p>No assemblies are available.</p> : null}
-              {assemblies.length > 0 && !visible.length ? <p>No matching assemblies.</p> : null}
+        <form className="election-modal-form" noValidate onSubmit={save}>
+          <div className="election-modal-body">
+            <label htmlFor="election-title">
+              Election Title
+              <input
+                id="election-title"
+                ref={titleRef}
+                name="title"
+                value={title}
+                placeholder="Enter the election title"
+                required
+                aria-invalid={Boolean(fieldErrors.title)}
+                aria-describedby={fieldErrors.title ? "election-title-error" : undefined}
+                onChange={(event) => setTitle(event.target.value)}
+              />
+              {fieldErrors.title ? <span className="field-error" id="election-title-error">{fieldErrors.title}</span> : null}
+            </label>
+            <div className="election-modal-pair">
+              <label htmlFor="election-code">
+                Election Code
+                <input
+                  id="election-code"
+                  name="code"
+                  value={code}
+                  placeholder="Enter the election code"
+                  required
+                  maxLength={32}
+                  aria-invalid={Boolean(fieldErrors.code)}
+                  aria-describedby={fieldErrors.code ? "election-code-error" : undefined}
+                  onChange={(event) => setCode(event.target.value)}
+                />
+                {fieldErrors.code ? <span className="field-error" id="election-code-error">{fieldErrors.code}</span> : null}
+              </label>
+              <label htmlFor="election-date">
+                Election Date
+                <input
+                  id="election-date"
+                  name="date"
+                  type="date"
+                  value={date}
+                  required
+                  aria-invalid={Boolean(fieldErrors.date)}
+                  aria-describedby={fieldErrors.date ? "election-date-error" : undefined}
+                  onChange={(event) => setDate(event.target.value)}
+                />
+                {fieldErrors.date ? <span className="field-error" id="election-date-error">{fieldErrors.date}</span> : null}
+              </label>
             </div>
-            {fieldErrors.type ? <span className="field-error">{fieldErrors.type}</span> : null}
+            <label htmlFor="election-category">
+              Election Category
+              <select
+                id="election-category"
+                value={categoryCode}
+                aria-invalid={Boolean(fieldErrors.category)}
+                onChange={(event) => setCategoryCode(event.target.value)}
+              >
+                <option value="">Select a category</option>
+                {categories.map((item) => (
+                  <option key={item.code} value={item.code}>{item.name}</option>
+                ))}
+              </select>
+              {fieldErrors.category ? <span className="field-error">{fieldErrors.category}</span> : null}
+            </label>
+            <div className="election-modal-assemblies">
+              <div className="election-modal-assemblies-head">
+                <span id="election-types-label">Assemblies</span>
+                <small>{selected.length} selected</small>
+              </div>
+              <input
+                aria-label="Search assemblies"
+                placeholder="Search assemblies"
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              <div role="group" aria-labelledby="election-types-label" aria-invalid={Boolean(fieldErrors.type)} className="election-modal-assembly-grid">
+                {visible.map((item) => (
+                  <label key={item.code} className={selected.includes(item.code) ? "is-selected" : ""}>
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(item.code)}
+                      disabled={busy || locked.has(item.code)}
+                      onChange={() => toggle(item.code)}
+                    />
+                    <span>{item.name}</span>
+                    {locked.has(item.code) ? <em>Used by a constituency</em> : null}
+                  </label>
+                ))}
+                {!assemblies.length ? <p>No assemblies are available.</p> : null}
+                {assemblies.length > 0 && !visible.length ? <p>No matching assemblies.</p> : null}
+              </div>
+              {fieldErrors.type ? <span className="field-error">{fieldErrors.type}</span> : null}
+            </div>
+            <label htmlFor="election-description">
+              Description
+              <textarea
+                id="election-description"
+                name="description"
+                value={description}
+                rows={2}
+                maxLength={2000}
+                placeholder="Describe this election"
+                aria-invalid={Boolean(fieldErrors.description)}
+                onChange={(event) => setDescription(event.target.value)}
+              />
+              {fieldErrors.description ? <span className="field-error">{fieldErrors.description}</span> : null}
+            </label>
+            {error ? <p className="field-error" role="alert">{error}</p> : null}
           </div>
-          {error ? <p className="field-error" role="alert">{error}</p> : null}
-          <div className="election-drawer-actions">
-            <button type="submit" className="button primary" disabled={busy}>
-              {busy ? "Saving…" : "Save"}
+          <footer className="election-modal-footer">
+            <button type="button" className="button secondary" onClick={requestClose} disabled={busy || closing}>
+              Cancel
             </button>
-          </div>
+            <button type="submit" className="button primary" disabled={busy || closing}>
+              {busy ? "Saving…" : election ? "Save" : "Create Election"}
+            </button>
+          </footer>
         </form>
-      </aside>
+      </section>
     </div>
   );
 }

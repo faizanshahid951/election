@@ -34,6 +34,7 @@ const ACTION_LABELS: Record<string, string> = {
   CONTESTANT_ROSTER_LOCKED: 'Ballot list locked',
   ELECTION_UPDATED: 'Election updated',
   ORGANIZATION_UPDATED: 'Political party updated',
+  ORGANIZATION_DELETED: 'Political party deleted',
   ELECTION_REOPENED: 'Election reopened',
 };
 
@@ -203,6 +204,11 @@ export class AuditQueryService {
         : `Renamed from ${data.previousName} to ${data.name}.`;
     }
     if (typeof data.name === 'string' && action.startsWith('ELECTION_TYPE_')) return data.name;
+    if (action === 'ORGANIZATION_DELETED') {
+      const name = typeof data.name === 'string' ? data.name : 'Political party';
+      const code = typeof data.code === 'string' ? data.code : '';
+      return code ? `${name} (${code}) was permanently deleted.` : `${name} was permanently deleted.`;
+    }
     if (action === 'ELECTION_REOPENED') {
       const previous = typeof data.previousStatus === 'string' ? data.previousStatus.replace(/_/g, ' ') : 'closed';
       const reason = typeof data.reason === 'string' ? data.reason : '';

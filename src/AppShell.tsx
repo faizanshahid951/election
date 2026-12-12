@@ -12,6 +12,7 @@ export type ShellContext = {
   notify: (msg: string) => void;
   live: Record<string, unknown> | null;
   liveError: string;
+  reloadLive: () => void;
   language: "EN" | "UR";
 };
 
@@ -112,9 +113,20 @@ export function AppShell() {
     return () => stop();
   }, [user]);
 
+  const reloadLive = useCallback(() => {
+    if (!user || user.role === "POLLING_AGENT" || user.role === "CANDIDATE") return;
+    api
+      .get("/results/command-overview")
+      .then((data) => {
+        setLive(data);
+        setLiveError("");
+      })
+      .catch(() => undefined);
+  }, [user]);
+
   const shellValue = useMemo(
-    () => ({ notify, live, liveError, language }),
-    [notify, live, liveError, language],
+    () => ({ notify, live, liveError, reloadLive, language }),
+    [notify, live, liveError, reloadLive, language],
   );
 
   if (!user) return null;

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { useShell } from "./AppShell";
+import { formatTileMargin } from "./candidateOverviewMath";
 import { stationCandidatePlace, stationSort, type TileKind } from "./stationTiles";
 
 export type StationContest = {
@@ -18,6 +19,8 @@ type LoadedStation = {
   stationName: string;
   rank: string;
   votes: number | null;
+  margin: number | null;
+  standing: TileKind;
   share: string | null;
   color: string;
   ink: string;
@@ -32,7 +35,7 @@ type RawStation = {
   contestants?: { votes?: number | null; isOwn?: boolean }[];
 };
 
-const TILE = 34;
+const TILE = 48;
 const GAP = 4;
 const TILE_ROW = TILE + GAP;
 const HEAD = 22;
@@ -56,6 +59,7 @@ const COPY = {
     empty: "No polling stations match.",
     unavailable: "Some polling stations could not be loaded.",
     votes: "Votes",
+    margin: "Margin",
     share: "Vote share",
     rank: "Rank",
   },
@@ -67,6 +71,7 @@ const COPY = {
     empty: "کوئی پولنگ اسٹیشن نہیں ملا۔",
     unavailable: "کچھ پولنگ اسٹیشن لوڈ نہیں ہو سکے۔",
     votes: "ووٹ",
+    margin: "فرق",
     share: "ووٹ شیئر",
     rank: "درجہ",
   },
@@ -109,6 +114,8 @@ function mergeStations(contest: StationContest, party: RawStation[], comparison:
         stationName: raw ? stationName(raw) : "Station",
         rank: place.rank || "—",
         votes: place.votes,
+        margin: place.margin,
+        standing: place.kind,
         share: place.share,
         color: tone.color,
         ink: tone.ink,
@@ -313,7 +320,7 @@ export function StationOverview({
                   type="button"
                   className="station-mini"
                   style={{ background: station.color, color: station.ink }}
-                  aria-label={`${station.code}, ${station.stationNumber}, ${station.rank}`}
+                  aria-label={`${station.code}, ${station.stationNumber}, ${station.rank}, ${formatTileMargin(station.margin, station.standing)}`}
                   onMouseEnter={(event) => showTip(station, event.currentTarget)}
                   onMouseLeave={() => setTip(null)}
                   onFocus={(event) => showTip(station, event.currentTarget)}
@@ -322,6 +329,7 @@ export function StationOverview({
                 >
                   <span>{station.stationNumber || "—"}</span>
                   <strong>{station.rank}</strong>
+                  <small>{formatTileMargin(station.margin, station.standing)}</small>
                 </button>
               ))}
             </div>
@@ -333,7 +341,8 @@ export function StationOverview({
           <strong>{tip.station.code} · {tip.station.stationNumber}</strong>
           <span>{tip.station.stationName}</span>
           <span>{text.rank}: {tip.station.rank}</span>
-          <span>{text.votes}: {tip.station.votes === null ? "—" : tip.station.votes}</span>
+          <span>{text.margin}: {formatTileMargin(tip.station.margin, tip.station.standing)}</span>
+          <span>{text.votes}: {tip.station.votes === null ? "—" : tip.station.votes.toLocaleString("en-US")}</span>
           <span>{text.share}: {tip.station.share || "—"}</span>
         </div>
       ) : null}

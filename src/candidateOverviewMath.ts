@@ -49,6 +49,31 @@ export function performanceStanding(standing: HalqaStanding, _rank?: string | nu
   return standing;
 }
 
+export function formatTileMargin(margin: number | null | undefined, standing: string) {
+  if (standing === "waiting" || standing === "unreported") return "—";
+  if (margin === null || margin === undefined || !Number.isFinite(margin)) return "—";
+  const amount = Math.abs(margin).toLocaleString("en-US");
+  if (margin > 0) return `+${amount}`;
+  if (margin < 0) return `−${amount}`;
+  return "0";
+}
+
+export function precisePercent(part: number, total: number) {
+  if (!Number.isFinite(part) || !Number.isFinite(total) || total <= 0) return "—";
+  const value = (part * 100) / total;
+  if (value === 0) return "0%";
+  const abs = Math.abs(value);
+  const digits = abs >= 1 ? 1 : abs >= 0.1 ? 1 : abs >= 0.01 ? 2 : 3;
+  const rounded = Math.round(value * 10 ** digits) / 10 ** digits;
+  return `${String(rounded)}%`;
+}
+
+export function shareOfRegisteredVoters(ownVotes: number | null | undefined, registeredVoters: number | null | undefined) {
+  if (ownVotes === null || ownVotes === undefined || !Number.isFinite(ownVotes)) return "—";
+  if (registeredVoters === null || registeredVoters === undefined || !Number.isFinite(registeredVoters) || registeredVoters <= 0) return "—";
+  return precisePercent(ownVotes, registeredVoters);
+}
+
 export function formatVoteShare(ownVotes: number, totalVotes: number) {
   const tenths = Math.round((ownVotes * 1000) / totalVotes);
   const whole = Math.trunc(tenths / 10);

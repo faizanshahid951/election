@@ -19,7 +19,6 @@ type OperationsProps = {
   selectedId?: string;
   stationMode?: string;
   mode?: "create";
-  contestId?: string;
   stationId?: string;
 };
 
@@ -61,7 +60,6 @@ export function OperationsView({
   selectedId,
   stationMode,
   mode,
-  contestId,
   stationId,
 }: OperationsProps) {
   const role = authStorage.getUser()?.role;
@@ -85,7 +83,7 @@ export function OperationsView({
       role === "CANDIDATE" ? (
         <CandidateResults stationId={stationId} />
       ) : (
-        <RoleResults mode="party" contestId={contestId} stationId={stationId} />
+        <RoleResults />
       );
   else if (activeView === "Verification")
     content = <VerificationWorkspace notify={notify} />;

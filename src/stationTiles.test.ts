@@ -12,6 +12,7 @@ const first = stationCandidatePlace(lines, false);
 assert.equal(first.kind, "leading");
 assert.equal(first.rank, "1st");
 assert.equal(first.votes, 300);
+assert.equal(first.margin, 230);
 assert.equal(first.share, "75%");
 
 const tiedFirst = stationCandidatePlace(
@@ -51,11 +52,26 @@ assert.equal(third.rank, "3rd");
 const waiting = stationCandidatePlace([{ votes: null, isOwn: true }], false);
 assert.equal(waiting.kind, "unreported");
 assert.equal(waiting.rank, null);
+assert.equal(waiting.margin, null);
+
+const solo = stationCandidatePlace([{ votes: 55, isOwn: true }], false);
+assert.equal(solo.kind, "leading");
+assert.equal(solo.margin, null);
+
+const tiedMargin = stationCandidatePlace(
+  [
+    { votes: 12, isOwn: true },
+    { votes: 12, isOwn: false },
+  ],
+  false,
+);
+assert.equal(tiedMargin.margin, 0);
 
 const disputed = stationCandidatePlace(lines, true);
 assert.equal(disputed.kind, "disputed");
 assert.equal(disputed.rank, "1st");
 assert.equal(disputed.votes, 300);
+assert.equal(disputed.margin, 230);
 
 const corrected = stationCandidatePlace(
   lines.map((row) => (row.isOwn ? { ...row, votes: 290 } : row)),

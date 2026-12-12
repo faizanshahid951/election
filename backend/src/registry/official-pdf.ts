@@ -61,7 +61,8 @@ async function textPages(file: Buffer): Promise<Word[][]> {
     const content = await page.getTextContent();
     pages.push(content.items.flatMap((item) => {
       if (!("str" in item) || !item.str.trim()) return [];
-      return [{ text: item.str.trim(), x: item.transform[4], y: viewport.height - item.transform[5] }];
+      const tx = pdfjs.Util.transform(viewport.transform, item.transform);
+      return [{ text: item.str.trim(), x: tx[4], y: tx[5] }];
     }));
   }
   return pages;
@@ -117,9 +118,14 @@ function readable(words: Word[]) {
   return useful(words) >= 12 && /\b(polling|poling|constituency|census|election|school|party|voter|symbol|extent|form)\b/i.test(joined);
 }
 
-async function pagesOf(file: Buffer) {
+function textLayerUsable(words: Word[]) {
+  const letters = words.reduce((sum, word) => sum + (word.text.match(/[A-Za-z]/g)?.length || 0), 0);
+  return useful(words) >= 8 && letters >= 20;
+}
+
+async function pagesOf(file: Buffer, preferText = false) {
   const text = await textPages(file);
-  return text.map((words, index) => (readable(words) ? words : ocrPage(file, index + 1)));
+  return text.map((words, index) => (readable(words) || (preferText && textLayerUsable(words)) ? words : ocrPage(file, index + 1)));
 }
 
 function blank(headers: string[], values: Record<string, string>, uncertain: string[]): OfficialRow {
@@ -135,36 +141,100 @@ function flatten(pages: Word[][]) {
   return pages.flatMap((words, index) => words.map((word) => ({ ...word, y: word.y + index * 10000 })));
 }
 
-function readParties(words: Word[]): OfficialRow[] {
-  const lines = linesOf(words, 3);
-  const header = lines.find((line) => /political party/i.test(line.map((word) => word.text).join(" ")));
-  if (!header) return [];
-  const band = lines.filter((line) => Math.abs(line[0].y - header[0].y) < 16).flat();
-  const nameX = band.find((word) => /political/i.test(word.text))?.x ?? 140;
-  const leaderX = band.find((word) => /leader|president|chairman/i.test(word.text))?.x ?? 230;
-  const addressHeader = band.find((word) => /postal|address/i.test(word.text))?.x ?? leaderX + 180;
-  const addressX = (leaderX + addressHeader) / 2;
-  const serials = words
-    .filter((word) => word.y > header[0].y + 8 && word.x < nameX - 8 && /^\d{1,3}$/.test(word.text))
-    .sort((a, b) => a.y - b.y);
-  return serials.flatMap((serial, index) => {
-    const bottom = (serials[index + 1]?.y ?? Number.POSITIVE_INFINITY) - 8;
-    const name: string[] = [];
-    const leader: string[] = [];
-    for (const word of words) {
-      if (word.y < serial.y - 12 || word.y >= bottom || word === serial) continue;
-      if (word.x >= addressX) continue;
-      if (word.x >= leaderX - 16) leader.push(word.text);
-      else if (word.x >= nameX - 20) name.push(word.text);
+function cellText(words: Word[]) {
+  return linesOf(words, 2).map((line) => line.map((word) => word.text).join(" ")).join(" ").replace(/\s+/g, " ").trim();
+}
+
+function partyCellText(words: Word[]) {
+  return cellText(words).replace(/\+/g, "-").replace(/\s+/g, " ").trim();
+}
+
+function readParties(pages: Word[][]): OfficialRow[] {
+  let headerPage = -1;
+  let headerY = 0;
+  let serialX = 0;
+  let nameX = 0;
+  let headX = 0;
+  let addressX = 0;
+  pages.forEach((words, index) => {
+    if (headerPage >= 0) return;
+    for (const line of linesOf(words, 8)) {
+      const text = line.map((word) => word.text).join(" ");
+      if (!/political/i.test(text) || !/head|leader|president|chairman/i.test(text)) continue;
+      const name = line.find((word) => /name/i.test(word.text));
+      const head = line.find((word) => /head|leader|president|chairman/i.test(word.text));
+      if (!name || !head) continue;
+      headerPage = index;
+      headerY = Math.min(...line.map((word) => word.y));
+      serialX = line.find((word) => /^s(r)?\.?$/i.test(word.text) || /serial/i.test(word.text))?.x ?? name.x - 50;
+      nameX = name.x;
+      headX = head.x;
+      addressX = line.find((word) => /address/i.test(word.text))?.x ?? head.x + 160;
     }
-    const full = name.join(" ").replace(/\s+/g, " ").trim();
-    if (!full) return [];
-    return [blank(
-      ["party_code", "short_name", "full_name", "election_symbol", "party_head"],
-      { full_name: full, party_head: leader.join(" ").replace(/\s+/g, " ").trim() },
-      ["party_code", "short_name"],
-    )];
   });
+  if (headerPage < 0 || !(headX > nameX)) return [];
+  const bodyX = new Map<number, number>();
+  pages.forEach((words, index) => {
+    for (const word of words) {
+      if (index === headerPage && word.y <= headerY + 8) continue;
+      if (!/[A-Za-z]{2,}/.test(word.text)) continue;
+      const bin = Math.floor(word.x / 10) * 10;
+      bodyX.set(bin, (bodyX.get(bin) || 0) + 1);
+    }
+  });
+  const valley = (from: number, to: number) => {
+    let best = from;
+    let least = Number.POSITIVE_INFINITY;
+    const start = Math.floor(from / 10) * 10;
+    for (let x = start; x < to; x += 10) {
+      const count = bodyX.get(x) || 0;
+      if (count < least) {
+        least = count;
+        best = x;
+      }
+    }
+    return best;
+  };
+  const serialEnd = valley(serialX, nameX + 20);
+  const nameEnd = valley(nameX + 40, headX);
+  const headEnd = valley(headX, addressX);
+  const headers = ["source_reference", "full_name", "party_head", "short_name", "party_code", "election_symbol", "needs_review"];
+  const rows: OfficialRow[] = [];
+  pages.forEach((words, index) => {
+    const names = words
+      .filter((word) => word.x >= serialEnd && word.x < nameEnd && (index !== headerPage || word.y > headerY + 8) && /[A-Za-z]{2,}/.test(word.text))
+      .sort((a, b) => a.y - b.y || a.x - b.x);
+    const clusters: Word[][] = [];
+    for (const word of names) {
+      const last = clusters[clusters.length - 1];
+      const maxY = last ? Math.max(...last.map((item) => item.y)) : Number.NEGATIVE_INFINITY;
+      if (!last || word.y - maxY > 8) clusters.push([word]);
+      else last.push(word);
+    }
+    clusters.forEach((cluster, clusterIndex) => {
+      const full = partyCellText(cluster);
+      if (!/[A-Za-z]{4,}/.test(full)) return;
+      const minY = Math.min(...cluster.map((word) => word.y));
+      const maxY = Math.max(...cluster.map((word) => word.y));
+      const previous = clusters[clusterIndex - 1];
+      const next = clusters[clusterIndex + 1];
+      const top = previous ? (Math.max(...previous.map((word) => word.y)) + minY) / 2 : minY - 8;
+      const bottom = next ? (maxY + Math.min(...next.map((word) => word.y))) / 2 : maxY + 12;
+      const serialWords = words.filter((word) => word.x < serialEnd && word.x > serialX - 30 && word.y >= minY - 8 && word.y <= maxY + 8);
+      const serial = cellText(serialWords);
+      const head = partyCellText(words.filter((word) => word.x >= nameEnd && word.x < headEnd && word.y >= top && word.y < bottom))
+        .replace(/(?:^|\s)\+?\d[\d\s-]{5,}\d/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+      const review = /[A-Za-z]{4,}/.test(serial) && !/\d/.test(serial);
+      rows.push(blank(
+        headers,
+        { source_reference: serial, full_name: full, party_head: head, needs_review: review ? "yes" : "" },
+        review ? ["source_reference", "full_name", "party_head"] : [],
+      ));
+    });
+  });
+  return rows;
 }
 
 function readSymbols(words: Word[]): OfficialRow[] {
@@ -502,7 +572,7 @@ function mergeConstituencies(rows: OfficialRow[]) {
 }
 
 export async function readOfficialPdf(file: Buffer, moduleName: string): Promise<{ rows: OfficialRow[]; officialTotal: number | null }> {
-  const pages = await pagesOf(file);
+  const pages = await pagesOf(file, moduleName === "parties");
   const words = flatten(pages);
   const text = textOf(words);
   const hasSeat = /\b(NA|PP|PS|PK|PB|LA|GBLA|GBA|GB)-\d{1,3}\b/i.test(text);
@@ -523,9 +593,9 @@ export async function readOfficialPdf(file: Buffer, moduleName: string): Promise
   } else if (/election symbol|name of symbol/i.test(text)) {
     kind = "symbols";
     rows = readSymbols(words);
-  } else if (/enlisted political parties/i.test(text)) {
+  } else if (/political part/i.test(text) && /party head|party leader|enlisted political/i.test(text)) {
     kind = "parties";
-    rows = readParties(words);
+    rows = readParties(pages);
   } else if (/registered men and women voters|disaggregated data of registered/i.test(text) && hasSeat) {
     kind = "voters";
     rows = readVoters(words);
@@ -539,7 +609,7 @@ export async function readOfficialPdf(file: Buffer, moduleName: string): Promise
     throw new BadRequestException("This PDF does not match a supported ECP party list, symbol list, election notice, Form-7, constituency voter list, or Form-28.");
   }
   const allowed: Record<string, OfficialKind[]> = {
-    parties: ["parties", "symbols"],
+    parties: ["parties"],
     elections: ["elections"],
     constituencies: ["constituencies", "voters"],
     stations: ["stations"],

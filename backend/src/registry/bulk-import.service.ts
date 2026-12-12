@@ -26,7 +26,7 @@ const HEADERS: Record<ImportModule, string[]> = {
   "election-types": ["type_code", "type_name", "description"],
   "election-categories": ["category_code", "category_name", "description"],
   "assembly-bodies": ["assembly_code", "assembly_name", "description"],
-  parties: ["party_code", "short_name", "full_name", "election_symbol", "party_head"],
+  parties: ["source_reference", "full_name", "party_head", "short_name", "party_code", "election_symbol", "needs_review"],
   elections: ["election_code", "title", "election_category", "assembly_code", "election_date", "year", "status"],
   constituencies: [
     "election_code",
@@ -46,6 +46,7 @@ const HEADERS: Record<ImportModule, string[]> = {
 
 const REQUIRED_HEADERS: Record<ImportModule, string[]> = {
   ...HEADERS,
+  parties: ["full_name"],
   constituencies: ["election_code", "constituency_code", "constituency_name", "assembly_code", "province", "district", "registered_voters"],
 };
 
@@ -301,7 +302,7 @@ export class BulkImportService {
       : module === "constituencies" ? await this.planConstituencies(rows)
       : module === "stations" ? await this.planStations(rows, officialTotal)
       : await this.planResults(user, rows);
-    return planned.map((row, index) => ({ ...row, uncertain: uncertain[index] || row.uncertain || [] }));
+    return planned.map((row, index) => ({ ...row, uncertain: [...new Set([...(uncertain[index] || []), ...(row.uncertain || [])])] }));
   }
 
   private async planTypes(rows: SheetRow[]): Promise<Planned[]> {
@@ -319,26 +320,162 @@ export class BulkImportService {
     });
   }
 
+  private partyNameKey(name: string) {
+    return name.toLowerCase().replace(/[^a-z0-9]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  private partyTokens(name: string) {
+    const tokens: string[] = [];
+    const pattern = /\(([^)]+)\)|[a-z0-9]+/g;
+    const source = name.toLowerCase().replace(/[’']/g, "");
+    let match: RegExpExecArray | null;
+    while ((match = pattern.exec(source))) {
+      const token = (match[1] || match[0]).replace(/[^a-z0-9]+/g, "");
+      if (!token || ["of", "the", "and", "e"].includes(token)) continue;
+      tokens.push(token);
+    }
+    return tokens;
+  }
+
+  private damagedCell(value: string) {
+    const text = value.trim();
+    return Boolean(text) && (/[\\€]|[^\u0000-\u007F]/.test(text) || /[A-Za-z]\d|\d[A-Za-z]/.test(text));
+  }
+
+  private editDistance(left: string, right: string) {
+    const row = Array.from({ length: right.length + 1 }, (_, index) => index);
+    for (let i = 1; i <= left.length; i += 1) {
+      let previous = row[0];
+      row[0] = i;
+      for (let j = 1; j <= right.length; j += 1) {
+        const next = left[i - 1] === right[j - 1] ? previous : Math.min(previous, row[j - 1], row[j]) + 1;
+        previous = row[j];
+        row[j] = next;
+      }
+    }
+    return row[right.length];
+  }
+
+  private tokenDistance(left: string, right: string) {
+    if (left === right) return 0;
+    if ((left.length === 1 && right.length > 2 && right.startsWith(left)) || (right.length === 1 && left.length > 2 && left.startsWith(right))) return "abbreviation" as const;
+    if (left.length < 4 || right.length < 4) return null;
+    const distance = this.editDistance(left, right);
+    const limit = Math.max(left.length, right.length) >= 8 ? 2 : 1;
+    if (distance <= limit && distance / Math.max(left.length, right.length) <= 0.34) return distance;
+    return null;
+  }
+
+  private partyContains(shorter: string[], longer: string[]) {
+    if (shorter.length >= longer.length) return false;
+    const pool = [...longer];
+    return shorter.every((token) => {
+      const index = pool.indexOf(token);
+      if (index < 0) return false;
+      pool.splice(index, 1);
+      return true;
+    });
+  }
+
+  private partyRelation(left: string[], right: string[]) {
+    if (!left.length || !right.length) return "none" as const;
+    const a = [...left].sort();
+    const b = [...right].sort();
+    if (a.join(" ") === b.join(" ")) return "same" as const;
+    if (this.partyContains(a, b) || this.partyContains(b, a)) return "none" as const;
+    if (a.length !== b.length) return "none" as const;
+    let distance = 0;
+    let abbreviation = false;
+    for (let index = 0; index < a.length; index += 1) {
+      const step = this.tokenDistance(a[index], b[index]);
+      if (step === null) return "none" as const;
+      if (step === "abbreviation") abbreviation = true;
+      else distance += step;
+    }
+    if (!abbreviation && distance === 0) return "same" as const;
+    if (abbreviation || distance <= 2) return "near" as const;
+    return "none" as const;
+  }
+
+  private suggestPartyToken(name: string) {
+    const words = this.partyNameKey(name).split(" ").filter((word) => word.length > 1 && !["of", "the", "and"].includes(word));
+    const initials = words.map((word) => word[0]).join("").toUpperCase().slice(0, 10);
+    if (initials.length >= 2) return initials;
+    const compact = name.replace(/[^A-Za-z0-9]/g, "").toUpperCase().slice(0, 10);
+    return compact.length >= 2 ? compact : "PARTY";
+  }
+
   private async planParties(rows: SheetRow[]): Promise<Planned[]> {
     const organizations = await this.prisma.organization.findMany({ select: { code: true, shortName: true, name: true } });
-    const existing = new Set(organizations.map((row) => row.code.toLowerCase()));
-    const byName = new Map<string, { code: string; shortName: string }[]>();
-    for (const organization of organizations) {
-      const key = organization.name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
-      byName.set(key, [...(byName.get(key) || []), { code: organization.code, shortName: organization.shortName || "" }]);
-    }
-    return rows.map((values, index) => {
-      if (!values.party_code && values.full_name) {
-        const matches = byName.get(values.full_name.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()) || [];
-        if (matches.length === 1) {
-          values.party_code = matches[0].code;
-          if (!values.short_name) values.short_name = matches[0].shortName;
+    const byCode = new Map(organizations.map((row) => [row.code.toLowerCase(), row]));
+    const catalog = organizations.map((organization) => ({ ...organization, tokens: this.partyTokens(organization.name) }));
+    const parsed = rows.map((values) => ({
+      review: String(values.needs_review || "").toLowerCase() === "yes",
+      tokens: this.partyTokens(values.full_name || ""),
+    }));
+    const repeated = new Set<number>();
+    for (let index = 0; index < parsed.length; index += 1) {
+      if (parsed[index].review || !parsed[index].tokens.length) continue;
+      for (let other = index + 1; other < parsed.length; other += 1) {
+        if (parsed[other].review || !parsed[other].tokens.length) continue;
+        const relation = this.partyRelation(parsed[index].tokens, parsed[other].tokens);
+        if (relation === "same" || relation === "near") {
+          repeated.add(index);
+          repeated.add(other);
         }
       }
-      const errors = this.required(values, ["party_code", "short_name", "full_name"]);
-      const action = existing.has((values.party_code || "").toLowerCase()) ? "update" : "insert";
-      if (!errors.length) existing.add(values.party_code.toLowerCase());
-      return { line: index + 2, values, errors, uncertain: [], action };
+    }
+    const used = new Set(organizations.map((row) => row.code.toLowerCase()));
+    return rows.map((values, index) => {
+      const errors = this.required(values, ["full_name"]);
+      const uncertain: string[] = [];
+      const review = parsed[index].review;
+      if (review) errors.push("Review this separately listed row before importing it.");
+      if (repeated.has(index)) errors.push("This party name appears more than once in the file.");
+      if (values.full_name?.trim() && this.damagedCell(values.full_name)) {
+        errors.push("Party name is missing or unreadable.");
+        uncertain.push("full_name");
+      }
+      const hits = review ? [] : catalog.flatMap((organization) => {
+        const kind = this.partyRelation(parsed[index].tokens, organization.tokens);
+        return kind === "none" ? [] : [{ organization, kind }];
+      });
+      const same = hits.filter((hit) => hit.kind === "same");
+      const near = hits.filter((hit) => hit.kind === "near");
+      if (same.length > 1) errors.push("More than one existing party has this name.");
+      else if (near.length > 1 || (same.length === 1 && near.length > 0)) {
+        errors.push(`More than one existing party is close to this name: ${[...same, ...near].map((hit) => hit.organization.code).join(", ")}.`);
+      } else if (near.length === 1 && same.length === 0) {
+        const candidate = near[0].organization;
+        errors.push(`Possible duplicate of ${candidate.code} (${candidate.name}). Review this party name before importing.`);
+        uncertain.push("full_name");
+      }
+      let action: Planned["action"] = "insert";
+      if (same.length === 1) values.party_code = same[0].organization.code;
+      if (!errors.length && same.length === 1) {
+        if (!values.short_name?.trim() && same[0].organization.shortName) values.short_name = same[0].organization.shortName;
+        action = "skip";
+      } else if (!errors.length && values.full_name?.trim()) {
+        const typed = values.party_code?.trim() || "";
+        const current = typed ? byCode.get(typed.toLowerCase()) : undefined;
+        if (current) errors.push(`Party code ${current.code} belongs to ${current.name}.`);
+        else if (typed && used.has(typed.toLowerCase())) errors.push(`Party code ${typed} is already used.`);
+        else {
+          const code = typed || this.suggestPartyToken(values.full_name);
+          if (used.has(code.toLowerCase())) {
+            values.party_code = code;
+            errors.push(`Party code ${code} is already used.`);
+          } else {
+            used.add(code.toLowerCase());
+            values.party_code = code;
+            if (!values.short_name?.trim()) {
+              values.short_name = this.suggestPartyToken(values.full_name);
+              uncertain.push("short_name");
+            }
+          }
+        }
+      }
+      return { line: index + 2, values, errors, uncertain, action };
     });
   }
 
@@ -570,20 +707,32 @@ export class BulkImportService {
 
   private async applyParties(tx: Prisma.TransactionClient, rows: Planned[]) {
     let inserted = 0;
-    let updated = 0;
+    const existing = await tx.organization.findMany({ select: { id: true, code: true, name: true } });
     for (const row of rows) {
-      const code = row.values.party_code;
-      const data = { shortName: row.values.short_name, name: row.values.full_name, officialSymbol: row.values.election_symbol || null, partyHead: row.values.party_head || null };
-      const current = await tx.organization.findFirst({ where: { code: { equals: code, mode: "insensitive" } } });
-      if (current) {
-        await tx.organization.update({ where: { id: current.id }, data });
-        updated += 1;
-      } else {
-        await tx.organization.create({ data: { code, ...data, status: "ACTIVE" } });
-        inserted += 1;
+      if (row.action === "skip") continue;
+      const code = row.values.party_code?.trim();
+      if (!code) throw new BadRequestException("A party code is required before saving.");
+      const tokens = this.partyTokens(row.values.full_name || "");
+      const same = existing.filter((organization) => this.partyRelation(tokens, this.partyTokens(organization.name)) === "same");
+      if (same.length === 1) continue;
+      if (same.length > 1) throw new BadRequestException("More than one existing party has this name.");
+      if (existing.some((organization) => organization.code.toLowerCase() === code.toLowerCase())) {
+        throw new BadRequestException(`Party code ${code} is already used.`);
       }
+      const created = await tx.organization.create({
+        data: {
+          code,
+          name: row.values.full_name.trim(),
+          shortName: row.values.short_name?.trim() || null,
+          partyHead: row.values.party_head?.trim() || null,
+          officialSymbol: row.values.election_symbol?.trim() || null,
+          status: "ACTIVE",
+        },
+      });
+      existing.push({ id: created.id, code: created.code, name: created.name });
+      inserted += 1;
     }
-    return { inserted, updated };
+    return { inserted, updated: 0 };
   }
 
   private async applyCanonical(tx: Prisma.TransactionClient, module: "election-categories" | "assembly-bodies", rows: Planned[]) {

@@ -436,6 +436,152 @@ export class AdminService {
     };
   }
 
+  async deleteParty(partyId: string, currentSuperAdminId: string) {
+    const deleted = await this.prisma.$transaction(async (tx) => {
+      const locked = await tx.$queryRaw<Array<{ id: string; code: string; name: string; status: string }>>`
+        SELECT id, code, name, status::text AS status
+        FROM "Organization"
+        WHERE id = ${partyId}
+        FOR UPDATE
+      `;
+      const org = locked[0];
+      if (!org) throw new NotFoundException('Political party not found.');
+      const blockers = await this.partyDeletionBlockers(tx, partyId);
+      if (blockers.length) throw new ConflictException(this.partyDeletionBlocked(blockers));
+      await this.preservePartyAuditHistory(tx, partyId, org.code, org.name);
+      try {
+        await tx.organization.delete({ where: { id: partyId } });
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+          const remaining = await this.partyDeletionBlockers(tx, partyId);
+          throw new ConflictException(this.partyDeletionBlocked(remaining.length ? remaining : ['related records']));
+        }
+        throw error;
+      }
+      await tx.auditLog.create({
+        data: {
+          userId: currentSuperAdminId,
+          action: 'ORGANIZATION_DELETED',
+          entityType: 'Organization',
+          entityId: partyId,
+          metadata: { code: org.code, name: org.name, status: org.status },
+        },
+      });
+      return org;
+    });
+    return { message: `Political party '${deleted.name}' was permanently deleted.` };
+  }
+
+  private async preservePartyAuditHistory(tx: Prisma.TransactionClient, organizationId: string, code: string, name: string) {
+    const rows = await tx.auditLog.findMany({ where: { organizationId }, select: { id: true, metadata: true } });
+    for (const row of rows) {
+      const current =
+        row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
+          ? (row.metadata as Record<string, Prisma.InputJsonValue>)
+          : {};
+      await tx.auditLog.update({
+        where: { id: row.id },
+        data: { metadata: { ...current, code, name } },
+      });
+    }
+  }
+
+  private partyDeletionBlocked(blockers: string[]) {
+    const listed = blockers.length === 1 ? blockers[0] : `${blockers.slice(0, -1).join(', ')} and ${blockers[blockers.length - 1]}`;
+    return `This party cannot be deleted because it has ${listed}. Associated records were not changed.`;
+  }
+
+  private async partyDeletionBlockers(tx: Prisma.TransactionClient, organizationId: string) {
+    const [
+      users,
+      candidateProfiles,
+      candidateRequests,
+      agentInvitations,
+      agentAssignments,
+      submissions,
+      partyRequests,
+      partyAdminInvitations,
+      candidateInvitations,
+      agentRequests,
+      countingStates,
+      contestants,
+      contestantImports,
+      candidateImports,
+      candidateHolds,
+      reservations,
+      rosters,
+      drafts,
+      form49,
+      idempotency,
+      corrections,
+      identities,
+    ] = await Promise.all([
+      tx.user.groupBy({ by: ['role'], where: { organizationId }, _count: { _all: true } }),
+      tx.candidateProfile.count({ where: { organizationId } }),
+      tx.candidateRegistrationRequest.count({ where: { organizationId } }),
+      tx.pollingAgentInvitation.count({ where: { organizationId } }),
+      tx.pollingAgentAssignment.count({ where: { organizationId } }),
+      tx.resultSubmission.count({ where: { organizationId } }),
+      tx.partyAdminRegistrationRequest.count({ where: { createdOrganizationId: organizationId } }),
+      tx.partyAdminInvitation.count({ where: { organizationId } }),
+      tx.candidateInvitation.count({ where: { organizationId } }),
+      tx.agentRegistrationRequest.count({ where: { organizationId } }),
+      tx.stationCountingState.count({ where: { organizationId } }),
+      tx.contestCandidate.count({ where: { managedByOrganizationId: organizationId } }),
+      tx.contestantImportBatch.count({ where: { organizationId } }),
+      tx.candidateImportBatch.count({ where: { organizationId } }),
+      tx.candidateImportHold.count({ where: { organizationId } }),
+      tx.partyConstituencyReservation.count({ where: { organizationId } }),
+      tx.contestantRoster.count({ where: { organizationId } }),
+      tx.stationResultDraft.count({ where: { organizationId } }),
+      tx.form49Result.count({ where: { organizationId } }),
+      tx.partyAdminCandidateIdempotency.count({ where: { organizationId } }),
+      tx.finalCorrectionRequest.count({ where: { organizationId } }),
+      tx.contestantIdentity.count({ where: { createdByOrganizationId: organizationId } }),
+    ]);
+    const items: string[] = [];
+    const userLabel: Record<string, [string, string]> = {
+      PARTY_ADMIN: ['party admin account', 'party admin accounts'],
+      CANDIDATE: ['candidate account', 'candidate accounts'],
+      POLLING_AGENT: ['polling agent account', 'polling agent accounts'],
+    };
+    for (const row of users) {
+      const label = userLabel[row.role] || ['user account', 'user accounts'];
+      items.push(this.partyDeletionCount(row._count._all, label[0], label[1]));
+    }
+    const records: Array<[number, string, string]> = [
+      [candidateProfiles, 'candidate profile', 'candidate profiles'],
+      [candidateRequests, 'candidate registration', 'candidate registrations'],
+      [agentInvitations, 'agent invitation', 'agent invitations'],
+      [agentAssignments, 'agent assignment', 'agent assignments'],
+      [submissions, 'result submission', 'result submissions'],
+      [partyRequests, 'party registration request', 'party registration requests'],
+      [partyAdminInvitations, 'party admin invitation', 'party admin invitations'],
+      [candidateInvitations, 'candidate invitation', 'candidate invitations'],
+      [agentRequests, 'agent registration request', 'agent registration requests'],
+      [countingStates, 'counting record', 'counting records'],
+      [contestants, 'contestant', 'contestants'],
+      [contestantImports, 'contestant import', 'contestant imports'],
+      [candidateImports, 'candidate import', 'candidate imports'],
+      [candidateHolds, 'candidate import hold', 'candidate import holds'],
+      [reservations, 'constituency reservation', 'constituency reservations'],
+      [rosters, 'contestant roster', 'contestant rosters'],
+      [drafts, 'station result draft', 'station result drafts'],
+      [form49, 'Form-49 result', 'Form-49 results'],
+      [idempotency, 'candidate request receipt', 'candidate request receipts'],
+      [corrections, 'correction request', 'correction requests'],
+      [identities, 'contestant identity', 'contestant identities'],
+    ];
+    for (const [count, singular, plural] of records) {
+      if (count > 0) items.push(this.partyDeletionCount(count, singular, plural));
+    }
+    return items;
+  }
+
+  private partyDeletionCount(count: number, singular: string, plural: string) {
+    return `${count} ${count === 1 ? singular : plural}`;
+  }
+
   async updatePartyStatus(partyId: string, dto: UpdatePartyStatusDto, currentSuperAdminId: string) {
     const org = await this.prisma.organization.findUnique({
       where: { id: partyId },

@@ -80,6 +80,7 @@ export type StationPlace = {
   rank: string | null;
   votes: number | null;
   share: string | null;
+  margin: number | null;
 };
 
 export function stationCandidatePlace(lines: StationVoteLine[], disputed: boolean): StationPlace {
@@ -87,11 +88,11 @@ export function stationCandidatePlace(lines: StationVoteLine[], disputed: boolea
   const own = lines.find((row) => row.isOwn);
   const ownVotes = own?.votes ?? null;
   if (ownVotes === null || !Number.isFinite(ownVotes) || reported.length === 0) {
-    return { kind: disputed ? "disputed" : "unreported", rank: null, votes: ownVotes !== null && Number.isFinite(ownVotes) ? ownVotes : null, share: null };
+    return { kind: disputed ? "disputed" : "unreported", rank: null, votes: ownVotes !== null && Number.isFinite(ownVotes) ? ownVotes : null, share: null, margin: null };
   }
   const total = reported.reduce((sum, row) => sum + (row.votes as number), 0);
   if (total <= 0) {
-    return { kind: disputed ? "disputed" : "unreported", rank: null, votes: ownVotes, share: null };
+    return { kind: disputed ? "disputed" : "unreported", rank: null, votes: ownVotes, share: null, margin: null };
   }
   let higher = 0;
   let tied = false;
@@ -109,6 +110,7 @@ export function stationCandidatePlace(lines: StationVoteLine[], disputed: boolea
     rank: `${tied ? "=" : ""}${ordinal(higher + 1)}`,
     votes: ownVotes,
     share: shareTenths(ownVotes, total),
+    margin: highestOther === null ? null : ownVotes - highestOther,
   };
 }
 

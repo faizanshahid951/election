@@ -164,11 +164,13 @@ class ImportConfirmRowDto {
   @IsOptional() @IsString() category_name?: string;
   @IsOptional() @IsString() assembly_code?: string;
   @IsOptional() @IsString() assembly_name?: string;
+  @IsOptional() @IsString() source_reference?: string;
   @IsOptional() @IsString() party_code?: string;
   @IsOptional() @IsString() short_name?: string;
   @IsOptional() @IsString() full_name?: string;
   @IsOptional() @IsString() election_symbol?: string;
   @IsOptional() @IsString() party_head?: string;
+  @IsOptional() @IsString() needs_review?: string;
   @IsOptional() @IsString() election_code?: string;
   @IsOptional() @IsString() title?: string;
   @IsOptional() @IsString() election_category?: string;

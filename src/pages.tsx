@@ -242,7 +242,6 @@ export function OpsPage({
         selectedId={params.electionId || params.constituencyId || params.candidateId || params.stationId || params.submissionId}
         stationMode={stationMode}
         mode={mode}
-        contestId={params.contestId}
         stationId={params.stationId}
       />
     </Suspense>

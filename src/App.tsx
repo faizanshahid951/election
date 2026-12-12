@@ -13,6 +13,7 @@ import {
 import { AccountSetupPage, ChangePasswordPage, ForgotPasswordPage, PasswordResetSuccessPage, ResetPasswordPage } from "./AuthPasswordPages";
 import { AgentSubmitVotesPage } from "./AgentSubmitVotesPage";
 import { ContestantWorkspace } from "./ContestantWorkspace";
+import { HalqaDetailPage } from "./HalqaDetailPage";
 import { NotFound, Unauthorized } from "./NotFound";
 import { RequireAuth, RequireRole } from "./RequireAuth";
 import { RouteError } from "./RouteError";
@@ -70,6 +71,8 @@ export default function App() {
           <Route path="party-admin" element={<RequireRole roles={["PARTY_ADMIN"]} />}>
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<RoleDashboard role="PARTY_ADMIN" portal="dashboard" />} />
+            <Route path="dashboard/contests/:contestId/stations/:stationId" element={<HalqaDetailPage portal="party" />} />
+            <Route path="dashboard/contests/:contestId" element={<HalqaDetailPage portal="party" />} />
             <Route path="candidates" element={<OpsPage view="Candidates" />} />
             <Route path="contestants" element={<ContestantWorkspace mode="list" />} />
             <Route path="contestants/new" element={<ContestantWorkspace mode="create" />} />
@@ -87,8 +90,6 @@ export default function App() {
             <Route path="teams" element={<OpsPage view="Teams & Appointments" />} />
             <Route path="verification" element={<OpsPage view="Verification" />} />
             <Route path="results" element={<OpsPage view="Results" />} />
-            <Route path="results/contests/:contestId" element={<OpsPage view="Results" />} />
-            <Route path="results/contests/:contestId/stations/:stationId" element={<OpsPage view="Results" />} />
             <Route path="results/:electionId" element={<Navigate to="/party-admin/results" replace />} />
             <Route path="reports" element={<OpsPage view="Reports" />} />
             <Route path="activity-log" element={<OpsPage view="Activity Log" />} />
@@ -99,6 +100,8 @@ export default function App() {
           <Route path="candidate" element={<RequireRole roles={["CANDIDATE"]} />}>
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<RoleDashboard role="CANDIDATE" portal="dashboard" />} />
+            <Route path="dashboard/contests/:contestId/stations/:stationId" element={<HalqaDetailPage portal="candidate" />} />
+            <Route path="dashboard/contests/:contestId" element={<HalqaDetailPage portal="candidate" />} />
             <Route path="stations" element={<OpsPage view="Polling Stations" />} />
             <Route path="stations/create" element={<Navigate to="/candidate/stations" replace />} />
             <Route path="stations/import" element={<Navigate to="/candidate/stations" replace />} />

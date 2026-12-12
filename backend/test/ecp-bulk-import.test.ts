@@ -70,33 +70,21 @@ async function main() {
   try {
     const parties = await bulk.preview(actor, "parties", fileOf("enlisted.pdf", fs.readFileSync(path.join(FIXTURES, "enlisted-parties-2024-08-07.pdf"))));
     const named = parties.rows.filter((row) => row.values.full_name).length;
-    const matched = parties.rows.filter((row) => row.values.party_code).length;
-    record("enlisted parties extracted", named >= 100, `${named} names, ${matched} matched an existing party, ${named - matched} still need a code`);
-    const party = {
-      ...parties.rows[0].values,
-      party_code: "ECP-BULK-P",
-      short_name: "EBP",
-    };
-    const partyWrite = await bulk.confirmRows(actor, "parties", [party], null);
-    createdParties.push(party.party_code);
-    record("enlisted party confirmed after codes were typed", partyWrite.inserted === 1, JSON.stringify(partyWrite));
-    const unmatched = parties.rows.find((row) => !row.values.party_code);
-    let partyBlocked = false;
-    if (unmatched) {
-      try {
-        await bulk.confirmRows(actor, "parties", [{ ...unmatched.values }], null);
-      } catch (error) {
-        partyBlocked = error instanceof BadRequestException;
-      }
-    }
-    record("party row without a code confirms nothing", partyBlocked);
+    const coded = parties.rows.filter((row) => row.values.party_code).length;
+    const ready = parties.rows.filter((row) => row.errors.length === 0);
+    record("enlisted parties extracted", named >= 100 && ready.every((row) => row.values.party_code), `${named} names, ${coded} have a code, ${parties.rows.length - ready.length} errors`);
+    const partyWrite = await bulk.confirmRows(actor, "parties", [{ full_name: "ECP Bulk Probe Party", party_head: "Probe Head" }], null);
+    const probe = await prisma.organization.findFirst({ where: { name: "ECP Bulk Probe Party" }, select: { code: true } });
+    if (probe) createdParties.push(probe.code);
+    record("a party name confirms without a typed code", partyWrite.inserted === 1 && !!probe, JSON.stringify(partyWrite));
 
-    const symbols = await bulk.preview(actor, "parties", fileOf("symbols.pdf", fs.readFileSync(path.join(FIXTURES, "symbols-ge2024.pdf"))));
-    record("symbols extracted", symbols.rows.length >= 100 && symbols.rows.every((row) => row.values.election_symbol), `${symbols.rows.length} symbols`);
-    const symbol = { ...symbols.rows[0].values, party_code: "ECP-BULK-S", short_name: "EBS" };
-    const symbolWrite = await bulk.confirmRows(actor, "parties", [symbol], null);
-    createdParties.push(symbol.party_code);
-    record("symbol row confirmed after a code was typed", symbolWrite.inserted === 1);
+    let symbolsRejected = false;
+    try {
+      await bulk.preview(actor, "parties", fileOf("symbols.pdf", fs.readFileSync(path.join(FIXTURES, "symbols-ge2024.pdf"))));
+    } catch (error) {
+      symbolsRejected = error instanceof BadRequestException;
+    }
+    record("a symbol list is not a party import", symbolsRejected);
 
     const programme = await bulk.preview(actor, "elections", fileOf("programme.pdf", fs.readFileSync(path.join(FIXTURES, "election-programme.pdf"))));
     record(
@@ -172,17 +160,22 @@ async function main() {
     const xlsWrite = await bulk.commit(actor, "parties", fileOf("parties.xls", xls));
     createdParties.push("ECP-BULK-XLS");
     record("XLS template confirms", xlsWrite.inserted === 1, JSON.stringify(xlsWrite));
-    let partialBlocked = false;
-    const beforePartial = await prisma.organization.count({ where: { code: "ECP-BULK-BAD" } });
+    let repeatedBlocked = false;
+    const beforeRepeated = await prisma.organization.count({ where: { code: "ECP-BULK-BAD" } });
     try {
       await bulk.commit(actor, "parties", fileOf("partial.csv", Buffer.from(
-        "party_code,short_name,full_name,election_symbol,party_head\nECP-BULK-BAD,BAD,Bad Party,Star,Head\nECP-BULK-BAD2,,Missing short name,Moon,Head\n",
+        "party_code,short_name,full_name,election_symbol,party_head\nECP-BULK-BAD,BAD,Repeated Party Name,Star,Head\nECP-BULK-BAD2,BAD2,Repeated Party Name,Moon,Head\n",
       )));
     } catch (error) {
-      partialBlocked = error instanceof BadRequestException;
+      repeatedBlocked = error instanceof BadRequestException;
     }
-    const afterPartial = await prisma.organization.count({ where: { code: "ECP-BULK-BAD" } });
-    record("a partial template confirms nothing", partialBlocked && afterPartial === beforePartial);
+    const afterRepeated = await prisma.organization.count({ where: { code: "ECP-BULK-BAD" } });
+    record("a repeated party name confirms nothing", repeatedBlocked && afterRepeated === beforeRepeated);
+    const openWrite = await bulk.commit(actor, "parties", fileOf("open.csv", Buffer.from(
+      "party_code,full_name,party_head\nECP-BULK-OPEN,Open Name Party,Head\n",
+    )));
+    createdParties.push("ECP-BULK-OPEN");
+    record("a party row without a short name confirms", openWrite.inserted === 1, JSON.stringify(openWrite));
 
     await confirmStations(bulk, prisma, actor, "NA-77", "Gujranwala", NA77, "na77.pdf");
     await confirmStations(bulk, prisma, actor, "PP-140", "Sheikhupura", PP140, "pp140.pdf");

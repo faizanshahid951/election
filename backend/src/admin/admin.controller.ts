@@ -1,4 +1,4 @@
-import { Controller, Post, Get, Patch, Body, Param, UseGuards } from '@nestjs/common';
+import { Controller, Delete, Post, Get, Patch, Body, Param, UseGuards } from '@nestjs/common';
 import { AdminService } from './admin.service';
 import { CreatePartyDto, InvitePartyAdminDto, ResendPartyAdminDto, UpdatePartyDto, UpdatePartyStatusDto } from './dto/admin.dto';
 import { RejectCandidateDto } from '../party/dto/party.dto';
@@ -46,6 +46,12 @@ export class AdminController {
   @Patch('parties/:id')
   async updateParty(@Param('id') partyId: string, @Body() dto: UpdatePartyDto, @CurrentUser('id') adminId: string) {
     return this.adminService.updateParty(partyId, dto, adminId);
+  }
+
+  @Delete('parties/:id')
+  @Roles(UserRole.SUPER_ADMIN)
+  async deleteParty(@Param('id') partyId: string, @CurrentUser('id') adminId: string) {
+    return this.adminService.deleteParty(partyId, adminId);
   }
 
   @Patch('parties/:id/status')

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { formatVoteShare, liveVoteTotals, performanceStanding } from "./candidateOverviewMath.ts";
+import { formatTileMargin, formatVoteShare, liveVoteTotals, performanceStanding, shareOfRegisteredVoters } from "./candidateOverviewMath.ts";
 
 const oneElection = liveVoteTotals([
   { electionId: "ge", constituencyId: "a", registeredVoters: 1000, ownVotes: 10, totalReportedVotes: 40 },
@@ -45,5 +45,19 @@ assert.equal(performanceStanding("ahead", "1st"), "ahead");
 assert.equal(performanceStanding("behind", "2nd"), "behind");
 assert.equal(performanceStanding("tied", "=1st"), "tied");
 assert.equal(performanceStanding("waiting", null), "waiting");
+
+assert.equal(formatTileMargin(4820, "ahead"), "+4,820");
+assert.equal(formatTileMargin(-1250, "behind"), "−1,250");
+assert.equal(formatTileMargin(0, "tied"), "0");
+assert.equal(formatTileMargin(null, "waiting"), "—");
+assert.equal(formatTileMargin(null, "ahead"), "—");
+assert.equal(formatTileMargin(4820, "disputed"), "+4,820");
+assert.equal(formatTileMargin(null, "disputed"), "—");
+
+assert.equal(shareOfRegisteredVoters(12, 241598), "0.005%");
+assert.equal(shareOfRegisteredVoters(0, 1000), "0%");
+assert.equal(shareOfRegisteredVoters(10, 0), "—");
+assert.equal(shareOfRegisteredVoters(10, null), "—");
+assert.equal(shareOfRegisteredVoters(null, 1000), "—");
 
 console.log("overview vote checks passed");

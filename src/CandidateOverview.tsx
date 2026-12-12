@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import { api } from "./api";
 import { useShell } from "./AppShell";
-import { groupHalqas, liveVoteTotals, overviewTotals, performanceStanding, type HalqaStanding } from "./candidateOverviewMath";
-import { useCandidateContest } from "./candidateContest";
+import { formatTileMargin, groupHalqas, liveVoteTotals, overviewTotals, shareOfRegisteredVoters, type HalqaStanding } from "./candidateOverviewMath";
 import { Icon } from "./Icon";
 import { watchContests } from "./liveResults";
 import { StationOverview } from "./StationOverview";
-import { stationCandidatePlace, stationSort, type StationRow } from "./stationTiles";
+import { readOverviewMemory, writeOverviewMemory } from "./overviewMemory";
+import { stationSort } from "./stationTiles";
 
 type StandingState = HalqaStanding;
 
@@ -29,6 +29,7 @@ type OverviewRow = {
   ownVotes?: number | null;
   totalReportedVotes?: number | null;
   tileStanding: StandingState;
+  margin?: number | null;
   tilePercentage: string | null;
   tileRank: string | null;
   tileProvisional: boolean;
@@ -127,7 +128,7 @@ const TEXT = {
     voterRoll: "Registered Voters",
     reportedVotes: "Reported Votes",
     myVotes: "My Votes",
-    voteSharePct: "Vote Share (%)",
+    voteSharePct: "Share of Registered Voters (%)",
     ahead: "Ahead",
     behind: "Behind",
     tied: "Equal",
@@ -186,7 +187,7 @@ const TEXT = {
     voterRoll: "رجسٹرڈ ووٹر",
     reportedVotes: "رپورٹ شدہ ووٹ",
     myVotes: "میرے ووٹ",
-    voteSharePct: "ووٹ شیئر (%)",
+    voteSharePct: "رجسٹرڈ ووٹرز کا حصہ (%)",
     ahead: "آگے",
     behind: "پیچھے",
     tied: "برابر",
@@ -232,104 +233,35 @@ const TEXT = {
   },
 } as const;
 
-function countLabel(value: number | null | undefined) {
-  return value === null || value === undefined ? "—" : String(value);
-}
-
-function percentLabel(part: number, total: number) {
-  if (total <= 0) return "—";
-  const tenths = Math.round((part * 1000) / total);
-  const whole = Math.trunc(tenths / 10);
-  const fraction = Math.abs(tenths % 10);
-  return fraction === 0 ? `${whole}%` : `${whole}.${fraction}%`;
-}
-
-function rankLabel(votes: number | null, rows: { votes: number | null }[]) {
-  if (votes === null) return "—";
-  const higher = rows.filter((row) => row.votes !== null && row.votes > votes).length;
-  const tied = rows.filter((row) => row.votes === votes).length > 1;
-  const place = higher + 1;
-  const hundred = place % 100;
-  const ten = place % 10;
-  const suffix = hundred >= 11 && hundred <= 13 ? "th" : ten === 1 ? "st" : ten === 2 ? "nd" : ten === 3 ? "rd" : "th";
-  return `${tied ? "=" : ""}${place}${suffix}`;
-}
-
-function aggregateContestants(stations: PartyStation[] | null) {
-  if (!stations) return null;
-  const totals = new Map<string, ReportedContestant>();
-  for (const station of stations) {
-    if (station.reportingStatus !== "reported") continue;
-    const seen = new Set<string>();
-    for (const entry of station.contestants || []) {
-      if (!entry.contestantId || seen.has(entry.contestantId) || entry.votes === null) continue;
-      seen.add(entry.contestantId);
-      const current = totals.get(entry.contestantId);
-      if (!current) totals.set(entry.contestantId, { ...entry, votes: entry.votes });
-      else current.votes = (current.votes || 0) + entry.votes;
-    }
-  }
-  return [...totals.values()].sort((left, right) => {
-    if (left.votes === null && right.votes === null) return left.name.localeCompare(right.name);
-    if (left.votes === null) return 1;
-    if (right.votes === null) return -1;
-    return right.votes - left.votes || left.name.localeCompare(right.name);
-  });
-}
-
-function stationFromParty(row: PartyStation, halqa: string): StationRow {
-  return {
-    pollingStationId: row.pollingStationId,
-    stationNumber: row.stationNumber || "",
-    name: row.name || "Station",
-    halqa: row.halqa || halqa,
-    votes: row.votes ?? null,
-    agentName: row.agentName || "—",
-    countingStatusLabel: row.countingStatusLabel || "",
-    form45EvidenceStatus: row.form45EvidenceStatus || "",
-    verificationStatus: row.verificationStatus ?? null,
-    verificationStatusLabel: row.verificationStatusLabel ?? null,
-    submittedAt: row.submittedAt ?? null,
-    submissionId: row.submissionId ?? null,
-    reportingStatus: row.reportingStatus === "reported" ? "reported" : "pending",
-  };
-}
-
-function stationFromComparison(row: ComparisonStation, halqa: string): StationRow {
-  return {
-    pollingStationId: row.pollingStationId,
-    stationNumber: row.stationNumber || "",
-    name: row.stationName || row.name || "Station",
-    halqa,
-    votes: null,
-    agentName: row.submittingAgent || row.assignedAgent || "—",
-    countingStatusLabel: "",
-    form45EvidenceStatus: "",
-    verificationStatus: row.verificationStatus ?? null,
-    submittedAt: row.submittedAt ?? null,
-    submissionId: row.submissionId ?? null,
-    reportingStatus: "pending",
-  };
-}
-
 export function CandidateOverview() {
   const { language } = useShell();
-  const selection = useCandidateContest();
   const text = TEXT[language];
+  const navigate = useNavigate();
+  const memory = readOverviewMemory("candidate");
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState("");
   const [stale, setStale] = useState("");
-  const [query, setQuery] = useState("");
-  const [standingFilter, setStandingFilter] = useState<StandingState | "">("");
-  const [electionId, setElectionId] = useState("");
-  const [openId, setOpenId] = useState("");
-  const [openStationId, setOpenStationId] = useState("");
-  const [stationQuery, setStationQuery] = useState("");
-  const [partyReport, setPartyReport] = useState<ReportedPayload | null>(null);
-  const [partyStations, setPartyStations] = useState<PartyStation[] | null>(null);
-  const [comparisonStations, setComparisonStations] = useState<ComparisonStation[] | null>(null);
-  const [stationsError, setStationsError] = useState("");
+  const [query, setQuery] = useState(memory.query || "");
+  const [standingFilter, setStandingFilter] = useState<StandingState | "">((memory.standing as StandingState | "") || "");
+  const [electionId, setElectionId] = useState(memory.electionId || "");
   const hasData = useRef(false);
+
+  useEffect(() => {
+    writeOverviewMemory("candidate", { electionId, query, standing: standingFilter });
+  }, [electionId, query, standingFilter]);
+
+  useEffect(() => {
+    const saved = readOverviewMemory("candidate");
+    const frame = window.requestAnimationFrame(() => {
+      if (saved.scroll) window.scrollTo(0, saved.scroll);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  function openHalqa(path: string) {
+    writeOverviewMemory("candidate", { scroll: window.scrollY });
+    navigate(path);
+  }
 
   useEffect(() => {
     let active = true;
@@ -403,135 +335,6 @@ export function CandidateOverview() {
   const voteTotals = liveVoteTotals(scoped);
   const provisionalRows = scoped.filter((row) => row.tileProvisional !== false).length;
   const resultLabel = scoped.length === 0 ? "" : provisionalRows === 0 ? text.final : provisionalRows === scoped.length ? text.provisional : text.mixed;
-  const openRow = scoped.find((row) => row.contestId === openId) || null;
-
-  useEffect(() => {
-    if (!openId) return undefined;
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      if (openStationId) setOpenStationId("");
-      else setOpenId("");
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [openId, openStationId]);
-
-  useEffect(() => {
-    if (openId && !scoped.some((row) => row.contestId === openId)) {
-      setOpenId("");
-      setOpenStationId("");
-    }
-  }, [openId, rows, electionActive]);
-
-  useEffect(() => {
-    if (!openId) {
-      setPartyReport(null);
-      setPartyStations(null);
-      setComparisonStations(null);
-      setStationsError("");
-      setStationQuery("");
-      return undefined;
-    }
-    let cancelled = false;
-    setPartyReport(null);
-    setPartyStations(null);
-    setComparisonStations(null);
-    setStationsError("");
-    setStationQuery("");
-    const load = () => {
-      Promise.allSettled([
-        api.get(`/results/comparison/contests/${openId}/stations`),
-        api.get(`/results/party-reported/contests/${openId}/stations`),
-      ]).then(([comparisonResult, partyResult]) => {
-        if (cancelled) return;
-        const problems: string[] = [];
-        if (comparisonResult.status === "fulfilled") {
-          const stations = comparisonResult.value?.stations;
-          setComparisonStations(Array.isArray(stations) ? stations : []);
-        } else {
-          setComparisonStations((current) => current ?? []);
-          const reason = comparisonResult.reason;
-          problems.push(reason instanceof Error ? reason.message : "Station details could not be loaded.");
-        }
-        if (partyResult.status === "fulfilled") {
-          const payload = partyResult.value || {};
-          setPartyReport(payload);
-          setPartyStations(Array.isArray(payload.stations) ? payload.stations : []);
-        } else {
-          setPartyStations((current) => current ?? []);
-          const reason = partyResult.reason;
-          problems.push(reason instanceof Error ? reason.message : "Reported stations could not be loaded.");
-        }
-        setStationsError(problems.join(" "));
-      });
-    };
-    load();
-    const stopWatch = watchContests([openId], load);
-    return () => {
-      cancelled = true;
-      stopWatch();
-    };
-  }, [openId]);
-
-  const classified = useMemo(() => {
-    if (!openRow || partyStations === null || comparisonStations === null) return [];
-    const halqa = `${openRow.constituencyCode} · ${openRow.constituencyName}`;
-    const partyById = new Map(partyStations.map((row) => [row.pollingStationId, row]));
-    const comparisonById = new Map(comparisonStations.map((row) => [row.pollingStationId, row]));
-    const ids = new Set([...partyById.keys(), ...comparisonById.keys()]);
-    return [...ids]
-      .map((id) => {
-        const partyStation = partyById.get(id);
-        const comparisonStation = comparisonById.get(id);
-        const station = partyStation
-          ? stationFromParty(partyStation, halqa)
-          : stationFromComparison(comparisonStation as ComparisonStation, halqa);
-        const lines = (partyStation?.contestants?.length ? partyStation.contestants : comparisonStation?.contestants || []).map((row) => ({
-          votes: "votes" in row ? row.votes ?? null : null,
-          isOwn: Boolean(row.isOwn),
-        }));
-        const place = stationCandidatePlace(lines, station.verificationStatus === "DISPUTED");
-        return { station, partyStation: partyStation || null, kind: place.kind, votes: place.votes, share: place.share, rank: place.rank };
-      })
-      .sort((left, right) => stationSort(left.station.stationNumber, right.station.stationNumber));
-  }, [openRow, partyStations, comparisonStations]);
-  const stationNeedle = stationQuery.trim().toLowerCase();
-  const visibleStations = classified.filter((row) => {
-    if (!stationNeedle) return true;
-    return `${row.station.stationNumber} ${row.station.name}`.toLowerCase().includes(stationNeedle);
-  });
-  const selected = classified.find((row) => row.station.pollingStationId === openStationId) || null;
-  const stationsReady = partyStations !== null && comparisonStations !== null;
-  const bannerState = (partyReport?.tile?.standing || openRow?.tileStanding || "waiting") as StandingState;
-  const bannerRank = partyReport?.tile?.rank || openRow?.tileRank || "—";
-  const bannerShare = partyReport?.tile?.percentage ? `${partyReport.tile.percentage}%` : openRow?.tilePercentage ? `${openRow.tilePercentage}%` : "—";
-  const bannerProvisional = partyReport ? partyReport.provisional !== false : openRow?.tileProvisional !== false;
-  const reportedCount = partyReport?.stationsReported ?? openRow?.stationsReported ?? 0;
-  const stationTotal = partyReport?.totalStations ?? openRow?.totalStations ?? 0;
-  const pendingCount = Math.max(0, stationTotal - reportedCount);
-  const summary = partyReport?.summary;
-  const margin = summary?.margin ?? null;
-  const marginLabel = margin === null ? text.difference : margin > 0 ? text.leadingBy : margin < 0 ? text.behindBy : text.tiedBy;
-  const marginValue = margin === null ? "—" : String(Math.abs(margin));
-  const selectedContestants = [...(selected?.partyStation?.contestants || [])].sort((left, right) => {
-    if (left.votes === null && right.votes === null) return left.name.localeCompare(right.name);
-    if (left.votes === null) return 1;
-    if (right.votes === null) return -1;
-    return right.votes - left.votes || left.name.localeCompare(right.name);
-  });
-  const selectedTotal = selectedContestants.some((row) => row.votes !== null)
-    ? selectedContestants.reduce((total, row) => total + (row.votes || 0), 0)
-    : null;
-  const constituencyContestants = aggregateContestants(partyStations);
-  const constituencyTotal = constituencyContestants?.some((row) => row.votes !== null)
-    ? constituencyContestants.reduce((total, row) => total + (row.votes || 0), 0)
-    : null;
-
-  function closeDrawer() {
-    setOpenId("");
-    setOpenStationId("");
-  }
-
   if (!overview && !error) return <p className="cand-results-status" role="status">{text.loading}</p>;
 
   return (
@@ -571,7 +374,7 @@ export function CandidateOverview() {
         <article><Icon name="people" size={18} /><span>{text.voterRoll}</span><strong>{voteTotals.registeredVoters === null ? "—" : voteTotals.registeredVoters}</strong></article>
         <article><Icon name="clipboard" size={18} /><span>{text.reportedVotes}</span><strong>{voteTotals.totalVotes === null ? "—" : voteTotals.totalVotes}</strong></article>
         <article><Icon name="trend" size={18} /><span>{text.myVotes}</span><strong>{voteTotals.ownVotes === null ? "—" : voteTotals.ownVotes}</strong></article>
-        <article><Icon name="verification" size={18} /><span>{text.voteSharePct}</span><strong>{voteTotals.share || "—"}</strong></article>
+        <article><Icon name="verification" size={18} /><span>{text.voteSharePct}</span><strong>{shareOfRegisteredVoters(voteTotals.ownVotes, voteTotals.registeredVoters)}</strong></article>
       </section>
 
       <section className="party-command-standings" aria-label={text.legend}>
@@ -604,25 +407,22 @@ export function CandidateOverview() {
                   <h3>{group.heading} <span>{group.rows.length}</span></h3>
                   <div className="party-command-tiles">
                     {group.rows.map((row) => {
-                      const state = performanceStanding(row.tileStanding || "waiting", row.tileRank);
+                      const state = row.tileStanding || "waiting";
                       const rank = row.tileRank || "—";
-                      const votes = row.ownVotes === null || row.ownVotes === undefined ? "—" : String(row.ownVotes);
+                      const margin = formatTileMargin(row.margin, state);
+                      const votes = row.ownVotes === null || row.ownVotes === undefined ? "—" : row.ownVotes.toLocaleString("en-US");
                       return (
                         <button
                           key={row.contestId}
                           type="button"
-                          className={`cand-halqa-tile ${openId === row.contestId ? "is-selected" : ""} ${rank.length > 4 ? "is-compact" : ""} ${standingFilter && (row.tileStanding || "waiting") !== standingFilter ? "is-dimmed" : ""}`}
+                          className={`cand-halqa-tile ${rank.length > 4 ? "is-compact" : ""} ${standingFilter && state !== standingFilter ? "is-dimmed" : ""}`}
                           style={{ background: TILE[state].color, color: TILE[state].ink }}
-                          aria-pressed={openId === row.contestId}
-                          aria-label={`${row.constituencyCode}, ${rank}, ${votes} ${text.votesCount}`}
-                          onClick={() => {
-                            setOpenStationId("");
-                            setOpenId(row.contestId);
-                          }}
+                          aria-label={`${row.constituencyCode}, ${rank}, ${margin}, ${votes} ${text.votesCount}`}
+                          onClick={() => openHalqa(`/candidate/dashboard/contests/${row.contestId}`)}
                         >
                           <span>{row.constituencyCode}</span>
                           <strong>{rank}</strong>
-                          <small>{votes}</small>
+                          <small>{margin}</small>
                         </button>
                       );
                     })}
@@ -641,10 +441,7 @@ export function CandidateOverview() {
 
       <StationOverview
         contests={scoped.map((row) => ({ contestId: row.contestId, code: row.constituencyCode, name: row.constituencyName }))}
-        onOpen={(contestId, stationId) => {
-          setOpenId(contestId);
-          setOpenStationId(stationId);
-        }}
+        onOpen={(contestId, stationId) => openHalqa(`/candidate/dashboard/contests/${contestId}/stations/${stationId}`)}
       />
 
       <section className="cand-center-report" aria-label={text.reporting}>
@@ -657,146 +454,6 @@ export function CandidateOverview() {
         <small>{text.pendingStations}: {totals.pending}</small>
       </section>
 
-      {openRow ? (
-        <div className="cand-drawer-layer party-halqa-layer">
-          <button type="button" className="cand-drawer-scrim" aria-label={text.closeHalqa} onClick={closeDrawer} />
-          <aside className="cand-drawer party-halqa-drawer" role="dialog" aria-modal="true" aria-label={`${openRow.constituencyCode} details`}>
-            <header className="cand-drawer-head">
-              <div>
-                <h2>{openRow.constituencyCode}</h2>
-                <p>{openRow.constituencyName}</p>
-                <small>{[openRow.province, openRow.electionTypeName, openRow.election].filter(Boolean).join(" · ")}</small>
-              </div>
-              <button type="button" onClick={closeDrawer} aria-label={text.closeHalqa}>
-                <Icon name="close" size={18} />
-              </button>
-            </header>
-            <div className="cand-drawer-body">
-              {selected ? (
-                <section className="halqa-station-detail" aria-label={selected.station.stationNumber}>
-                  <button type="button" className="halqa-back" onClick={() => setOpenStationId("")}>{text.back}</button>
-                  <h3>{selected.station.stationNumber}</h3>
-                  <p>{selected.station.name}</p>
-                  <dl className="halqa-facts">
-                    <div><dt>{text.assignedAgent}</dt><dd>{selected.partyStation?.assignedAgent || text.unassigned}</dd></div>
-                    <div><dt>{text.registeredVoters}</dt><dd>{countLabel(selected.partyStation?.registeredVoters)}</dd></div>
-                    <div><dt>{text.countingStatus}</dt><dd>{selected.station.countingStatusLabel || "—"}</dd></div>
-                    <div><dt>{text.form45Evidence}</dt><dd>{selected.station.form45EvidenceStatus || "—"}</dd></div>
-                    <div><dt>{text.verificationStatus}</dt><dd>{selected.station.verificationStatusLabel || selected.station.verificationStatus || "—"}</dd></div>
-                  </dl>
-                  <h4>{text.contestants}</h4>
-                  {selectedContestants.length === 0 ? <p className="cand-drawer-note">{text.noContestants}</p> : null}
-                  {selectedContestants.map((row) => (
-                    <div className={`halqa-contestant ${row.isOwn ? "is-own" : ""}`} key={row.contestantId}>
-                      <strong>{rankLabel(row.votes, selectedContestants)}</strong>
-                      <span>
-                        <b>{row.name}</b>
-                        {row.party ? <small>{row.party}</small> : null}
-                      </span>
-                      <em>{countLabel(row.votes)} · {percentLabel(row.votes || 0, row.votes === null || selectedTotal === null ? 0 : selectedTotal)}</em>
-                    </div>
-                  ))}
-                  <p className="halqa-station-total"><span>{text.stationTotal}</span><strong>{countLabel(selectedTotal)}</strong></p>
-                  <Link
-                    className="button primary"
-                    to={`/candidate/results/${selected.station.pollingStationId}`}
-                    onClick={() => selection?.select(openRow.contestId)}
-                  >
-                    {text.fullDetails}
-                  </Link>
-                </section>
-              ) : (
-                <>
-                  <section
-                    className={`halqa-banner is-${bannerState}`}
-                    style={{ background: TILE[bannerState].color, color: bannerState === "ahead" || bannerState === "behind" ? "#fff" : TILE[bannerState].ink }}
-                  >
-                    <div className="halqa-banner-standing">
-                      <strong>{bannerRank}</strong>
-                      <h3>{openRow.candidateName || overview?.candidateName || "—"}</h3>
-                      <span>{text[bannerState]} · {bannerProvisional ? text.provisional : text.final}</span>
-                    </div>
-                    <div className="halqa-banner-metric">
-                      <span>{text.voteShare}</span>
-                      <strong>{bannerShare}</strong>
-                      <small>{summary?.ownVotes == null ? "—" : `${summary.ownVotes} ${text.votesCount}`}</small>
-                    </div>
-                    <div className="halqa-banner-metric">
-                      <span>{text.bannerReporting}</span>
-                      <strong>{percentLabel(reportedCount, stationTotal)}</strong>
-                      <small>{reportedCount}/{stationTotal}</small>
-                    </div>
-                  </section>
-                  <section className="halqa-summary" aria-label={text.totalReported}>
-                    <article><span>{text.yourCandidate}</span><strong>{countLabel(summary?.ownVotes)}</strong></article>
-                    <article>
-                      <span>{text.strongestOpponent}</span>
-                      <strong>{countLabel(summary?.strongestOpponentVotes)}{summary?.strongestOpponentName ? <small>{summary.strongestOpponentName}</small> : null}</strong>
-                    </article>
-                    <article><span>{marginLabel}</span><strong>{marginValue}</strong></article>
-                    <article><span>{text.totalReported}</span><strong>{countLabel(summary?.totalVotes)}</strong></article>
-                  </section>
-                  <section className="halqa-station-detail" aria-label={text.contestants}>
-                    <h4>{text.contestants}</h4>
-                    {constituencyContestants !== null && constituencyContestants.length === 0 ? <p className="cand-drawer-note">{text.noContestants}</p> : null}
-                    {constituencyContestants?.map((row) => (
-                      <div className={`halqa-contestant ${row.isOwn ? "is-own" : ""}`} key={row.contestantId}>
-                        <strong>{rankLabel(row.votes, constituencyContestants)}</strong>
-                        <span>
-                          <b>{row.name}</b>
-                          {row.party ? <small>{row.party}</small> : null}
-                        </span>
-                        <em>{countLabel(row.votes)} · {percentLabel(row.votes || 0, row.votes === null || constituencyTotal === null ? 0 : constituencyTotal)}</em>
-                      </div>
-                    ))}
-                    {constituencyContestants !== null ? <p className="halqa-station-total"><span>{text.stationTotal}</span><strong>{countLabel(constituencyTotal)}</strong></p> : null}
-                  </section>
-                  <section className="halqa-progress" aria-label={text.reporting}>
-                    <div>
-                      <p><span>{text.resultsReceived}</span><strong>{reportedCount}/{stationTotal} · {percentLabel(reportedCount, stationTotal)}</strong></p>
-                      <i><em style={{ width: `${stationTotal > 0 ? (reportedCount / stationTotal) * 100 : 0}%` }} /></i>
-                    </div>
-                    <div>
-                      <p><span>{text.pendingResults}</span><strong>{pendingCount}/{stationTotal} · {percentLabel(pendingCount, stationTotal)}</strong></p>
-                      <i className="is-pending"><em style={{ width: `${stationTotal > 0 ? (pendingCount / stationTotal) * 100 : 0}%` }} /></i>
-                    </div>
-                  </section>
-                  {stationsError ? <p className="cand-drawer-note">{stationsError}</p> : null}
-                  <input
-                    className="halqa-station-search"
-                    value={stationQuery}
-                    onChange={(event) => setStationQuery(event.target.value)}
-                    placeholder={text.searchStations}
-                    aria-label={text.searchStations}
-                  />
-                  {!stationsReady ? <p className="cand-drawer-note">{text.loadingStations}</p> : null}
-                  {stationsReady && classified.length === 0 ? <p className="cand-drawer-note">{text.noStations}</p> : null}
-                  {stationsReady && classified.length > 0 && visibleStations.length === 0 ? <p className="cand-drawer-note">{text.noStationMatch}</p> : null}
-                  {visibleStations.length > 0 ? (
-                    <div className="cand-tiles halqa-station-grid" role="list">
-                      {visibleStations.map((row) => (
-                        <button
-                          key={row.station.pollingStationId}
-                          type="button"
-                          role="listitem"
-                          className={`cand-tile is-${row.kind}${row.rank && row.rank.length > 4 ? " is-compact" : ""}`}
-                          aria-label={`${row.station.stationNumber} ${row.station.name}, ${row.rank || "waiting"}, ${row.votes === null ? "no votes" : `${row.votes} votes`}${row.share ? `, ${row.share}` : ""}`}
-                          onClick={() => setOpenStationId(row.station.pollingStationId)}
-                        >
-                          <span className="cand-tile-no">{row.station.stationNumber}</span>
-                          <span className="cand-tile-name">{row.station.name}</span>
-                          <strong>{row.rank || "—"}</strong>
-                          <small>{row.votes === null ? "—" : row.votes}{row.share ? ` · ${row.share}` : ""}</small>
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
-                </>
-              )}
-            </div>
-          </aside>
-        </div>
-      ) : null}
     </section>
   );
 }

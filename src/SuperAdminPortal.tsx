@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "./api";
+import { useShell } from "./AppShell";
 import { EmptyState, SetupBadge, SetupPager } from "./ui";
 import { AddPartyForm } from "./AddPartyForm";
 import { BulkImportButton } from "./BulkImportDialog";
@@ -54,9 +55,11 @@ export function SuperAdminPortal({
   selectedUserId,
 }: SuperAdminPortalProps) {
   const navigate = useNavigate();
+  const { reloadLive } = useShell();
   const [parties, setParties] = useState<PartyRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyAction, setBusyAction] = useState<"status" | "delete" | null>(null);
   const [resendId, setResendId] = useState<string | null>(null);
   const [addingAdmin, setAddingAdmin] = useState(false);
   const [editingParty, setEditingParty] = useState(false);
@@ -65,6 +68,7 @@ export function SuperAdminPortal({
   const [adminPhone, setAdminPhone] = useState("");
   const [adminError, setAdminError] = useState("");
   const [savingAdmin, setSavingAdmin] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
@@ -110,6 +114,7 @@ export function SuperAdminPortal({
     setAdminPhone("");
     setAdminError("");
     navigate("/super-admin/parties");
+    setDeleteError("");
   }, [navigate]);
 
   useEffect(() => {
@@ -143,6 +148,11 @@ export function SuperAdminPortal({
   const list = filteredParties;
   const totalPages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const pageItems = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const partyCounts = useMemo(() => ({
+    total: parties.length,
+    active: parties.filter((party) => party.status === "ACTIVE").length,
+    suspended: parties.filter((party) => party.status === "SUSPENDED").length,
+  }), [parties]);
 
   const handleToggleStatus = async (partyId: string, currentStatus: string) => {
     const nextStatus = currentStatus === "ACTIVE" ? "SUSPENDED" : "ACTIVE";
@@ -150,6 +160,7 @@ export function SuperAdminPortal({
     if (!window.confirm(`${verb} this party?`)) return;
     try {
       setBusyId(partyId);
+      setBusyAction("status");
       const res = await api.patch(`/admin/parties/${partyId}/status`, { status: nextStatus });
       notify(res.message);
       await fetchData();
@@ -157,6 +168,28 @@ export function SuperAdminPortal({
       notify(err instanceof Error ? err.message : "Failed to update status");
     } finally {
       setBusyId(null);
+      setBusyAction(null);
+    }
+  };
+
+  const handleDeleteParty = async (partyId: string, partyName: string) => {
+    if (!window.confirm(`Permanently delete ${partyName}? This cannot be undone.`)) return;
+    try {
+      setBusyId(partyId);
+      setBusyAction("delete");
+      setDeleteError("");
+      const res = await api.delete(`/admin/parties/${partyId}`);
+      notify(res.message);
+      closeDrawer();
+      await fetchData();
+      reloadLive();
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "This party could not be deleted.";
+      setDeleteError(message);
+      notify(message);
+    } finally {
+      setBusyId(null);
+      setBusyAction(null);
     }
   };
 
@@ -224,6 +257,54 @@ export function SuperAdminPortal({
         </div>
       </div>
 
+      <div className="party-summary" role="group" aria-label="Filter parties">
+        <button
+          type="button"
+          className="is-total"
+          aria-pressed={statusFilter === ""}
+          onClick={() => {
+            setStatusFilter("");
+            setPage(1);
+          }}
+        >
+          <PartyIcon />
+          <div>
+            <span>Total Parties</span>
+            <strong>{partyCounts.total}</strong>
+          </div>
+        </button>
+        <button
+          type="button"
+          className="is-active"
+          aria-pressed={statusFilter === "ACTIVE"}
+          onClick={() => {
+            setStatusFilter("ACTIVE");
+            setPage(1);
+          }}
+        >
+          <CheckCircleIcon />
+          <div>
+            <span>Active Parties</span>
+            <strong>{partyCounts.active}</strong>
+          </div>
+        </button>
+        <button
+          type="button"
+          className="is-suspended"
+          aria-pressed={statusFilter === "SUSPENDED"}
+          onClick={() => {
+            setStatusFilter("SUSPENDED");
+            setPage(1);
+          }}
+        >
+          <PauseCircleIcon />
+          <div>
+            <span>Suspended Parties</span>
+            <strong>{partyCounts.suspended}</strong>
+          </div>
+        </button>
+      </div>
+
       <section className="setup-panel">
         <div className="setup-toolbar">
           <input
@@ -250,6 +331,7 @@ export function SuperAdminPortal({
           </select>
         </div>
 
+        <p className="party-match-count">{list.length} matching {list.length === 1 ? "record" : "records"}</p>
         {loading ? <p role="status">Loading records…</p> : null}
         <div className="setup-table-wrap">
           <table className="setup-table">
@@ -366,9 +448,18 @@ export function SuperAdminPortal({
                       disabled={busyId === drawerParty.id}
                       onClick={() => handleToggleStatus(drawerParty.id, drawerParty.status)}
                     >
-                      {busyId === drawerParty.id ? "Updating…" : drawerParty.status === "ACTIVE" ? "Suspend" : "Activate"}
+                      {busyId === drawerParty.id && busyAction === "status" ? "Updating…" : drawerParty.status === "ACTIVE" ? "Suspend" : "Activate"}
+                    </button>
+                    <button
+                      type="button"
+                      className="button secondary"
+                      disabled={busyId === drawerParty.id}
+                      onClick={() => void handleDeleteParty(drawerParty.id, drawerParty.name)}
+                    >
+                      {busyId === drawerParty.id && busyAction === "delete" ? "Deleting…" : "Delete"}
                     </button>
                   </div>
+                  {deleteError ? <p role="alert">{deleteError}</p> : null}
                   <div className="party-detail-admins-head">
                     <h3 id="party-admins">Party admins</h3>
                     <button
@@ -458,5 +549,31 @@ export function SuperAdminPortal({
         </div>
       ) : null}
     </section>
+  );
+}
+
+function PartyIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <path fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" d="M8 11a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm8 1a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5ZM3.5 19v-1.2A3.3 3.3 0 0 1 6.8 14.5h2.4a3.3 3.3 0 0 1 3.3 3.3V19M14 19v-1a3 3 0 0 1 3-3h1.2A2.8 2.8 0 0 1 21 17.8V19" />
+    </svg>
+  );
+}
+
+function CheckCircleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <path fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" d="m8.5 12.2 2.3 2.3 4.7-5" />
+    </svg>
+  );
+}
+
+function PauseCircleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true">
+      <circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" strokeWidth="1.7" />
+      <path fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" d="M10 9v6M14 9v6" />
+    </svg>
   );
 }

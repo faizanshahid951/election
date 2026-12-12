@@ -122,6 +122,7 @@ export class PartyReportedAggregationService {
         totalStations: detail.expectedStations,
         ownVotes: detail.summary.ownVotes,
         totalReportedVotes: detail.summary.totalVotes,
+        margin: detail.summary.margin,
         assignedStations: detail.assignedStations,
         unassignedStations: detail.unassignedStations,
         countingInProgressStations: detail.countingInProgressStations,
@@ -180,6 +181,7 @@ export class PartyReportedAggregationService {
         reportedVotes: detail.reportedVotes,
         ownVotes: detail.summary.ownVotes,
         totalReportedVotes: detail.summary.totalVotes,
+        margin: detail.summary.margin,
         stationsReported: detail.reportedStations,
         totalStations: detail.expectedStations,
         assignedStations: detail.assignedStations,
@@ -300,7 +302,7 @@ export class PartyReportedAggregationService {
     contest: {
       id: string;
       constituency: { code: string; name: string };
-      candidates?: { id: string; candidateName: string; partyName: string }[];
+      candidates?: { id: string; candidateName: string; partyName: string; partySymbol?: string | null }[];
     },
     contestCandidateId: string,
     candidateName: string,
@@ -404,13 +406,14 @@ export class PartyReportedAggregationService {
       const stationFiles = evidenceFilesByStation.get(link.pollingStationId) || [];
       const evidenceAttached = evidenceByStation.get(link.pollingStationId);
       const verificationStatus = final?.verificationStatus ?? submission?.verificationStatus ?? null;
-      const finalContestants = (final?.voteEntries || []).reduce<{ contestantId: string; name: string; party: string; votes: number; isOwn: boolean }[]>((rows, entry) => {
+      const finalContestants = (final?.voteEntries || []).reduce<{ contestantId: string; name: string; party: string; symbol: string; votes: number; isOwn: boolean }[]>((rows, entry) => {
         if (!entry.contestCandidateId || rows.some((row) => row.contestantId === entry.contestCandidateId)) return rows;
         const candidate = candidateById.get(entry.contestCandidateId);
         rows.push({
           contestantId: entry.contestCandidateId,
           name: candidate?.candidateName || 'Contestant',
           party: candidate?.partyName || '',
+          symbol: candidate?.partySymbol || '',
           votes: entry.votesReceived,
           isOwn: entry.contestCandidateId === contestCandidateId,
         });
@@ -457,6 +460,7 @@ export class PartyReportedAggregationService {
           contestantId: entry.contestCandidateId,
           name: candidate?.candidateName || 'Contestant',
           party: candidate?.partyName || '',
+          symbol: candidate?.partySymbol || '',
           votes: entry.votesReceived,
           isOwn: entry.contestCandidateId === contestCandidateId,
         });
