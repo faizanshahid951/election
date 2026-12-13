@@ -71,7 +71,6 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { label: "Polling Stations", icon: "stations", to: "/candidate/stations" },
     { label: "Polling Agents", icon: "people", to: "/candidate/agents" },
     { label: "Election Results", icon: "activity", to: "/candidate/results" },
-    { label: "Activity History", icon: "clipboard", to: "/candidate/activity-log" },
   ],
   POLLING_AGENT: [],
 };
@@ -103,34 +102,4 @@ export function safeNext(next: string | null | undefined, role: Role): string {
     return home;
   }
   return next;
-}
-
-export function breadcrumbLabel(pathname: string): { to: string; label: string }[] {
-  const crumbs: { to: string; label: string }[] = [{ to: "/", label: "Home" }];
-  const parts = pathname.split("/").filter(Boolean);
-  let acc = "";
-  for (const part of parts) {
-    acc += `/${part}`;
-    const known = Object.values(NAV_BY_ROLE)
-      .flat()
-      .find((item) => item.to === acc);
-    const extra: Record<string, string> = {
-      "/party-admin/candidates/create": "Add Candidate",
-      "/party-admin/contestants/new": "Add contestant",
-      "/party-admin/contestants/import": "Import",
-      "/candidate/agents/create": "Add Agent",
-      "/super-admin/stations": "Polling Stations",
-      "/candidate/profile": "Profile",
-      "/super-admin/parties/create": "Add party",
-      "/agent/submit-votes": "Submit votes",
-    };
-    const stationDetail = acc.startsWith("/candidate/stations/") && /^[0-9a-f-]{36}$/i.test(part);
-    const resultDetail = acc.startsWith("/candidate/results/") && /^[0-9a-f-]{36}$/i.test(part);
-    const contestantEdit = acc.startsWith("/party-admin/contestants/") && /^[0-9a-f-]{36}$/i.test(part);
-    crumbs.push({
-      to: acc,
-      label: extra[acc] || known?.label || (stationDetail || resultDetail ? "Station" : contestantEdit ? "Edit" : part.replace(/-/g, " ")),
-    });
-  }
-  return crumbs;
 }

@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation, useOutletContext } from "react-router-dom";
-import { useAuth } from "./AuthContext";
+import { logoutHomePending, useAuth } from "./AuthContext";
 import { AuthLoading, Unauthorized } from "./NotFound";
 import type { Role } from "./routing";
 
@@ -9,6 +9,7 @@ export function RequireAuth() {
   const ctx = useOutletContext();
   if (!ready) return <AuthLoading />;
   if (!user) {
+    if (logoutHomePending()) return <Navigate to="/login" replace />;
     const next = `${location.pathname}${location.search}`;
     return <Navigate to={`/login?next=${encodeURIComponent(next)}`} replace />;
   }

@@ -4,7 +4,6 @@ import { ConstituencyCreatePage, RegistryWorkspace } from "./RegistryWorkspace";
 import { PartyCandidateDirectory } from "./PartyCandidateDirectory";
 import { RoleResults } from "./RoleResults";
 import { CandidateResults } from "./CandidateResults";
-import { CandidateActivityLog } from "./CandidateActivityLog";
 import { VerificationWorkspace } from "./VerificationWorkspace";
 import { authStorage } from "./api";
 import { lazy, Suspense, type ReactNode } from "react";
@@ -87,8 +86,6 @@ export function OperationsView({
       );
   else if (activeView === "Verification")
     content = <VerificationWorkspace notify={notify} />;
-  else if (activeView === "Activity Log" && role === "CANDIDATE")
-    content = <CandidateActivityLog notify={notify} />;
   else if (["Reports", "Activity Log"].includes(activeView))
     content = (
       <Suspense
@@ -105,8 +102,7 @@ export function OperationsView({
 
   return (
     <div className="operations-view">
-      {!["Elections", "Election Types", "Constituencies", "Candidates", "Polling Stations", "Teams & Appointments", "Results"].includes(activeView) &&
-        !(activeView === "Activity Log" && role === "CANDIDATE") && <div className="ops-demo-banner">
+      {!["Elections", "Election Types", "Constituencies", "Candidates", "Polling Stations", "Teams & Appointments", "Results"].includes(activeView) && <div className="ops-demo-banner">
         <Glyph name="warning" size={16} />
         <strong>Fictional demonstration environment</strong>
         <span>Operational records and results are not real election data.</span>

@@ -1,0 +1,21 @@
+constituency_code,constituency_name,assembly,province,election_code,simulation_male_voters,simulation_female_voters,simulation_registered_voters,verified_station_count,status,form28_filename,notes
+NA-13,Battagram,National Assembly,Khyber Pakhtunkhwa,GE-2024,7269,6070,13339,10,verified,NA-13 Battagram.pdf,Form-28 cover; Form-7 code not confirmed in this OCR pass
+PK-10,Swat-VIII,Provincial Assembly,Khyber Pakhtunkhwa,GE-2024,8474,7552,16026,10,verified,PK-10 Swat-VIII.pdf,Form-28 header; Form-7 code not confirmed in this OCR pass
+NA-192,Kashmore-cum-Shikarpur,National Assembly,Sindh,GE-2024,8063,5645,13708,10,verified,NA-192.pdf,Form-28 header; Form-7 code not confirmed in this OCR pass
+NA-100,Faisalabad-VI,National Assembly,Punjab,GE-2024,6573,5700,12273,10,verified,NA-100 Faisalabad-VI.pdf,Form-28 pages 3-4 visually checked against the printed station totals
+NA-103,Faisalabad-IX,National Assembly,Punjab,GE-2024,6774,6321,13095,10,verified,NA-103 Faisalabad-IX.pdf,Replaces NA-101. NA-101 voter columns stayed unreadable after high-resolution cropping. Header is NA-103 Faisalabad-IX. Station 5 begins on page 3 and its total is on page 4.
+NA-102,Faisalabad-VIII,National Assembly,Punjab,GE-2024,7877,7148,15025,10,verified,NA-102 Faisalabad-VIII.pdf,Form-28 pages 3-5; station totals checked on the page
+PP-1,Attock-I,Provincial Assembly,Punjab,GE-2024,7700,7293,14993,10,verified,PP-1 ATTOCK-I.pdf,Form-28 pages 3-4. Stations 5 and 6 skipped because their area rows were not cleanly separated from the neighbouring stations.
+PP-2,Attock-II,Provincial Assembly,Punjab,GE-2024,6815,5418,12233,10,verified,PP-2 ATTOCK-II.pdf,Form-28 pages 3-4. Station 8 skipped because its area rows did not match the printed total.
+NA-190,NA-190 Jacobabad,National Assembly,Sindh,GE-2024,6610,5689,12299,10,verified,NA-190.pdf,Form-28 header is NA-190 Jacobabad. Cover notification also lists PS-01, PS-02 and PS-03; station rows were taken from the NA-190 section.
+NA-191,Jacobabad-cum-Kashmore,National Assembly,Sindh,GE-2024,6399,5700,12099,10,verified,NA-191.pdf,Header is NA-191 Jacobabad-cum-Kashmore. Station 8 begins on page 2 and its voter total is completed on page 3.
+PS-01,Jacobabad-I,Provincial Assembly,Sindh,GE-2024,6610,5689,12299,10,verified,PS-01.pdf,Form-28 header is PS-1 Jacobabad-I, separate from the shared Jacobabad notification. The first 10 printed stations match NA-190's first 10.
+PS-02,Jacobabad-II,Provincial Assembly,Sindh,GE-2024,6953,6162,13115,10,verified,PS-02.pdf,Form-28 header is PS-2 Jacobabad-II.
+NA-3,Swat-II,National Assembly,Khyber Pakhtunkhwa,GE-2024,7885,6186,14071,10,verified,NA-3 Swat-II.pdf,Form-28 page 2. Header is NA-3 Swat-II.
+PK-2,Lower Chitral,Provincial Assembly,Khyber Pakhtunkhwa,GE-2024,6610,5541,12151,10,verified,PK-2 Lower Chitral.pdf,Form-28 pages 2-4. Cover on page 1 names PK-02 Lower Chitral.
+PK-3,Swat-I,Provincial Assembly,Khyber Pakhtunkhwa,GE-2024,9020,6483,15503,10,verified,PK-3 Swat-I.pdf,Form-28 page 1. Station 4 skipped because the area rows do not match the printed total of 1643.
+NA-262,Quetta-I,National Assembly,Balochistan,GE-2024,5651,3805,9456,10,verified,NA-262 Quetta-I.pdf,Form-28 pages 2-5. Header is NA-262 Quetta-I.
+NA-263,Quetta-II,National Assembly,Balochistan,GE-2024,2872,6864,9736,10,verified,NA-263 Quetta-II.pdf,Form-28 pages 2-6. Header is NA-263 Quetta-II.
+PB-8,Sibi,Provincial Assembly,Balochistan,GE-2024,5438,4305,9743,10,verified,PB-8 Sibi.pdf,Replaces PB-1. PB-1 pages are rotated CamScanner images and the voter columns could not be read reliably. Header is PB-8, District Sibi.
+PB-47,Pishin-I,Provincial Assembly,Balochistan,GE-2024,5811,4286,10097,10,verified,PB-47 Pishin-I.pdf,Replaces PB-2. PB-2 is a rotated scan and the station grid could not be read reliably. Header is PB-47 Pishin-I. Stations 8, 10 and 13 skipped because area rows did not match the printed total.
+PB-3,Killa Saifullah,Provincial Assembly,Balochistan,GE-2024,3799,5016,8815,10,verified,PB-3 Killa Saifullah.pdf,Form-28 pages 5-6. Header is PB-03 Killa Saifullah. Station 9 skipped because its area rows did not match the printed total.

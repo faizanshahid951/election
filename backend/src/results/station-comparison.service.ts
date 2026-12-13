@@ -143,6 +143,8 @@ export class StationComparisonService {
       contestId: contest.id,
       election: contest.constituency.election.title,
       electionId: contest.constituency.electionId,
+      electionStatus: contest.constituency.election.status,
+      electionDate: contest.constituency.election.date.toISOString(),
       electionTypeId: contest.constituency.electionType?.id || null,
       electionTypeName: contest.constituency.electionType?.name || null,
       constituency: `${contest.constituency.code} · ${contest.constituency.name}${contest.constituency.electionType?.name ? ` · ${contest.constituency.electionType.name}` : ""}`,

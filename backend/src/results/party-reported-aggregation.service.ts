@@ -176,6 +176,8 @@ export class PartyReportedAggregationService {
         contestCandidateId: own.id,
         election: contest.constituency.election.title,
         electionId: contest.constituency.electionId,
+        electionStatus: contest.constituency.election.status,
+        electionDate: contest.constituency.election.date.toISOString(),
         electionTypeId: contest.constituency.electionType?.id || null,
         electionTypeName: contest.constituency.electionType?.name || null,
         reportedVotes: detail.reportedVotes,

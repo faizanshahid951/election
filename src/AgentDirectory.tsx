@@ -63,6 +63,11 @@ function formatTime(value?: string | null) {
   return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
 }
 
+function stationLabel(station?: { stationNumber: string; name: string } | null) {
+  if (!station) return "";
+  return `${station.stationNumber} · ${station.name}`;
+}
+
 export function AgentDirectory({
   notify,
   selectedId,
@@ -260,7 +265,7 @@ export function AgentDirectory({
   });
 
   const pager = (
-    <div className={canCreate ? "candidate-agent-pager" : "ops-panel-head"}>
+    <div className="agent-directory-pager">
       <button type="button" className="button secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>
         Previous
       </button>
@@ -274,63 +279,67 @@ export function AgentDirectory({
   );
 
   return (
-    <section className={`sa-portal ops-panel candidate-agents${canCreate ? " candidate-agent-page" : ""}`}>
-      <div className="sa-portal-head">
+    <section className="agent-directory">
+      <header className="agent-directory-head">
         <div>
-          <h2>{canCreate ? "Polling Agents" : "Agent directory"}</h2>
+          <h1>{canCreate ? "Polling Agents" : "Agent directory"}</h1>
           {canCreate ? null : (
             <p>Polling agents for {user?.organizationName || "your party"}. View-only for Party Admin. Candidates add agents.</p>
           )}
         </div>
-        <div className="sa-head-actions">
+        <div className="agent-directory-head-actions">
           {canCreate ? null : (
             <button type="button" className="button secondary" onClick={() => void load()} disabled={loading}>
               {loading ? "Refreshing…" : "Refresh"}
             </button>
           )}
           {canCreate ? (
-            <button type="button" className="button primary" onClick={() => setAdding(true)}>
+            <button type="button" className="button primary agent-directory-add" onClick={() => setAdding(true)}>
               Add Agent
             </button>
           ) : null}
         </div>
-      </div>
+      </header>
 
-      <div className={canCreate ? "station-setup-toolbar candidate-agent-toolbar" : "ops-panel-head"}>
+      <div className="agent-directory-toolbar">
         {canCreate ? (
           <>
-            <select
-              aria-label="Election"
-              value={electionId}
-              onChange={(event) => {
-                setElectionId(event.target.value);
-                setHalqaId("all");
-                setPage(1);
-              }}
-            >
-              <option value="all">All elections</option>
-              {elections.map(([id, title]) => (
-                <option key={id} value={id}>{title}</option>
-              ))}
-            </select>
-            <select
-              aria-label="Constituency"
-              value={halqas.some((row) => row.id === halqaId) ? halqaId : "all"}
-              onChange={(event) => {
-                setHalqaId(event.target.value);
-                setPage(1);
-              }}
-            >
-              <option value="all">All Halqas</option>
-              {halqas.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {[row.constituency.code, row.constituency.name, row.constituency.electionType?.name].filter(Boolean).join(" · ")}
-                </option>
-              ))}
-            </select>
+            <div className="agent-directory-field">
+              <select
+                aria-label="Election"
+                value={electionId}
+                onChange={(event) => {
+                  setElectionId(event.target.value);
+                  setHalqaId("all");
+                  setPage(1);
+                }}
+              >
+                <option value="all">All elections</option>
+                {elections.map(([id, title]) => (
+                  <option key={id} value={id}>{title}</option>
+                ))}
+              </select>
+            </div>
+            <div className="agent-directory-field">
+              <select
+                aria-label="Constituency"
+                value={halqas.some((row) => row.id === halqaId) ? halqaId : "all"}
+                onChange={(event) => {
+                  setHalqaId(event.target.value);
+                  setPage(1);
+                }}
+              >
+                <option value="all">All Halqas</option>
+                {halqas.map((row) => (
+                  <option key={row.id} value={row.id}>
+                    {[row.constituency.code, row.constituency.name, row.constituency.electionType?.name].filter(Boolean).join(" · ")}
+                  </option>
+                ))}
+              </select>
+            </div>
           </>
         ) : null}
-        <div className="ops-search">
+        <div className="agent-directory-field agent-directory-field-search">
           <input
             aria-label="Search agents"
             placeholder="Search name, email, or station"
@@ -342,179 +351,155 @@ export function AgentDirectory({
             }}
           />
         </div>
-        <select
-          aria-label="Filter by status"
-          value={statusFilter}
-          onChange={(e) => {
-            setStatusFilter(e.target.value);
-            setPage(1);
-          }}
-        >
-          <option value="">All statuses</option>
-          <option value="INVITED">Pending setup</option>
-          <option value="ACTIVE">Active</option>
-          <option value="SUSPENDED">Suspended</option>
-        </select>
+        <div className="agent-directory-field">
+          <select
+            aria-label="Filter by status"
+            value={statusFilter}
+            onChange={(e) => {
+              setStatusFilter(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">All statuses</option>
+            <option value="INVITED">Pending setup</option>
+            <option value="ACTIVE">Active</option>
+            <option value="SUSPENDED">Suspended</option>
+          </select>
+        </div>
       </div>
 
-      {error && <p role="alert">{error}</p>}
+      {error ? <p className="agent-directory-alert" role="alert">{error}</p> : null}
 
-      <div className="ops-table-wrap sa-table-wrap">
-        <table className="ops-table sa-table">
-          <thead>
-            <tr>
-              {canCreate ? (
-                <>
-                  <th>Agent</th>
-                  <th>Station</th>
-                  <th>Constituency / Halqa</th>
-                  <th></th>
-                </>
-              ) : (
-                <>
-                  <th>Agent Name</th>
-                  <th>Email / Contact</th>
-                  <th>Assigned Polling Station</th>
-                  <th>Constituency / Halqa</th>
-                  <th>Account Status</th>
-                  <th>Reporting Status</th>
-                  <th>Last Submission</th>
-                  <th>Actions</th>
-                </>
-              )}
-            </tr>
-          </thead>
-          <tbody>
-            {loading ? (
-              <tr>
-                <td className="agent-list-loader-cell" colSpan={canCreate ? 4 : 8}>
-                  <div className="agent-list-loader" role="status" aria-label="Loading agents">
-                    <span className="agent-list-spinner" />
-                  </div>
-                </td>
-              </tr>
-            ) : null}
-            {!loading && pageRows.length === 0 && (
-              <tr>
-                <td colSpan={canCreate ? 4 : 8}>
-                  <EmptyState
-                    title={error ? "Could not load agents" : "No matching agents"}
-                    body={canCreate ? "Add an agent or adjust search and filters." : "No agents assigned in this party yet."}
-                  />
-                </td>
-              </tr>
-            )}
-            {pageRows.map((row) => {
-              const status = setupStatus(row.user?.status || "");
-              const reported = row.reportingStatus === "reported";
-              return (
-                <tr key={row.id} className={selected?.id === row.id ? "is-selected" : undefined}>
-                  {canCreate ? (
-                    <>
-                      <td>
-                        <div className="agent-who">
-                          <span className="agent-avatar" aria-hidden="true">{initials(row.user?.fullName || "")}</span>
-                          <span>
-                            <button type="button" className="agent-name-button" onClick={() => openDetails(row)}>
-                              {row.user?.fullName}
-                            </button>
-                            <span className="sa-cell-meta">{row.user?.email}</span>
-                            {row.user?.status && row.user.status !== "ACTIVE" ? (
-                              <span className={`agent-state ${status.tone}`}>{status.label}</span>
-                            ) : null}
-                          </span>
-                        </div>
-                      </td>
-                      <td>
-                        <select
-                          className="agent-station-select"
-                          aria-label={`Station for ${row.user?.fullName || "agent"}`}
-                          value={row.pollingStation?.id || ""}
-                          disabled={busy || !stations.some((station) => station.contestId === row.contest?.id)}
-                          onChange={(event) => saveStation(row, event.target.value)}
-                        >
-                          {row.pollingStation ? null : <option value="">Assign station</option>}
-                          {row.pollingStation && !stations.some((station) => station.id === row.pollingStation?.id) ? (
-                            <option value={row.pollingStation.id}>
-                              {row.pollingStation.stationNumber} · {row.pollingStation.name}
-                            </option>
-                          ) : null}
-                          {stations.filter((station) => station.contestId === row.contest?.id).map((station) => (
-                            <option key={station.id} value={station.id}>
-                              {station.stationNumber} · {station.name}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td>{row.halqa || "—"}</td>
-                      <td>
-                        <div className="sa-decision">
-                          {row.user?.status === "INVITED" ? (
-                            <button
-                              type="button"
-                              className="agent-text-action"
-                              disabled={resendId === row.user.id}
-                              onClick={() => resendCredentials(row)}
-                            >
-                              {resendId === row.user.id ? "Sending…" : "Resend"}
-                            </button>
-                          ) : null}
-                          {row.pollingStation && !row.id.startsWith("unassigned:") ? (
-                            <button type="button" className="agent-text-action" disabled={busy} onClick={() => removeStation(row)}>
-                              Remove
-                            </button>
-                          ) : null}
-                        </div>
-                      </td>
-                    </>
-                  ) : (
-                    <>
-                  <td>
-                    <strong>{row.user?.fullName}</strong>
-                  </td>
-                  <td>
-                    {row.user?.email}
-                    {row.user?.phone ? <div className="sa-cell-meta">{row.user.phone}</div> : null}
-                  </td>
-                  <td>
-                    {row.pollingStation
-                      ? `${row.pollingStation.stationNumber} · ${row.pollingStation.name}`
-                      : "Unassigned"}
-                  </td>
-                  <td>{row.halqa || "—"}</td>
-                  <td>
-                    <span className={`ops-badge ${status.tone}`}>{status.label}</span>
-                  </td>
-                  <td>
-                    <span className={`ops-badge ${reported ? "green" : "amber"}`}>
-                      {reported ? "Reported" : "Pending"}
-                    </span>
-                  </td>
-                  <td>{formatTime(row.lastSubmittedAt)}</td>
-                  <td>
-                    <div className="sa-decision">
-                      <button type="button" className="button secondary small" onClick={() => openDetails(row)}>
-                        Details
+      {loading && pageRows.length === 0 ? (
+        <div className="agent-directory-loading" role="status" aria-label="Loading agents">
+          <span className="agent-directory-spinner" />
+        </div>
+      ) : null}
+      {!loading && pageRows.length === 0 ? (
+        <div className="agent-directory-empty">
+          <EmptyState
+            title={error ? "Could not load agents" : "No matching agents"}
+            body={canCreate ? "Add an agent or adjust search and filters." : "No agents assigned in this party yet."}
+          />
+        </div>
+      ) : null}
+      {pageRows.length > 0 ? (
+        <ul className="agent-directory-list">
+          {pageRows.map((row) => {
+            const status = setupStatus(row.user?.status || "");
+            const reported = row.reportingStatus === "reported";
+            const assignedStation = stationLabel(row.pollingStation);
+            const halqa = row.halqa || "—";
+            const showResend = canCreate && row.user?.status === "INVITED";
+            const showRemove = canCreate && Boolean(row.pollingStation) && !row.id.startsWith("unassigned:");
+            const showAside = Boolean(row.user?.status) || !canCreate || showResend || showRemove;
+            return (
+              <li key={row.id} className={`agent-directory-card${showAside ? " has-aside" : ""}${selected?.id === row.id ? " is-selected" : ""}`}>
+                <div className="agent-directory-person">
+                  <span className="agent-directory-avatar" aria-hidden="true">{initials(row.user?.fullName || "")}</span>
+                  <div className="agent-directory-identity">
+                    {canCreate ? (
+                      <button type="button" className="agent-directory-name" onClick={() => openDetails(row)}>
+                        {row.user?.fullName}
                       </button>
+                    ) : (
+                      <strong className="agent-directory-name">{row.user?.fullName}</strong>
+                    )}
+                    <span className="agent-directory-email" title={row.user?.email || undefined}>{row.user?.email}</span>
+                    {!canCreate && row.user?.phone ? <span className="agent-directory-phone" title={row.user.phone}>{row.user.phone}</span> : null}
+                  </div>
+                </div>
+                <div className="agent-directory-station">
+                  <span className="agent-directory-label">Station</span>
+                  {canCreate ? (
+                    <div className="agent-directory-station-control">
+                      <select
+                        className="agent-directory-station-select"
+                        aria-label={`Station for ${row.user?.fullName || "agent"}`}
+                        title={assignedStation || "Assign station"}
+                        value={row.pollingStation?.id || ""}
+                        disabled={busy || !stations.some((station) => station.contestId === row.contest?.id)}
+                        onChange={(event) => saveStation(row, event.target.value)}
+                      >
+                        {row.pollingStation ? null : <option value="">Assign station</option>}
+                        {row.pollingStation && !stations.some((station) => station.id === row.pollingStation?.id) ? (
+                          <option value={row.pollingStation.id}>
+                            {row.pollingStation.stationNumber} · {row.pollingStation.name}
+                          </option>
+                        ) : null}
+                        {stations.filter((station) => station.contestId === row.contest?.id).map((station) => (
+                          <option key={station.id} value={station.id}>
+                            {station.stationNumber} · {station.name}
+                          </option>
+                        ))}
+                      </select>
                     </div>
-                  </td>
-                    </>
+                  ) : (
+                    <span className={`agent-directory-station-text${assignedStation ? "" : " is-empty"}`} title={assignedStation || "Unassigned"}>
+                      {assignedStation || "Unassigned"}
+                    </span>
                   )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+                </div>
+                <div className="agent-directory-halqa">
+                  <span className="agent-directory-label">Constituency / Halqa</span>
+                  <span className={`agent-directory-halqa-text${row.halqa ? "" : " is-empty"}`} title={row.halqa || undefined}>{halqa}</span>
+                </div>
+                {showAside ? (
+                  <div className="agent-directory-aside">
+                    <div className="agent-directory-badges">
+                      {row.user?.status ? <span className={`agent-directory-pill is-${status.tone}`}>{status.label}</span> : null}
+                      {canCreate ? null : (
+                        <span className={`agent-directory-pill ${reported ? "is-green" : "is-amber"}`}>
+                          {reported ? "Reported" : "Pending"}
+                        </span>
+                      )}
+                    </div>
+                    {canCreate ? null : (
+                      <div className="agent-directory-submitted">
+                        <span className="agent-directory-kicker">Last submission</span>
+                        <span>{formatTime(row.lastSubmittedAt)}</span>
+                      </div>
+                    )}
+                    {showResend || showRemove || !canCreate ? (
+                      <div className="agent-directory-row-actions">
+                        {showResend ? (
+                          <button
+                            type="button"
+                            className="agent-directory-text"
+                            disabled={resendId === row.user.id}
+                            onClick={() => resendCredentials(row)}
+                          >
+                            {resendId === row.user.id ? "Sending…" : "Resend"}
+                          </button>
+                        ) : null}
+                        {showRemove ? (
+                          <button type="button" className="agent-directory-text is-danger" disabled={busy} onClick={() => removeStation(row)}>
+                            Remove
+                          </button>
+                        ) : null}
+                        {canCreate ? null : (
+                          <button type="button" className="button secondary small agent-directory-details" onClick={() => openDetails(row)}>
+                            Details
+                          </button>
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      ) : null}
       {canCreate && totalPages > 1 ? pager : null}
 
       {canCreate && selected ? (
-        <section className="agent-history">
-          <div className="agent-history-head">
+        <section className="agent-directory-detail">
+          <div className="agent-directory-detail-head">
             <h2>{selected.user?.fullName}</h2>
             <button
               type="button"
-              className="agent-text-action"
+              className="agent-directory-text"
               onClick={() => {
                 setSelected(null);
                 navigate(detailBase);
@@ -526,7 +511,7 @@ export function AgentDirectory({
           {selectedHistory.length === 0 ? (
             <p>No submissions yet.</p>
           ) : (
-            <table>
+            <table className="agent-directory-history-table">
               <thead>
                 <tr>
                   <th>Station</th>
@@ -551,12 +536,12 @@ export function AgentDirectory({
       ) : null}
 
       {!canCreate && selected ? (
-        <div className="ops-panel">
-          <div className="ops-panel-head">
+        <section className="agent-directory-detail">
+          <div className="agent-directory-detail-head">
             <h2>{selected.user?.fullName}</h2>
             <button
               type="button"
-              className="button secondary"
+              className="agent-directory-text"
               onClick={() => {
                 setSelected(null);
                 navigate(detailBase);
@@ -565,7 +550,7 @@ export function AgentDirectory({
               Close
             </button>
           </div>
-          <dl>
+          <dl className="agent-directory-facts">
             <div>
               <dt>Email / Contact</dt>
               <dd>
@@ -598,7 +583,7 @@ export function AgentDirectory({
               <dd>{formatTime(selected.lastSubmittedAt)}</dd>
             </div>
           </dl>
-        </div>
+        </section>
       ) : null}
 
       {canCreate ? null : pager}
@@ -608,7 +593,7 @@ export function AgentDirectory({
           <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-agent-title">
             <header className="agent-drawer-head">
               <h2 id="add-agent-title">Add Agent</h2>
-              <button type="button" className="agent-text-action" onClick={() => setAdding(false)}>
+              <button type="button" className="agent-directory-text" onClick={() => setAdding(false)}>
                 Close
               </button>
             </header>

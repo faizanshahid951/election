@@ -5,7 +5,7 @@ import { Icon } from "./Icon";
 import { API_BASE, api } from "./api";
 import { watchContests } from "./liveResults";
 import { CandidateShell } from "./CandidateShell";
-import { breadcrumbLabel, NAV_BY_ROLE, ROLE_HOME, profilePath } from "./routing";
+import { NAV_BY_ROLE, ROLE_HOME, profilePath } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
 
 export type ShellContext = {
@@ -24,22 +24,6 @@ export function useShell(): ShellContext {
     throw new Error("useShell must be used within AppShell");
   }
   return value;
-}
-
-function NestedBreadcrumbs({ pathname }: { pathname: string }) {
-  const parts = pathname.split("/").filter(Boolean);
-  if (parts.length < 3) return null;
-  const crumbs = breadcrumbLabel(pathname).slice(1);
-  return (
-    <nav className="ops-breadcrumbs" aria-label="Breadcrumb">
-      {crumbs.map((crumb, index, all) => (
-        <span key={crumb.to}>
-          {index > 0 ? " / " : null}
-          {index === all.length - 1 ? <span>{crumb.label}</span> : <Link to={crumb.to}>{crumb.label}</Link>}
-        </span>
-      ))}
-    </nav>
-  );
 }
 
 function ShellProvider({ value, children }: { value: ShellContext; children: ReactNode }) {
@@ -292,7 +276,6 @@ export function AppShell() {
           </div>
         </header>
         <main>
-          <NestedBreadcrumbs pathname={location.pathname} />
           <Outlet context={shellValue} />
         </main>
       </div>

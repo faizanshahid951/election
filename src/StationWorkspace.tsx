@@ -121,6 +121,11 @@ export function StationWorkspace({
   const seatChoices = contexts.filter((row) => row.constituency.election.id === active?.constituency.election.id);
   const uniqueSeats = [...new Map(seatChoices.map((row) => [row.constituency.id, row])).values()];
   const contestChoices = contexts.filter((row) => row.constituency.id === active?.constituency.id);
+  const activeElectionLabel =
+    electionChoices.find(([electionId]) => electionId === active?.constituency.election.id)?.[1] || "Election";
+  const activeSeatLabel = active
+    ? `${active.constituency.code} · ${active.constituency.name}${active.constituency.electionType?.name ? ` · ${active.constituency.electionType.name}` : ""}`
+    : "Constituency";
   if (isCandidate) {
     return (
       <div className="station-workspace candidate-stations">
@@ -153,7 +158,7 @@ export function StationWorkspace({
     );
   }
   return (
-    <div className={`station-workspace ${isCandidate ? "candidate-stations" : ""}`}>
+    <div className={`station-workspace ${isCandidate ? "candidate-stations" : ""}${user?.role === "PARTY_ADMIN" && !teams ? " party-stations" : ""}`}>
       {!setup && !(isCandidate && selectedStationId) ? <div className="ops-page-title">
         <div>
           <h1>{teams ? "Teams & appointments" : "Polling Stations"}</h1>
@@ -190,7 +195,7 @@ export function StationWorkspace({
         <>
           <select
             aria-label="Election"
-            title={active?.constituency.election.title || "Election"}
+            title={activeElectionLabel}
             value={active?.constituency.election.id || ""}
             onChange={(event) => {
               const match = contexts.find((row) => row.constituency.election.id === event.target.value);
@@ -203,7 +208,7 @@ export function StationWorkspace({
           </select>
           <select
             aria-label="Constituency"
-            title={active ? `${active.constituency.code} · ${active.constituency.name}` : "Constituency"}
+            title={activeSeatLabel}
             value={active?.constituency.id || ""}
             onChange={(event) => {
               const match = contexts.find(
@@ -244,7 +249,13 @@ type CandidateStationRow = Station & {
   photoStatus: string;
 };
 
-function StationSummary({ stations }: { stations: { assignments: { id: string }[] }[] }) {
+function StationSummary({
+  stations,
+  variant = "default",
+}: {
+  stations: { assignments: { id: string }[] }[];
+  variant?: "default" | "party" | "candidate";
+}) {
   const total = stations.length;
   const assignedStations = stations.filter((row) => row.assignments.length > 0).length;
   const unassignedStations = stations.filter((row) => row.assignments.length === 0).length;
@@ -255,10 +266,19 @@ function StationSummary({ stations }: { stations: { assignments: { id: string }[
     [unassignedStations, "Unassigned Stations"],
     [activeAssignments, "Active Assignments"],
   ] as const;
+  const summaryClass =
+    variant === "party" ? "party-station-stats" : variant === "candidate" ? "candidate-station-stats" : "station-summary";
   return (
-    <div className="station-summary">
+    <div className={summaryClass}>
       {cards.map(([value, label]) => (
-        <article key={label} className="setup-stat">
+        <article
+          key={label}
+          className={
+            (variant === "party" || variant === "candidate") && label === "Unassigned Stations" && value > 0
+              ? "is-attention"
+              : undefined
+          }
+        >
           <span>{label}</span>
           <strong>{value}</strong>
         </article>
@@ -349,10 +369,10 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
   const visible = filtered.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   return (
-    <>
-      <StationSummary stations={scoped} />
-      <section className="setup-panel station-setup-panel">
-      <div className="station-setup-toolbar">
+    <div className="candidate-station-page">
+      <StationSummary stations={scoped} variant="candidate" />
+      <section className="candidate-station-panel">
+      <div className="candidate-station-filters">
         <select
           aria-label="Election"
           value={electionId}
@@ -404,40 +424,116 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
       {loading ? <p role="status">Loading…</p> : null}
       {!loading && !filtered.length ? <EmptyState title="No matching stations" body="Adjust the election, halqa, or search." /> : null}
       {visible.length ? (
-        <div className="setup-table-wrap">
-          <table className="setup-table">
-            <thead>
-              <tr>
-                <th>Station Number</th>
-                <th>Station Name</th>
-                <th>Constituency / Halqa</th>
-                <th>Assigned Polling Agent</th>
-                <th>Reported Votes</th>
-                <th>Reporting Status</th>
-                <th>Form-45</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visible.map((row) => (
-                <tr key={`${row.contestId}:${row.id}`}>
-                  <td>{row.stationNumber}</td>
-                  <td><span className="setup-clip" title={row.name}>{row.name}</span></td>
-                  <td><span className="setup-clip" title={row.halqa}>{row.halqa}</span></td>
-                  <td>{row.assignments.length ? row.assignments.map((agent) => agent.user.fullName).join(", ") : "Unassigned"}</td>
-                  <td>{row.reportingStatus === "reported" && row.votes !== null ? row.votes : "—"}</td>
-                  <td>{row.reportingStatus === "reported" ? "Reported" : "Not reported"}</td>
-                  <td>{evidenceText(row.photoStatus)}</td>
-                  <td><Link className="button secondary small" to={`/candidate/stations/${row.id}`}>Open</Link></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="candidate-station-rows">
+          {visible.map((row) => {
+            const agentLabel = row.assignments.length ? row.assignments.map((agent) => agent.user.fullName).join(", ") : "Unassigned";
+            const reported = row.reportingStatus === "reported";
+            const votes = reported && row.votes !== null ? row.votes : "—";
+            const evidence = evidenceText(row.photoStatus);
+            return (
+              <li key={`${row.contestId}:${row.id}`} className="candidate-station-row">
+                <div className="candidate-station-identity">
+                  <span className="candidate-station-badge" title={row.stationNumber}>{row.stationNumber}</span>
+                  <div className="candidate-station-copy">
+                    <span className="candidate-station-name" title={row.name}>{row.name}</span>
+                    <span className="candidate-station-halqa" title={row.halqa}>{row.halqa}</span>
+                  </div>
+                </div>
+                <span
+                  className={row.assignments.length ? "candidate-station-agent" : "candidate-station-agent is-empty"}
+                  title={agentLabel}
+                  data-label="Agent"
+                >
+                  {agentLabel}
+                </span>
+                <span className={votes === "—" ? "candidate-station-votes is-empty" : "candidate-station-votes"} title="Reported votes" data-label="Reported votes">
+                  {votes}
+                </span>
+                <span className="candidate-station-status" data-label="Reporting status">
+                  <span className={reported ? "candidate-station-pill is-reported" : "candidate-station-pill"}>
+                    {reported ? "Reported" : "Not reported"}
+                  </span>
+                </span>
+                <span className="candidate-station-evidence" title={evidence} data-label="Form-45">{evidence}</span>
+                <Link className="button secondary small candidate-station-link" to={`/candidate/stations/${row.id}`}>Open</Link>
+              </li>
+            );
+          })}
+        </ul>
       ) : null}
       {!loading && filtered.length ? <SetupPager page={currentPage} pages={pages} total={filtered.length} onPage={setPage} /> : null}
     </section>
-    </>
+    </div>
+  );
+}
+
+function PartyStationList<T extends {
+  id: string;
+  stationNumber: string;
+  name: string;
+  district: string;
+  assignments: { user: { fullName: string } }[];
+}>({
+  stations,
+  halqa,
+  selectedId,
+  onOpen,
+}: {
+  stations: T[];
+  halqa: string;
+  selectedId: string;
+  onOpen: (station: T) => void;
+}) {
+  return (
+    <div className="party-station-list" role="table" aria-label="Polling stations">
+      <div className="party-station-list-head" role="row">
+        <span role="columnheader">Station number / name</span>
+        <span role="columnheader">Constituency / halqa</span>
+        <span role="columnheader">District</span>
+        <span role="columnheader">Assigned agents</span>
+        <span role="columnheader">Actions</span>
+      </div>
+      <div className="party-station-list-body" role="rowgroup">
+        {stations.map((row) => {
+          const agents = row.assignments.map((assignment) => assignment.user.fullName).join(", ") || "Unassigned";
+          return (
+            <div
+              key={row.id}
+              role="row"
+              className={selectedId === row.id ? "is-open" : undefined}
+              onClick={() => onOpen(row)}
+            >
+              <span role="cell" className="party-station-identity">
+                <span className="party-station-badge" title={row.stationNumber}>{row.stationNumber}</span>
+                <span className="party-station-name" title={row.name}>{row.name}</span>
+              </span>
+              <span role="cell" className="party-station-muted" title={halqa} data-label="Constituency / halqa">{halqa}</span>
+              <span role="cell" className="party-station-muted" title={row.district || undefined} data-label="District">{row.district}</span>
+              <span
+                role="cell"
+                className={row.assignments.length ? "party-station-agent" : "party-station-agent is-empty"}
+                title={agents}
+                data-label="Assigned agents"
+              >
+                {agents}
+              </span>
+              <span role="cell" className="party-station-actions">
+                <button
+                  type="button"
+                  className="button secondary small party-station-view"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    onOpen(row);
+                  }}
+                >
+                  View Details
+                </button>
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -704,7 +800,7 @@ function StationPanel({
           <strong>{stations.length}</strong>
         </article>
       ) : null}
-      {partyView ? <StationSummary stations={stations} /> : null}
+      {partyView ? <StationSummary stations={stations} variant="party" /> : null}
       {!setup && !partyView ? (
       <div className="ops-stat-grid four">
         {(
@@ -722,9 +818,9 @@ function StationPanel({
         ))}
       </div>
       ) : null}
-      <section className={isCandidate ? (selectedStationId ? "candidate-station-open" : "candidate-station-board") : setup || partyView ? "setup-panel station-setup-panel" : "ops-panel"}>
+      <section className={isCandidate ? (selectedStationId ? "candidate-station-open" : "candidate-station-board") : partyView ? "party-station-board" : setup ? "setup-panel station-setup-panel" : "ops-panel"}>
         {setup || partyView ? (
-          <div className="station-setup-toolbar">
+          <div className={partyView ? "station-setup-toolbar party-station-toolbar" : "station-setup-toolbar"}>
             {toolbar}
             <input
               aria-label="Search by station number or name"
@@ -736,6 +832,13 @@ function StationPanel({
                 setPage(1);
               }}
             />
+            {partyView ? (
+              <select aria-label="Agent coverage" value={coverage} onChange={(e) => setCoverage(e.target.value)}>
+                <option value="all">All assignment</option>
+                <option value="assigned">Assigned</option>
+                <option value="unassigned">Unassigned</option>
+              </select>
+            ) : null}
           </div>
         ) : null}
         {!setup && !partyView && !isCandidate ? <div className="ops-panel-head">
@@ -1049,7 +1152,7 @@ function StationPanel({
             </article>
           )
         ) : null}
-        {!setup && !(isCandidate && selectedStationId) ? (
+        {!setup && !partyView && !(isCandidate && selectedStationId) ? (
         <div className={isCandidate ? "candidate-station-toolbar" : "ops-panel-head"}>
           {isCandidate ? (
             <p className="candidate-station-summary">
@@ -1114,20 +1217,19 @@ function StationPanel({
               </li>
             ))}
           </ul>
+        ) : partyView ? (
+          <PartyStationList
+            stations={visible}
+            halqa={halqa}
+            selectedId={mode === "details" && station ? station.id : ""}
+            onOpen={(row) => open("details", row)}
+          />
         ) : (
-          <div className={setup || partyView ? "setup-table-wrap" : "ops-table-wrap sa-table-wrap"}>
-            <table className={setup || partyView ? "setup-table" : "ops-table"}>
+          <div className={setup ? "setup-table-wrap" : "ops-table-wrap sa-table-wrap"}>
+            <table className={setup ? "setup-table" : "ops-table"}>
               <thead>
                 <tr>
-                  {partyView ? (
-                    <>
-                      <th>Station Number / Name</th>
-                      <th>Constituency / Halqa</th>
-                      <th>District</th>
-                      <th>Assigned Agents</th>
-                      <th>Actions</th>
-                    </>
-                  ) : setup ? (
+                  {setup ? (
                     <>
                       <th>Station Number</th>
                       <th>Station Name</th>
@@ -1149,24 +1251,7 @@ function StationPanel({
               <tbody>
                 {visible.map((s) => (
                   <tr key={s.id}>
-                    {partyView ? (
-                      <>
-                        <td>
-                          <strong>{s.stationNumber}</strong>
-                          <div className="sa-cell-meta setup-clip" title={s.name}>{s.name}</div>
-                        </td>
-                        <td><span className="setup-clip" title={halqa}>{halqa}</span></td>
-                        <td>{s.district}</td>
-                        <td>
-                          {s.assignments.length
-                            ? s.assignments.map((assignment) => assignment.user.fullName).join(", ")
-                            : "Unassigned"}
-                        </td>
-                        <td>
-                          <button className="button secondary small" onClick={() => open("details", s)}>View Details</button>
-                        </td>
-                      </>
-                    ) : setup ? (
+                    {setup ? (
                       <>
                         <td>{s.stationNumber}</td>
                         <td><span className="setup-clip" title={s.name}>{s.name}</span></td>

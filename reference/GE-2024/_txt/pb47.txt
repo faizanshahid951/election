@@ -1,0 +1,122 @@
+                                                                                                             [see rule 50]
+                                                                             LIST OF POLLING STATIONS FOR A CONSTITUENCY
+                                                                                     Election to the *National Assembly
+                                                                                                                       Provincial Assembly of the     Punjab
+                                                                                                                                                      Sindh
+                                                                                                                                                      Khyber Pakhtunkhwa
+                                                                                                                                                      Balochistan
+       No. and Name of Constituency:                                        PB-47 PISHIN-I
+                                                                                                                                                      Number of voters assigned to polling        Number of polling
+                                                                In case of Rural Areas               In case of Urban Areas
+                                                                                                                                                                   station                            booths
+                                                                                                                               S. No of Voters on
+                                                                                                                                 the electoral roll
+S.No     No and name of polling station
+                                                                                  Census block   Name of Electoral Census Block in case electoral
+                                                         Name of Electoral Area                                                 area is bifurcated       Male       Female       Toatal      Male Female      Total
+                                                                                     code             Area            Code
+
+
+ 1                             2                                   3                     4               5                   6               7             8           9            10        11       12       13
+                                                                   -                     -       MC Khanozai Balozai     453090203                        145           0          145
+                                                                                                 MC Khanozai Balozai     453090209                        102           0          102
+ 1       Govt: Boys High School Balozai (Male)
+                                                                                                 MC Khanozai Balozai     453090210                        398           0          398
+                                                                   -                     -                                                 Total          645           0          645        2        0         2
+                                                                   -                     -       MC Khanozai Balozai     453090205                        188           0          188
+
+         Govt: Boys Primary School Allahdadzai Balozai             -                     -       MC Khanozai Balozai     453090207                        409           0          409
+ 2       (Male)                                                    -                     -             Balozai           453090105                        533           0          533
+                                                                   -                     -                                                 Total         1,130          0          1,130      2        0         2
+                                                                   -                     -       MC Khanozai Balozai     453090203                         0           123         123
+                                                                                                 MC Khanozai Balozai     453090209                         0           113         113
+                                                                                                 MC Khanozai Balozai     453090210                         0           391         391
+ 3       Govt: Girls High School Balozai (Female)                  -                     -       MC Khanozai Balozai     453090205                         0           178         178
+                                                                   -                     -       MC Khanozai Balozai     453090207                         0           350         350
+                                                                   -                     -       MC Khanozai Balozai     453090105                         0           474         474
+                                                                   -                     -                                                 Total           0          1629         1629       0        4         4
+                                                                                                  MC Khanozai Bala
+         Govt: Girls Primary School Bala Niganda,                  -                     -                               453090104                        791           0          791
+ 4                                                                                                    Niganda
+         (Male)
+                                                                   -                     -                                                 Total          791           0          791        2        0         2
+                                                                                                  MC Khanozai Bala
+         Govt: Boys Middle School Bala Niganda,                    -                     -                               453090104                         0           650         650
+ 5                                                                                                    Niganda
+         (Female)
+                                                                   -                     -                                                 Total           0           650         650        0        2         2
+                                                                                                  MC Khanozai Koz
+                                                                   -                     -                               453090101                        308           0          308
+                                                                                                      Niganda
+                                                                                                  MC Khanozai Koz
+                                                                   -                     -                               453090102                        256           0          256
+                                                                                                      Niganda
+ 6       Govt: Middle School Koz Niganda (Male)                                                   MC Khanozai Koz
+                                                                   -                     -                               453090103                        347           0          347
+                                                                                                      Niganda
+                                                                                                                         453090108                        308           0          308
+                                                                   -                     -                                                 Total         1,219          0          1,219      2        0         2
+                                                                                     MC Khanozai Koz
+                                                           -               -                              453090101            0    252    252
+                                                                                         Niganda
+                                                                                     MC Khanozai Koz
+                                                           -               -                              453090102            0    186    186
+                                                                                         Niganda
+     Govt: Girls Middle School Koz Niganda                                           MC Khanozai Koz
+7    (Female)                                              -               -                              453090103            0    308    308
+                                                                                         Niganda
+                                                                                     MC Khanozai Koz
+                                                                                                          453090108            0    219    219
+                                                                                         Niganda
+                                                           -               -                                          Total    0    965    965     0   2   2
+                                                     Killi Gawal,      453020113                                              212   175    387
+                                                     Killi Gawal,      453020119                                              261   228    489
+                                                     Killi Gawal,      453020122                                              168   128    296
+8    Govt: Boys Middle School Gowal (Comb)
+                                                      Killi olgai,     453020114                                              25     12     37
+                                                   Killi Zawar Kan,    453020118                                              63     40    103
+                                                                                                                      Total   729   583    1,312   2   1   3
+                                                   Killi Khani Baba,   453020115                                              121    0     121
+                                                   Killi Khani Baba,   453020116                                              343    0     343
+                                                   Killi Khani Baba,   453020120                                              269    0     269
+9    Govt: Boys Middle School Khanai Baba (Male)
+                                                   Killi Khani Baba,   453020117                                              101    0     101
+                                                   Killi Khani Baba,   453020121                                              30     0      30
+                                                                                                                      Total   864    0     864     2   0   2
+                                                   Killi Khani Baba,   453020115                                               0     89     89
+                                                   Killi Khani Baba,   453020116                                               0    252    252
+
+     Govt: Girls Middle School Khanai Baba         Killi Khani Baba,   453020120                                               0    237    237
+10   (Female)                                      Killi Khani Baba,   453020117                                               0     69     69
+                                                   Killi Khani Baba,   453020121                                               0     35     35
+                                                           -               -                                          Total    0    682    682     0   2   2
+                                                           -               -        MC Khanozai Khasoi    453090301           297   192    489
+11   Govt: Boys Middle School Khushab (Combined)                                    MC Khanozai Khasoi    453090307           272   221    493
+                                                           -               -                                          Total   569   413    982     2   1   3
+                                                                                   MC Khanozai Churmai
+                                                           -               -                              453090107           52     36     88
+                                                                                         Karaz
+                                                                                   MC Khanozai Churmai
+                                                                                                          453090109            7     20     27
+12   Govt: Girls High School Zarghoon (Combined)                                         Karaz
+
+                                                           -               -       MC Khanozai Zarghoon   453090302           534   573    1,107
+
+                                                           -               -                                          Total   593   629    1,222   2   1   3
+                                                                                    MC Khanozai Bala
+                                                           -               -                              453090106            0    471    471
+                                                                                       Dadakzai
+                                                                                   MC Khanozai Railway
+                                                           -               -                              453090201            0    343    343
+                                                                                    Colony Dadakzai
+                                                                                   MC Khanozai Railway
+                                                                                                          453090208            0    371    371
+13   Govt: Girls High School Khanozai (Female)                                      Colony Dadakzai
+                                                                                   MC Khanozai Mengal
+                                                           -               -                              453090202            0     36     36
+                                                                                         Abad
+                                                                                   MC Khanozai Mengal
+                                                           -               -                              453090206            0    198    198
+                                                                                         Abad
+                                                           -               -                                          Total    0    1419   1419    0   4   4
+

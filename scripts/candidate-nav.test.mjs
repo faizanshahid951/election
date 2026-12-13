@@ -21,16 +21,16 @@ assert.deepEqual(navLabels, [
   "Polling Stations",
   "Polling Agents",
   "Election Results",
-  "Activity History",
 ]);
 assert.deepEqual(navTos, [
   "/candidate/dashboard",
   "/candidate/stations",
   "/candidate/agents",
   "/candidate/results",
-  "/candidate/activity-log",
 ]);
-assert.equal(navLabels.length, 5);
+assert.equal(navLabels.length, 4);
+assert.equal(navLabels.includes("Activity History"), false);
+assert.equal(navTos.includes("/candidate/activity-log"), false);
 for (const removed of ["Teams", "Assignments", "Reports", "Settings", "Profile"]) {
   assert.equal(navLabels.includes(removed), false, `sidebar still has ${removed}`);
 }
@@ -58,6 +58,11 @@ assert.ok(candidateRoutes.includes('path="teams"') && candidateRoutes.includes('
 assert.ok(candidateRoutes.includes('path="assignments"') && candidateRoutes.includes('to="/candidate/agents"'));
 assert.ok(candidateRoutes.includes('path="reports"') && candidateRoutes.includes('to="/candidate/results"'));
 assert.ok(candidateRoutes.includes('path="settings"') && candidateRoutes.includes('to="/candidate/profile"'));
+assert.ok(
+  candidateRoutes.includes('path="activity-log" element={<Navigate to="/candidate/dashboard" replace />}'),
+  "candidate activity-log should redirect to the dashboard",
+);
+assert.equal(candidateRoutes.includes('OpsPage view="Activity Log"'), false);
 
 assert.ok(shell.includes("CandidateShell"));
 assert.ok(candidateShell.includes("Logout"));
@@ -95,11 +100,5 @@ assert.ok(!resultsUi.toLowerCase().includes("declared winner"));
 const authUi = readFileSync(join(root, "src/AuthModal.tsx"), "utf8");
 assert.equal(authUi.includes("register-agent"), false);
 assert.equal(authUi.includes("/auth/register-agent"), false);
-
-const activityUi = readFileSync(join(root, "src/CandidateActivityLog.tsx"), "utf8");
-assert.ok(activityUi.includes("Activity History"));
-assert.ok(activityUi.includes("Actor / Agent Name"));
-assert.ok(activityUi.includes("/audit-logs"));
-assert.ok(activityUi.includes("Polling Station"));
 
 console.log("candidate-nav.test.mjs: all assertions passed");

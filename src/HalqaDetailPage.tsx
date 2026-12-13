@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, authStorage } from "./api";
 import { useShell } from "./AppShell";
+import { Icon } from "./Icon";
 import { formatTileMargin, precisePercent } from "./candidateOverviewMath";
 import { watchContests } from "./liveResults";
 import { readHalqaScroll, writeHalqaScroll } from "./overviewMemory";
@@ -89,6 +90,7 @@ const TEXT = {
     pending: "Results Pending",
     progress: "Reporting Progress",
     receivedOf: "stations reported",
+    of: "of",
     stillPending: "still pending",
     candidates: "Candidate Results",
     stationCandidates: "Candidate Results at this station",
@@ -108,6 +110,7 @@ const TEXT = {
     agent: "Assigned Polling Agent",
     unassigned: "No agent assigned",
     counting: "Counting and Reporting Status",
+    countingState: "Status",
     lastSubmission: "Last Submission Time",
     resultStatus: "Result Status",
     evidence: "Form-45 Evidence",
@@ -144,6 +147,7 @@ const TEXT = {
     pending: "نتائج باقی",
     progress: "رپورٹنگ",
     receivedOf: "اسٹیشن رپورٹ ہوئے",
+    of: "میں سے",
     stillPending: "ابھی باقی",
     candidates: "امیدواروں کے نتائج",
     stationCandidates: "اس اسٹیشن کے نتائج",
@@ -163,6 +167,7 @@ const TEXT = {
     agent: "مقرر پولنگ ایجنٹ",
     unassigned: "ایجنٹ مقرر نہیں",
     counting: "گنتی اور رپورٹ",
+    countingState: "حالت",
     lastSubmission: "آخری جمع",
     resultStatus: "نتیجے کی حالت",
     evidence: "فارم 45",
@@ -452,6 +457,39 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
   const files = selected?.evidenceFiles || [];
   const canVerify = Boolean(canReview && selected?.countingStatus === "COMPLETED" && files.length > 0 && selected.reviewSubmissionId);
   const meta = [context?.assembly, context?.election, context?.province].filter(Boolean).join(" · ");
+  const candidateResults = (
+    <section className="halqa-page-results" aria-label={stationId ? text.stationCandidates : text.candidates}>
+      <header>
+        <h2>{stationId ? text.stationCandidates : text.candidates}</h2>
+        <span>{text.totalReported}: {count(reportedVotes)}</span>
+      </header>
+      {activeRows.length === 0 ? <p>{text.noContestants}</p> : null}
+      {activeRows.map((row) => {
+        const share = voteShare(row.votes, reportedVotes);
+        const width = row.votes !== null && reportedVotes ? Math.min(100, Math.round((row.votes / reportedVotes) * 100)) : 0;
+        return (
+          <article key={row.contestantId} className={row.isOwn ? "is-own" : ""}>
+            <b>{placeOf(row, activeRows)}</b>
+            <div>
+              <strong>
+                <i aria-hidden="true">{(row.symbol || row.party || row.name || "?").slice(0, 1)}</i>
+                {row.name}
+                {row.isOwn ? <em>{portal === "party" ? "Your candidate" : "You"}</em> : null}
+              </strong>
+              <small>{[row.party, row.symbol].filter(Boolean).join(" · ") || "—"}</small>
+            </div>
+            <p>
+              <strong>{count(row.votes)}</strong>
+              <small>{share}</small>
+            </p>
+            <span className="halqa-page-meter" aria-hidden="true">
+              <u style={{ width: `${width}%` }} />
+            </span>
+          </article>
+        );
+      })}
+    </section>
+  );
 
   return (
     <section className="halqa-page" dir={language === "UR" ? "rtl" : "ltr"}>
@@ -461,11 +499,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
           <h1>{stationId ? selected?.name || text.loading : [context?.code, context?.name].filter(Boolean).join(" ")}</h1>
           <p>{stationId ? [context?.code, context?.name, meta].filter(Boolean).join(" · ") : meta}</p>
         </div>
-        <button
-          type="button"
-          className="halqa-page-back"
-          onClick={() => navigate(stationId ? `${contestPath}${params.toString() ? `?${params.toString()}` : ""}` : home)}
-        >
+        <button type="button" className="halqa-page-back" onClick={() => navigate(stationId ? `${contestPath}${params.toString() ? `?${params.toString()}` : ""}` : home)}>
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M15 6 9 12l6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
@@ -480,32 +514,34 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
       {stations && context && (!stationId || selected) ? (
         <>
           <article className={`halqa-page-banner is-${standing}`}>
-            <div>
+            <div className="halqa-page-identity">
               <span className="halqa-page-rank">{ownRank}</span>
-              <h2>{context.candidateName || "—"}</h2>
-              <p>{text[standing]}</p>
-              {context.provisional ? <em>{text.provisional}</em> : null}
+              <div>
+                <h2>{context.candidateName || "—"}</h2>
+                <p className="halqa-page-status">{text[standing]}</p>
+                {context.provisional ? <em>{text.provisional}</em> : null}
+              </div>
             </div>
-            <div>
+            <div className="halqa-page-margin">
               <span>{marginLabel}</span>
               <strong>{marginValue === "—" ? "—" : `${activeMargin.margin !== null && activeMargin.margin > 0 ? "+" : ""}${marginValue}`}</strong>
               <small>{activeMargin.margin !== null ? text.notCertified : text.noOpponent}</small>
             </div>
-            <div>
+            <div className="halqa-page-share">
               <span>{text.shareRoll}</span>
               <strong>{shareOfRoll(activeMargin.ownVotes, registered)}</strong>
             </div>
           </article>
 
           <div className={`halqa-page-stats ${stationId ? "is-station" : ""}`}>
-            <article><span>{text.registered}</span><strong>{count(registered)}</strong></article>
-            <article><span>{text.reported}</span><strong>{count(reportedVotes)}</strong></article>
-            <article className="is-own"><span>{text.yourVotes}</span><strong>{count(activeMargin.ownVotes)}</strong></article>
+            <article><Icon name="people" size={16} /><span>{text.registered}</span><strong>{count(registered)}</strong></article>
+            <article><Icon name="reports" size={16} /><span>{text.reported}</span><strong>{count(reportedVotes)}</strong></article>
+            <article className="is-own"><Icon name="candidates" size={16} /><span>{text.yourVotes}</span><strong>{count(activeMargin.ownVotes)}</strong></article>
             {stationId ? null : (
               <>
-                <article><span>{text.totalStations}</span><strong>{count(totalStations)}</strong></article>
-                <article><span>{text.received}</span><strong>{count(received)}</strong></article>
-                <article><span>{text.pending}</span><strong>{count(pending)}</strong></article>
+                <article><Icon name="stations" size={16} /><span>{text.totalStations}</span><strong>{count(totalStations)}</strong></article>
+                <article><Icon name="check" size={16} /><span>{text.received}</span><strong>{count(received)}</strong></article>
+                <article><Icon name="clock" size={16} /><span>{text.pending}</span><strong>{count(pending)}</strong></article>
               </>
             )}
           </div>
@@ -515,38 +551,73 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
               <header>
                 <h2>{text.progress}</h2>
                 <strong>{totalStations > 0 ? precisePercent(received, totalStations) : "—"}</strong>
+                <p>
+                  <span className="is-reported">
+                    {language === "UR"
+                      ? `${count(totalStations)} ${text.of} ${count(received)} ${text.receivedOf}`
+                      : `${count(received)} ${text.of} ${count(totalStations)} ${text.receivedOf}`}
+                  </span>
+                  <span className="is-pending">{count(pending)} {text.stillPending}</span>
+                </p>
               </header>
-              <i><em style={{ width: `${Math.min(100, progress)}%` }} /></i>
-              <p>{count(received)} / {count(totalStations)} {text.receivedOf} · {count(pending)} {text.stillPending}</p>
+              <i aria-hidden="true"><em style={{ width: `${Math.min(100, progress)}%` }} /></i>
             </section>
           )}
 
-          <section className="halqa-page-results" aria-label={stationId ? text.stationCandidates : text.candidates}>
-            <header>
-              <h2>{stationId ? text.stationCandidates : text.candidates}</h2>
-              <span>{text.totalReported}: {count(reportedVotes)}</span>
-            </header>
-            {activeRows.length === 0 ? <p>{text.noContestants}</p> : null}
-            {activeRows.map((row) => {
-              const share = voteShare(row.votes, reportedVotes);
-              const width = row.votes !== null && reportedVotes ? Math.min(100, Math.round((row.votes / reportedVotes) * 100)) : 0;
-              return (
-                <article key={row.contestantId} className={row.isOwn ? "is-own" : ""}>
-                  <b>{placeOf(row, activeRows)}</b>
-                  <i aria-hidden="true">{(row.symbol || row.party || row.name || "?").slice(0, 1)}</i>
-                  <div>
-                    <strong>{row.name}{row.isOwn ? <em>{portal === "party" ? "Your candidate" : "You"}</em> : null}</strong>
-                    <small>{[row.party, row.symbol].filter(Boolean).join(" · ") || "—"}</small>
-                    <span><u style={{ width: `${width}%` }} /></span>
+          {stationId ? (
+            candidateResults
+          ) : (
+            <div className="halqa-page-split">
+              <section className="halqa-page-stations" aria-label={text.stations}>
+                <header>
+                  <h2>{text.stations} ({tiles.length})</h2>
+                  <div className="halqa-page-filters">
+                    {([
+                      ["", text.all, counts.all],
+                      ["ahead", text.aheadFilter, counts.ahead],
+                      ["behind", text.behindFilter, counts.behind],
+                      ["tied", text.equalFilter, counts.tied],
+                      ["waiting", text.waitingFilter, counts.waiting],
+                      ["disputed", text.disputedFilter, counts.disputed],
+                    ] as const).map(([id, label, value]) => (
+                      <button key={id || "all"} type="button" className={id ? `is-${id}` : ""} aria-pressed={filter === id} onClick={() => setFilter(id)}>
+                        {label} <strong>{value}</strong>
+                      </button>
+                    ))}
                   </div>
-                  <p>
-                    <strong>{count(row.votes)}</strong>
-                    <small>{share}</small>
-                  </p>
-                </article>
-              );
-            })}
-          </section>
+                  <input
+                    value={query}
+                    placeholder={text.search}
+                    aria-label={text.search}
+                    onChange={(event) => {
+                      const updated = new URLSearchParams(params);
+                      if (event.target.value) updated.set("q", event.target.value);
+                      else updated.delete("q");
+                      setParams(updated, { replace: true });
+                    }}
+                  />
+                </header>
+                {visibleTiles.length === 0 ? <p>{text.noMatch}</p> : null}
+                <div className="halqa-page-grid">
+                  {visibleTiles.map((row) => (
+                    <button
+                      key={row.station.pollingStationId}
+                      type="button"
+                      className={`station-mini${row.rank.length > 4 ? " is-compact" : ""}`}
+                      style={{ background: COLOR[row.kind], color: INK[row.kind] }}
+                      aria-label={`${row.station.stationNumber} ${row.station.name}, ${row.rank}, ${formatTileMargin(row.margin, row.kind)}`}
+                      onClick={() => openStation(row.station.pollingStationId)}
+                    >
+                      <span>{row.station.stationNumber || "—"}</span>
+                      <strong>{row.rank}</strong>
+                      <small>{formatTileMargin(row.margin, row.kind)}</small>
+                    </button>
+                  ))}
+                </div>
+              </section>
+              {candidateResults}
+            </div>
+          )}
 
           {stationId && selected ? (
             <section className="halqa-page-lower">
@@ -557,15 +628,15 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
                 </article>
                 <article>
                   <h2>{text.counting}</h2>
-                  <p><span>{text.counting}</span><strong>{selected.countingStatusLabel || "—"}</strong></p>
+                  <p><span>{text.countingState}</span><strong>{selected.countingStatusLabel || "—"}</strong></p>
                   <p><span>{text.lastSubmission}</span><strong>{selected.submittedAt ? new Date(selected.submittedAt).toLocaleString() : "—"}</strong></p>
                   <p><span>{text.resultStatus}</span><strong>{selected.reportingStatus === "reported" ? text.provisional : text.waiting}</strong></p>
                 </article>
               </div>
               <article>
                 <h2>{text.evidence}</h2>
-                <p>{selected.form45EvidenceStatus || "—"}</p>
-                {files.length === 0 ? <p>{text.noPhoto}</p> : null}
+                <p className="halqa-page-value">{selected.form45EvidenceStatus || "—"}</p>
+                {files.length === 0 ? <p className="halqa-page-quiet">{text.noPhoto}</p> : null}
                 <div className="halqa-page-photos">
                   {files.map((file, index) => (
                     <button key={file.id} type="button" className={photoId === file.id ? "is-open" : ""} onClick={() => void viewPhoto(file)}>
@@ -575,8 +646,8 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
                 </div>
                 {photoUrl ? <img src={photoUrl} alt="" /> : null}
                 <h3>{text.verification}</h3>
-                <p>{selected.verificationStatusLabel || selected.verificationStatus || "—"}</p>
-                {reviewError ? <p role="alert">{reviewError}</p> : null}
+                <p className="halqa-page-value">{selected.verificationStatusLabel || selected.verificationStatus || "—"}</p>
+                {reviewError ? <p className="halqa-page-quiet" role="alert">{reviewError}</p> : null}
                 {canReview ? (
                   canVerify ? (
                     <div className="halqa-page-review">
@@ -589,61 +660,11 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
                         <button type="button" className="button primary" disabled={reviewing || selected.verificationStatus === "VERIFIED"} onClick={() => void review("VERIFIED")}>{text.verify}</button>
                       </div>
                     </div>
-                  ) : <p>{text.verifyWaiting}</p>
+                  ) : <p className="halqa-page-quiet">{text.verifyWaiting}</p>
                 ) : null}
               </article>
             </section>
           ) : null}
-
-          {stationId ? null : (
-            <section className="halqa-page-stations" aria-label={text.stations}>
-              <header>
-                <h2>{text.stations} ({tiles.length})</h2>
-                <input
-                  value={query}
-                  placeholder={text.search}
-                  aria-label={text.search}
-                  onChange={(event) => {
-                    const updated = new URLSearchParams(params);
-                    if (event.target.value) updated.set("q", event.target.value);
-                    else updated.delete("q");
-                    setParams(updated, { replace: true });
-                  }}
-                />
-              </header>
-              <div className="halqa-page-filters">
-                {([
-                  ["", text.all, counts.all],
-                  ["ahead", text.aheadFilter, counts.ahead],
-                  ["behind", text.behindFilter, counts.behind],
-                  ["tied", text.equalFilter, counts.tied],
-                  ["waiting", text.waitingFilter, counts.waiting],
-                  ["disputed", text.disputedFilter, counts.disputed],
-                ] as const).map(([id, label, value]) => (
-                  <button key={id || "all"} type="button" className={id ? `is-${id}` : ""} aria-pressed={filter === id} onClick={() => setFilter(id)}>
-                    {label} <strong>{value}</strong>
-                  </button>
-                ))}
-              </div>
-              {visibleTiles.length === 0 ? <p>{text.noMatch}</p> : null}
-              <div className="halqa-page-grid">
-                {visibleTiles.map((row) => (
-                  <button
-                    key={row.station.pollingStationId}
-                    type="button"
-                    className="station-mini"
-                    style={{ background: COLOR[row.kind], color: INK[row.kind] }}
-                    aria-label={`${row.station.stationNumber} ${row.station.name}, ${row.rank}, ${formatTileMargin(row.margin, row.kind)}`}
-                    onClick={() => openStation(row.station.pollingStationId)}
-                  >
-                    <span>{row.station.stationNumber || "—"}</span>
-                    <strong>{row.rank}</strong>
-                    <small>{formatTileMargin(row.margin, row.kind)}</small>
-                  </button>
-                ))}
-              </div>
-            </section>
-          )}
         </>
       ) : null}
     </section>

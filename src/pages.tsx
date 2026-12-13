@@ -2,7 +2,7 @@ import { lazy, Suspense, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { AuthLayout } from "./AuthLayout";
 import { AuthModal } from "./AuthModal";
-import { useAuth } from "./AuthContext";
+import { clearLogoutHome, logoutHomePending, useAuth } from "./AuthContext";
 import { CandidatePortal, CandidateProfile } from "./CandidatePortal";
 import { OverviewDashboard } from "./OverviewDashboard";
 import { PartyAdminPortal } from "./PartyAdminPortal";
@@ -40,10 +40,11 @@ export function PublicAuthPage() {
   const location = useLocation();
   const [params] = useSearchParams();
   const [toast, setToast] = useState("");
+  const [forceHome] = useState(() => logoutHomePending());
   if (!ready) return <AuthLoading />;
   if (user && location.pathname === "/login") {
     if (user.mustChangePassword) return <Navigate to="/change-password" replace />;
-    return <Navigate to={safeNext(params.get("next"), user.role)} replace />;
+    return <Navigate to={forceHome ? ROLE_HOME[user.role] : safeNext(params.get("next"), user.role)} replace />;
   }
   const notify = (message: string) => {
     setToast(message);
@@ -57,13 +58,15 @@ export function PublicAuthPage() {
         screen={screen}
         notify={notify}
         onSuccess={(nextUser) => {
+          if (forceHome) clearLogoutHome();
           setUser(nextUser);
           if (nextUser.mustChangePassword) {
             navigate("/change-password", { replace: true });
             return;
           }
           notify(`Signed in as ${nextUser.fullName} (${nextUser.role})`);
-          navigate(safeNext(params.get("next"), nextUser.role), { replace: true });
+          const destination = forceHome ? ROLE_HOME[nextUser.role] : safeNext(params.get("next"), nextUser.role);
+          navigate(destination, { replace: true });
         }}
       />
       {toast ? (

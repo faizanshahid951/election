@@ -14,6 +14,7 @@ import { AccountSetupPage, ChangePasswordPage, ForgotPasswordPage, PasswordReset
 import { AgentSubmitVotesPage } from "./AgentSubmitVotesPage";
 import { ContestantWorkspace } from "./ContestantWorkspace";
 import { HalqaDetailPage } from "./HalqaDetailPage";
+import { PartyReportingPage } from "./PartyReportingPage";
 import { NotFound, Unauthorized } from "./NotFound";
 import { RequireAuth, RequireRole } from "./RequireAuth";
 import { RouteError } from "./RouteError";
@@ -71,6 +72,7 @@ export default function App() {
           <Route path="party-admin" element={<RequireRole roles={["PARTY_ADMIN"]} />}>
             <Route index element={<Navigate to="dashboard" replace />} />
             <Route path="dashboard" element={<RoleDashboard role="PARTY_ADMIN" portal="dashboard" />} />
+            <Route path="dashboard/reporting" element={<PartyReportingPage />} />
             <Route path="dashboard/contests/:contestId/stations/:stationId" element={<HalqaDetailPage portal="party" />} />
             <Route path="dashboard/contests/:contestId" element={<HalqaDetailPage portal="party" />} />
             <Route path="candidates" element={<OpsPage view="Candidates" />} />
@@ -116,7 +118,7 @@ export default function App() {
             <Route path="results" element={<OpsPage view="Results" />} />
             <Route path="results/:stationId" element={<OpsPage view="Results" />} />
             <Route path="reports" element={<Navigate to="/candidate/results" replace />} />
-            <Route path="activity-log" element={<OpsPage view="Activity Log" />} />
+            <Route path="activity-log" element={<Navigate to="/candidate/dashboard" replace />} />
             <Route path="settings" element={<Navigate to="/candidate/profile" replace />} />
             <Route path="profile" element={<ProfilePage />} />
           </Route>

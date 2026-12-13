@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Icon } from "./Icon";
 import { API_BASE } from "./api";
 import { CandidateContestProvider, useCandidateContest } from "./candidateContest";
-import { breadcrumbLabel, NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "./routing";
+import { NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
 import type { AuthUser } from "./api";
 
@@ -165,18 +165,6 @@ function CandidateFrame({
           </div>
         </header>
         <main>
-          {location.pathname.split("/").filter(Boolean).length > 2 ? (
-            <nav className="ops-breadcrumbs candidate-breadcrumbs" aria-label="Breadcrumb">
-              {breadcrumbLabel(location.pathname)
-                .slice(1)
-                .map((crumb, index, all) => (
-                  <span key={crumb.to}>
-                    {index > 0 ? " / " : null}
-                    {index === all.length - 1 ? <span>{crumb.label}</span> : <Link to={crumb.to}>{crumb.label}</Link>}
-                  </span>
-                ))}
-            </nav>
-          ) : null}
           <Outlet key={selection?.contestId || "contest"} />
         </main>
       </div>

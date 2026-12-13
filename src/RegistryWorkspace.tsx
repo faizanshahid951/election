@@ -6,6 +6,7 @@ import { useShell } from "./AppShell";
 import { BulkImportButton } from "./BulkImportDialog";
 import { constituencyPrefixProblem, optionalVoterCount } from "./constituencyRules";
 import { rolePrefix } from "./routing";
+import { writeOverviewMemory } from "./overviewMemory";
 
 type Area = "elections" | "constituencies";
 type Catalog = Area;
@@ -107,6 +108,12 @@ function compactDate(iso: string) {
   const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
   if (!year || !month || !day) return iso.slice(0, 10);
   return `${day} ${months[month - 1]} ${year}`;
+}
+function electionDateParts(iso: string) {
+  const label = compactDate(iso);
+  const match = /^(\d{1,2}) ([A-Za-z]{3}) (\d{4})$/.exec(label);
+  if (!match) return { label, day: "", month: "", year: "" };
+  return { label, day: match[1], month: match[2], year: match[3] };
 }
 function statusTone(value: string): "green" | "amber" | "gray" {
   if (value === "DRAFT") return "amber";
@@ -877,6 +884,20 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
       live = false;
     };
   }, [showingSeat, selectedId, version]);
+  function openPartyOverview(electionId: string, title: string) {
+    writeOverviewMemory("party", {
+      electionId,
+      electionTitle: title,
+      typeId: "all",
+      province: "all",
+      candidateId: "all",
+      query: "",
+      standing: "",
+      scroll: 0,
+      tileScroll: 0,
+    });
+    navigate("/party-admin/dashboard");
+  }
   function filter(key: string, value: string) {
     setFilters({ ...filters, [key]: value });
     setPage(1);
@@ -940,7 +961,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
     const closeElection = () => navigate(portalBase(role) + "/elections");
     return (
       <>
-        <section className="party-election-board" aria-labelledby="party-elections-title">
+        <section className="party-election-board party-election-directory" aria-labelledby="party-elections-title">
           <div className="party-election-head">
             <h1 id="party-elections-title">Elections</h1>
             {admin ? (
@@ -964,6 +985,10 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
             ) : null}
           </div>
           <div className="party-election-toolbar">
+            <svg className="party-election-search" aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
             <input
               aria-label="Search Elections"
               placeholder="Search Elections"
@@ -980,38 +1005,57 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
             />
           ) : null}
           {electionRows.length ? (
-            <>
-              <div className="party-election-cols" aria-hidden="true">
-                <span>Election name</span>
-                <span>Date</span>
-                <span>Status</span>
-                <span />
-              </div>
-              <ul className="party-election-list">
-                {electionRows.map((row) => (
-                  <li key={row.id}>
-                    <div>
-                      <strong>{row.title}</strong>
+            <ul className="party-election-list">
+              {electionRows.map((row) => {
+                const stamp = electionDateParts(row.date);
+                const tone = statusTone(row.status);
+                return (
+                  <li key={row.id} className={`tone-${tone}`}>
+                    {stamp.day ? (
+                      <time className="party-election-date" dateTime={row.date.slice(0, 10)}>
+                        <span className="party-election-date-label">{stamp.label}</span>
+                        <span className="party-election-day" aria-hidden="true">{stamp.day}</span>
+                        <span className="party-election-when" aria-hidden="true">
+                          <span>{stamp.month}</span>
+                          <span>{stamp.year}</span>
+                        </span>
+                      </time>
+                    ) : (
+                      <div className="party-election-date">{stamp.label}</div>
+                    )}
+                    <div className="party-election-identity">
+                      {role === "PARTY_ADMIN" ? (
+                        <button type="button" className="party-election-open" onClick={() => openPartyOverview(row.id, row.title)}>
+                          {row.title}
+                        </button>
+                      ) : (
+                        <strong>{row.title}</strong>
+                      )}
                       <span>{structureLabel(row) || "—"}</span>
                     </div>
-                    <div className="party-election-date">{compactDate(row.date)}</div>
-                    <div className="party-election-status">
-                      <SetupBadge tone={statusTone(row.status)}>{wordStatus(row.status)}</SetupBadge>
+                    <div className="party-election-meta">
+                      <div className="party-election-status">
+                        <SetupBadge tone={tone}>{wordStatus(row.status)}</SetupBadge>
+                      </div>
+                      <button
+                        type="button"
+                        className="button secondary"
+                        onClick={() => {
+                          if (role === "PARTY_ADMIN") {
+                            openPartyOverview(row.id, row.title);
+                            return;
+                          }
+                          const base = portalBase(role);
+                          if (base) navigate(base + "/elections/" + row.id);
+                        }}
+                      >
+                        {role === "PARTY_ADMIN" ? "Overview" : "View Details"}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      className="button secondary"
-                      onClick={() => {
-                        const base = portalBase(role);
-                        if (base) navigate(base + "/elections/" + row.id);
-                      }}
-                    >
-                      View Details
-                    </button>
                   </li>
-                ))}
-              </ul>
-            </>
+                );
+              })}
+            </ul>
           ) : null}
           <SetupPager
             page={page}

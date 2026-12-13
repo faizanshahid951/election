@@ -3,12 +3,13 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "./api";
 import { ImportDrawer, ImportFileSection, importPreviewLabel } from "./ImportDrawer";
 import { useShell } from "./AppShell";
+import { defaultPartyElectionId } from "./partyElectionDefault";
 import { EmptyState, SetupBadge, SetupPager } from "./ui";
 
 type Mode = "list" | "create" | "edit" | "import";
 type Affiliation = "OWN_PARTY" | "OPPOSING_PARTY" | "INDEPENDENT";
 type SourceKind = "NONE" | "FORM_33" | "OTHER";
-type ElectionOption = { id: string; title: string; status: string; types?: { id: string; name: string }[] };
+type ElectionOption = { id: string; title: string; status: string; date?: string | null; types?: { id: string; name: string }[] };
 type ContestOption = {
   id: string;
   contestTitle: string;
@@ -228,16 +229,18 @@ function BallotList({
     };
   }, [electionId]);
 
+  const defaultElectionId =
+    electionsLoaded && !electionId && elections.length > 0 ? defaultPartyElectionId(elections) : "";
+
   useEffect(() => {
-    if (!electionsLoaded || elections.length !== 1) return;
-    const onlyId = elections[0].id;
-    if (electionId === onlyId) return;
+    if (!defaultElectionId || defaultElectionId === "all") return;
     setParams((prev) => {
+      if (prev.get("electionId")) return prev;
       const next = new URLSearchParams(prev);
-      next.set("electionId", onlyId);
+      next.set("electionId", defaultElectionId);
       return next;
     }, { replace: true });
-  }, [electionsLoaded, elections, electionId, setParams]);
+  }, [defaultElectionId, setParams]);
 
   useEffect(() => {
     if (!electionId || contestsLoadedFor !== electionId || contests.length !== 1) return;
@@ -320,7 +323,7 @@ function BallotList({
   const contestsReady = Boolean(electionId) && contestsLoadedFor === electionId;
   const choicePending =
     !electionsLoaded ||
-    (elections.length === 1 && electionId !== elections[0]?.id) ||
+    (Boolean(defaultElectionId) && defaultElectionId !== "all") ||
     (Boolean(electionId) && !contestsReady) ||
     (contestsReady && contests.length === 1 && contestId !== contests[0]?.id);
 

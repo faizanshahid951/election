@@ -4,6 +4,24 @@ import { api, authStorage, signOutSession, tryRefresh, type AuthUser, type Sessi
 import { clearAgentDraft, clearOtherAgentDrafts } from "./agentDraft";
 import { ROLE_HOME } from "./routing";
 
+const LOGOUT_HOME_KEY = "ec-logout-home";
+
+export function beginLogoutHome() {
+  sessionStorage.setItem(LOGOUT_HOME_KEY, "1");
+}
+
+export function logoutHomePending() {
+  try {
+    return sessionStorage.getItem(LOGOUT_HOME_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+export function clearLogoutHome() {
+  sessionStorage.removeItem(LOGOUT_HOME_KEY);
+}
+
 type AuthContextValue = {
   user: AuthUser | null;
   ready: boolean;
@@ -125,7 +143,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   const signOut = useCallback(async () => {
-    await signOutSession();
+    beginLogoutHome();
+    try {
+      await signOutSession();
+    } catch (error) {
+      clearLogoutHome();
+      throw error;
+    }
     setUserState(null);
     setSessionState(null);
     navigate("/login", { replace: true });

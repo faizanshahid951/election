@@ -1,0 +1,201 @@
+constituency_code,station_number,station_name,station_type,male_registered_voters,female_registered_voters,total_registered_voters,source_filename,source_page
+NA-13,1,Government Higher Secondary School Peshhora,Male,1644,0,1644,NA-13 Battagram.pdf,3
+NA-13,2,Government Girls Primary School Peshhora,Female,0,1402,1402,NA-13 Battagram.pdf,3
+NA-13,3,Government Girls Primary School Naeem Abad Pomang,Combined,720,583,1303,NA-13 Battagram.pdf,3
+NA-13,4,Government Middle School Qilla Shakir Khan,Combined,543,370,913,NA-13 Battagram.pdf,4
+NA-13,5,Government Primary School Kotgala,Combined,948,832,1780,NA-13 Battagram.pdf,4
+NA-13,6,Government Primary School Shagai,Combined,728,606,1334,NA-13 Battagram.pdf,4
+NA-13,7,Government Primary School Aughaz Banda,Male,1283,0,1283,NA-13 Battagram.pdf,4
+NA-13,8,Government Girls Primary School Sharr Azhar Dola,Female,0,1059,1059,NA-13 Battagram.pdf,4
+NA-13,9,Government Primary School Shingli Payeen,Male,1403,0,1403,NA-13 Battagram.pdf,5
+NA-13,10,Government High School Shingli Payeen,Female,0,1218,1218,NA-13 Battagram.pdf,5
+PK-10,2,Govt. Primary School Kuz Lakoo,Combined,446,371,817,PK-10 Swat-VIII.pdf,1
+PK-10,3,Govt. Primary School Serai Lakoo,Combined,390,293,683,PK-10 Swat-VIII.pdf,1
+PK-10,7,Govt. Primary School Karimona,Combined,854,723,1577,PK-10 Swat-VIII.pdf,1
+PK-10,9,Govt. Primary School Bara Gat Sakhra PS-1,Combined,584,578,1162,PK-10 Swat-VIII.pdf,1
+PK-10,10,Govt. Primary School Bara Gat Sakhra PS-2,Combined,816,648,1464,PK-10 Swat-VIII.pdf,1
+PK-10,11,Govt. Primary School Kharkai Sakhra PS No.1,Male,2816,0,2816,PK-10 Swat-VIII.pdf,1
+PK-10,12,Govt. Primary School Kharkai Sakhra PS No.2,Female,0,2907,2907,PK-10 Swat-VIII.pdf,1
+PK-10,14,Govt. Girls Primary School Shekhan,Combined,1047,891,1938,PK-10 Swat-VIII.pdf,1
+PK-10,15,Govt. Primary School Nowkhara PS-1,Combined,1039,732,1771,PK-10 Swat-VIII.pdf,1
+PK-10,16,Govt. Primary School Nowkhara PS-2,Combined,482,409,891,PK-10 Swat-VIII.pdf,1
+NA-192,1,GPS Old Fojo Lolai,Male,782,0,782,NA-192.pdf,1
+NA-192,2,GMS Old Fojo Lolai,Female,0,888,888,NA-192.pdf,1
+NA-192,3,GPS Pahlwan Lolai,Combined,239,221,460,NA-192.pdf,1
+NA-192,4,GPS Nehat Jaffiry,Combined,1349,1275,2624,NA-192.pdf,1
+NA-192,5,GPS Abdul Rasheed Ogahi,Combined,767,640,1407,NA-192.pdf,2
+NA-192,6,GPS Mulaan Menhoon Ogahi,Combined,800,705,1505,NA-192.pdf,2
+NA-192,8,GPS Jatoi Chahcar,Combined,1058,893,1951,NA-192.pdf,2
+NA-192,9,GHS Sheral Abad,Male,1239,0,1239,NA-192.pdf,2
+NA-192,10,GPS Sardar Abad,Female,0,1023,1023,NA-192.pdf,2
+NA-192,11,GPS Umar Sundhrani,Male,1829,0,1829,NA-192.pdf,2
+NA-100,1,"Govt. Boys High School, Chak No. 41/JB (Male)-I",Male,1688,0,1688,NA-100 Faisalabad-VI.pdf,3
+NA-100,2,"Govt. Girls High School, Chak No. 41/JB (Female)-I",Female,0,1462,1462,NA-100 Faisalabad-VI.pdf,3
+NA-100,3,"Govt. Boys Elementary School, Chak No. 72/JB (Male)-I",Male,1257,0,1257,NA-100 Faisalabad-VI.pdf,3
+NA-100,4,"Govt. Boys Elementary School, Chak No. 72/JB (Male)-II",Male,1021,0,1021,NA-100 Faisalabad-VI.pdf,3
+NA-100,5,"Govt. Girls Elementary School, Chak No. 72/JB (Female)-I",Female,0,1124,1124,NA-100 Faisalabad-VI.pdf,3
+NA-100,6,"Govt. Girls Elementary School, Chak No. 72/JB (Female)-II",Female,0,835,835,NA-100 Faisalabad-VI.pdf,3
+NA-100,7,"Govt. Boys Primary School, Chak No. 273/JB (Male)-I",Male,1695,0,1695,NA-100 Faisalabad-VI.pdf,3
+NA-100,8,"Govt. Girls High School, Chak No. 273/JB (Female)-I",Female,0,1532,1532,NA-100 Faisalabad-VI.pdf,4
+NA-100,9,"Govt. Girls High School, Chak No. 61/JB (Male)-I",Male,912,0,912,NA-100 Faisalabad-VI.pdf,4
+NA-100,10,"Govt. Girls High School, Chak No. 61/JB (Female)-I",Female,0,747,747,NA-100 Faisalabad-VI.pdf,4
+NA-102,1,"ABC Girls High School, P-204, Rachna Town (Male)-I",Male,1253,0,1253,NA-102 Faisalabad-VIII.pdf,3
+NA-102,2,"ABC Girls High School, P-204, Rachna Town (Female)-I",Female,0,1159,1159,NA-102 Faisalabad-VIII.pdf,3
+NA-102,3,"Islamic Science Foundation Girls High School, Rachna Town (Male)-I",Male,1376,0,1376,NA-102 Faisalabad-VIII.pdf,3
+NA-102,4,"Government Munawar Model Girls Elementary School, Rachna Town No.1 (Female)-I",Female,0,1110,1110,NA-102 Faisalabad-VIII.pdf,3
+NA-102,5,"ABC Girls High School, P-204, Rachna Town (Male)-II",Male,1592,0,1592,NA-102 Faisalabad-VIII.pdf,4
+NA-102,6,"Government Munawar Model Girls Elementary School, Rachna Town No.1 (Female)-II",Female,0,1452,1452,NA-102 Faisalabad-VIII.pdf,4
+NA-102,7,"The Summit School, Main Street, Rachna Town No.1 (Male)-I",Male,1505,0,1505,NA-102 Faisalabad-VIII.pdf,4
+NA-102,8,"Islamic Science Foundation Girls High School, Rachna Town (Female)-I",Female,0,1498,1498,NA-102 Faisalabad-VIII.pdf,5
+NA-102,9,"Government Primary School 225/RB, Elahi Abad (Male)-I",Male,2151,0,2151,NA-102 Faisalabad-VIII.pdf,5
+NA-102,10,"Government Primary School 225/RB, Elahi Abad (Female)-I",Female,0,1929,1929,NA-102 Faisalabad-VIII.pdf,5
+PP-2,1,"Government Boys Higher Secondary School (College Side), Hassanabdal (Male)-I",Male,1284,0,1284,PP-2 ATTOCK-II.pdf,3
+PP-2,2,"Government Girls Higher Secondary School (College Side, Southern Side), Hassanabdal (Female)-I",Female,0,1818,1818,PP-2 ATTOCK-II.pdf,3
+PP-2,3,"Government Boys Higher Secondary School (East Portion), Hassanabdal (Male)-I",Male,831,0,831,PP-2 ATTOCK-II.pdf,3
+PP-2,4,"Government Girls Higher Secondary School (East Side), Hassanabdal (Female)-I",Female,0,898,898,PP-2 ATTOCK-II.pdf,3
+PP-2,5,"Government Boys Higher Secondary School (East Portion), Hassanabdal (Male)-II",Male,1098,0,1098,PP-2 ATTOCK-II.pdf,3
+PP-2,6,"Government Girls Higher Secondary School (East Side), Hassanabdal (Female)-II",Female,0,990,990,PP-2 ATTOCK-II.pdf,3
+PP-2,7,"Government Boys Higher Secondary School (North Portion), Hassanabdal (Male)-I",Male,977,0,977,PP-2 ATTOCK-II.pdf,3
+PP-2,9,"Government Girls Higher Secondary School (North Side), Hassanabdal (Female)-I",Female,0,1712,1712,PP-2 ATTOCK-II.pdf,4
+PP-2,10,Government Degree College for Women Hassanabdal (North Portion) (Male)-II,Male,1027,0,1027,PP-2 ATTOCK-II.pdf,4
+PP-2,11,Government Degree College for Women Hassanabdal (North Portion) (Male)-I,Male,1598,0,1598,PP-2 ATTOCK-II.pdf,4
+NA-190,1,GBHS Ahmed Mian Soomro (Male),Male,1168,0,1168,NA-190.pdf,3
+NA-190,2,GBPS Rahim Bux Soomro (Female),Female,0,1006,1006,NA-190.pdf,3
+NA-190,3,Govt Institute of Businesses and Commercial Education (Male),Male,1407,0,1407,NA-190.pdf,3
+NA-190,4,Sindh Employees Social Security Dispensary (Female),Female,0,1233,1233,NA-190.pdf,3
+NA-190,5,GBPS Jalaluddin Ridd (Male),Male,971,0,971,NA-190.pdf,3
+NA-190,6,Football Ground Special Force (Female),Female,0,855,855,NA-190.pdf,3
+NA-190,7,GBPS Special Force (Male),Male,1422,0,1422,NA-190.pdf,3
+NA-190,8,GGHS Single Section Portion-I (Female),Female,0,1164,1164,NA-190.pdf,4
+NA-190,9,GGPS Special Force (Male),Male,1642,0,1642,NA-190.pdf,4
+NA-190,10,GGHS Single Section Portion-II (Female),Female,0,1431,1431,NA-190.pdf,4
+PS-01,1,GBHS Ahmed Mian Soomro (Male),Male,1168,0,1168,PS-01.pdf,3
+PS-01,2,GBPS Rahim Bux Soomro (Female),Female,0,1006,1006,PS-01.pdf,3
+PS-01,3,Govt Institute of Businesses and Commercial Education (Male),Male,1407,0,1407,PS-01.pdf,3
+PS-01,4,Sindh Employees Social Security Dispensary (Female),Female,0,1233,1233,PS-01.pdf,3
+PS-01,5,GBPS Jalaluddin Ridd (Male),Male,971,0,971,PS-01.pdf,3
+PS-01,6,Football Ground Special Force (Female),Female,0,855,855,PS-01.pdf,3
+PS-01,7,GBPS Special Force (Male),Male,1422,0,1422,PS-01.pdf,4
+PS-01,8,GGHS Single Section Portion-I (Female),Female,0,1164,1164,PS-01.pdf,4
+PS-01,9,GGPS Special Force (Male),Male,1642,0,1642,PS-01.pdf,4
+PS-01,10,GGHS Single Section Portion-II (Female),Female,0,1431,1431,PS-01.pdf,4
+PS-02,1,GPS Latifabad (Male),Male,1563,0,1563,PS-02.pdf,3
+PS-02,2,GGPS Main Thul-II (Female),Female,0,1431,1431,PS-02.pdf,3
+PS-02,3,GPS Noor Muhammad Bhatti (Combined),Combined,874,754,1628,PS-02.pdf,3
+PS-02,4,GHS Abdul Qadir Shah (Combined),Combined,387,330,717,PS-02.pdf,3
+PS-02,5,GGHSS Thul (Combined),Combined,612,587,1199,PS-02.pdf,3
+PS-02,6,GGPS Main Thul-I (Combined),Combined,911,798,1709,PS-02.pdf,4
+PS-02,7,Irrigation Office Thul (Male),Male,1464,0,1464,PS-02.pdf,4
+PS-02,8,GBPS Pir Bux Memon (Female),Female,0,1275,1275,PS-02.pdf,4
+PS-02,9,GPS Shah Bhittai (Combined),Combined,613,516,1129,PS-02.pdf,4
+PS-02,10,Veterinary Hospital Thul (Combined),Combined,529,471,1000,PS-02.pdf,4
+NA-191,1,GBPS Darya Khan Lashari (Combined)-I,Combined,483,429,912,NA-191.pdf,1
+NA-191,2,GBPS Muhammad Karim Brohi near Grid Station Thul (Combined)-I,Combined,179,196,375,NA-191.pdf,1
+NA-191,3,GHS Hambli (Combined),Combined,556,478,1034,NA-191.pdf,1
+NA-191,4,GBPS Haji Ghulam Rasool Khoso (Combined),Combined,952,852,1804,NA-191.pdf,1
+NA-191,5,GPS Khan Muhammad Pahore (Combined)-I,Combined,898,816,1714,NA-191.pdf,2
+NA-191,6,GHS Joungal (Combined),Combined,907,770,1677,NA-191.pdf,2
+NA-191,7,GBLSS Joungal (Male)-I,Male,1424,0,1424,NA-191.pdf,2
+NA-191,8,BHU Joungal (Female)-I,Female,0,1244,1244,NA-191.pdf,3
+NA-191,9,UC Office Joungal (Combined)-I,Combined,374,325,699,NA-191.pdf,3
+NA-191,10,GPS Pehalwan Pahore (Combined)-I,Combined,626,590,1216,NA-191.pdf,3
+PK-3,1,Govt. Primary School Bahrain PS-1 (Male),Male,1080,0,1080,PK-3 Swat-I.pdf,1
+PK-3,2,Govt. Primary School Bahrain PS-2 (Male),Male,2178,0,2178,PK-3 Swat-I.pdf,1
+PK-3,3,Govt. Primary School Bahrain PS-3 (Male),Male,1614,0,1614,PK-3 Swat-I.pdf,1
+PK-3,5,Govt. High School Bahrain PS-1 (Female),Female,0,1897,1897,PK-3 Swat-I.pdf,1
+PK-3,6,Govt. High School Bahrain PS-2 (Female),Female,0,2657,2657,PK-3 Swat-I.pdf,1
+PK-3,7,Govt. Primary School Areen PS-1 (Combined),Combined,905,682,1587,PK-3 Swat-I.pdf,1
+PK-3,8,Govt. Primary School Areen PS-2 (Combined),Combined,590,483,1073,PK-3 Swat-I.pdf,1
+PK-3,9,Govt. Technical and Vocation Centre Madyan PS-1 (Male),Male,976,0,976,PK-3 Swat-I.pdf,1
+PK-3,10,Govt. Technical and Vocation Centre Madyan PS-2 (Male),Male,1677,0,1677,PK-3 Swat-I.pdf,1
+PK-3,11,Govt. Girls Primary School Kuz Kalay Madyan PS-1 (Female),Female,0,764,764,PK-3 Swat-I.pdf,1
+PK-2,1,"Govt. Girls High School (GGHS), Mul-Deh, Chitral (Combined)-I",Combined,679,588,1267,PK-2 Lower Chitral.pdf,2
+PK-2,2,"District Health Office (DHO), Chitral (Combined)-I",Combined,766,622,1388,PK-2 Lower Chitral.pdf,2
+PK-2,3,"Govt. Girls Middle School (GGMS), Mughulan-Deh (Combined)-I",Combined,768,659,1427,PK-2 Lower Chitral.pdf,2
+PK-2,4,"Govt. Centennial Boys High School (GCBHS), Chitral (Combined)-I",Combined,885,698,1583,PK-2 Lower Chitral.pdf,3
+PK-2,5,"Govt. Post Graduate College of Management Sciences, Chitral (Combined)-I",Combined,920,766,1686,PK-2 Lower Chitral.pdf,3
+PK-2,6,"Elementary Education Foundation Office, Zargrandeh (Combined)-I",Combined,374,327,701,PK-2 Lower Chitral.pdf,3
+PK-2,7,"Govt. Girls Primary School (GGPS), Lasht Danin (Combined)-I",Combined,696,608,1304,PK-2 Lower Chitral.pdf,3
+PK-2,8,"Govt. Girls Middle School (GGMS), Gazandeh Danin (Combined)-I",Combined,570,453,1023,PK-2 Lower Chitral.pdf,3
+PK-2,9,"District Health Development Center, Gologh Danin, Lower Chitral (Combined)-I",Combined,503,427,930,PK-2 Lower Chitral.pdf,4
+PK-2,10,"Govt. Girls Degree College (GGDC), Denin (Combined)-I",Combined,449,393,842,PK-2 Lower Chitral.pdf,4
+NA-262,1,Govt. Boys High School Killi Samli Portion-I (Male),Male,670,0,670,NA-262 Quetta-I.pdf,2
+NA-262,2,Govt. Boys High School Killi Samli Portion-II (Male),Male,1059,0,1059,NA-262 Quetta-I.pdf,2
+NA-262,3,Govt. Boys High School Killi Samli Portion-III (Male),Male,1053,0,1053,NA-262 Quetta-I.pdf,3
+NA-262,4,Govt. Girls Primary School Killi Abdul Rahim Samli Portion-I (Female),Female,0,1060,1060,NA-262 Quetta-I.pdf,3
+NA-262,5,Govt. Girls Primary School Killi Abdul Rahim Samli Portion-II (Female),Female,0,926,926,NA-262 Quetta-I.pdf,4
+NA-262,6,Govt. Girls High School Killi Kateer Portion-I (Male),Male,1188,0,1188,NA-262 Quetta-I.pdf,4
+NA-262,7,Govt. Girls High School Killi Kateer Portion-II (Male),Male,1130,0,1130,NA-262 Quetta-I.pdf,4
+NA-262,8,Govt. Girls High School Killi Kateer Portion-III (Male),Male,551,0,551,NA-262 Quetta-I.pdf,4
+NA-262,9,Govt. Boys Primary School Killi Kateer Portion-I (Female),Female,0,988,988,NA-262 Quetta-I.pdf,5
+NA-262,10,Govt. Boys Primary School Killi Kateer Portion-II (Female),Female,0,831,831,NA-262 Quetta-I.pdf,5
+NA-263,1,"Professor Public School and College, Kansi Road, Opposite Karbala Street, Portion-I (Male)",Male,601,0,601,NA-263 Quetta-II.pdf,2
+NA-263,2,"Professor Public School and College, Kansi Road, Opposite Karbala Street, Portion-II (Male)",Male,1086,0,1086,NA-263 Quetta-II.pdf,2
+NA-263,3,"Professor Public School and College, Kansi Road, Opposite Karbala Street, Portion-III (Male)",Male,1185,0,1185,NA-263 Quetta-II.pdf,2
+NA-263,4,"The Dell School System, Kasi Road, Portion-I (Female)",Female,0,854,854,NA-263 Quetta-II.pdf,3
+NA-263,5,"The Dell School System, Kasi Road, Portion-II (Female)",Female,0,1183,1183,NA-263 Quetta-II.pdf,3
+NA-263,6,"Govt. Primary School Town No.3, Pashtoonabad, Portion-I (Female)",Female,0,981,981,NA-263 Quetta-II.pdf,4
+NA-263,7,"Govt. Primary School Town No.3, Pashtoonabad, Portion-II (Female)",Female,0,1057,1057,NA-263 Quetta-II.pdf,4
+NA-263,8,"Pameer English Grammar School, Kasi Road, Portion-I (Female)",Female,0,784,784,NA-263 Quetta-II.pdf,5
+NA-263,9,"Pameer English Grammar School, Kasi Road, Portion-II (Female)",Female,0,1419,1419,NA-263 Quetta-II.pdf,5
+NA-263,10,Pak Public School Usmanabd (Female),Female,0,586,586,NA-263 Quetta-II.pdf,6
+NA-3,1,Govt. Girls Primary School Zola Dherai (Combined),Combined,663,512,1175,NA-3 Swat-II.pdf,2
+NA-3,2,Govt. Degree College Mingora at Takhtaband (Male),Male,1682,0,1682,NA-3 Swat-II.pdf,2
+NA-3,3,Govt. Middle School Takhtaband (Female),Female,0,1163,1163,NA-3 Swat-II.pdf,2
+NA-3,4,Govt. Primary School No.2 Qambar PS-1 (Male),Male,2456,0,2456,NA-3 Swat-II.pdf,2
+NA-3,5,Basic Health Unit Qambar PS-1 (Female),Female,0,2151,2151,NA-3 Swat-II.pdf,2
+NA-3,6,Govt. High School Qambar (Male),Male,1298,0,1298,NA-3 Swat-II.pdf,2
+NA-3,7,Govt. Girls High School Qambar (Female),Female,0,1001,1001,NA-3 Swat-II.pdf,2
+NA-3,8,Govt. Primary School No.1 Qambar (Combined),Combined,814,626,1440,NA-3 Swat-II.pdf,2
+NA-3,9,Govt. Primary School No.2 Qambar PS-2 (Male),Male,972,0,972,NA-3 Swat-II.pdf,2
+NA-3,10,Basic Health Unit Qambar PS-2 (Female),Female,0,733,733,NA-3 Swat-II.pdf,2
+PP-1,1,Govt. Boys Higher Secondary School ARF PAC Kamra Attock (Male)-I,Male,1262,0,1262,PP-1 ATTOCK-I.pdf,3
+PP-1,2,Govt. Boys Higher Secondary School ARF PAC Kamra Attock (Female)-I,Female,0,1218,1218,PP-1 ATTOCK-I.pdf,3
+PP-1,3,APF Federal Government College Kamra Cantonment Portion-1 (Combined)-II,Combined,434,378,812,PP-1 ATTOCK-I.pdf,3
+PP-1,4,"Cantt Public Degree College for Boys, Kamra (Combined)-I",Combined,1106,1009,2115,PP-1 ATTOCK-I.pdf,3
+PP-1,7,"Govt. Boys Primary School, Pind Suleman Makhan (Male)-I",Male,2114,0,2114,PP-1 ATTOCK-I.pdf,4
+PP-1,8,"Govt. Girls Primary School, Pind Suleman Makhan (Female)-I",Female,0,2027,2027,PP-1 ATTOCK-I.pdf,4
+PP-1,9,"Assistant Director Fisheries, Attock (Male)-I",Male,1049,0,1049,PP-1 ATTOCK-I.pdf,4
+PP-1,10,"Cantonment Dispensary, Qutba Mor, Kamra Cantonment (Female)-I",Female,0,1042,1042,PP-1 ATTOCK-I.pdf,4
+PP-1,11,Govt. Boys High School Mirpur Hussain Kamra (Combined),Combined,751,492,1243,PP-1 ATTOCK-I.pdf,4
+PP-1,12,Basic Health Unit Kamra (Combined),Combined,984,1127,2111,PP-1 ATTOCK-I.pdf,4
+NA-103,1,"Government Muslim Girls High School, Eid Gah Road (Male)-I",Male,1833,0,1833,NA-103 Faisalabad-IX.pdf,3
+NA-103,2,"Government Kinder Garden Girls High School, Eid Gah Road (Female)-I",Female,0,1757,1757,NA-103 Faisalabad-IX.pdf,3
+NA-103,3,"Saint Anthony High School, Christian Town (Male)-I",Male,1837,0,1837,NA-103 Faisalabad-IX.pdf,3
+NA-103,4,Government American Mission Girls Primary School (Female)-I,Female,0,1609,1609,NA-103 Faisalabad-IX.pdf,3
+NA-103,5,"Government Muslim Girls High School, Eid Gah Road (Male)-II",Male,1063,0,1063,NA-103 Faisalabad-IX.pdf,4
+NA-103,6,"Government Muslim Girls High School, Eid Gah Road (Female)-I",Female,0,991,991,NA-103 Faisalabad-IX.pdf,4
+NA-103,7,"City Grammar School for Boys, 42 Civil Line (Male)-I",Male,1031,0,1031,NA-103 Faisalabad-IX.pdf,4
+NA-103,8,"City Grammar School for Girls, 43 Civil Line (Female)-I",Female,0,1047,1047,NA-103 Faisalabad-IX.pdf,4
+NA-103,9,"Govt. MC Girls Elementary School (Elementary Portion), Canal Colony (Male)-I",Male,1010,0,1010,NA-103 Faisalabad-IX.pdf,4
+NA-103,10,"Govt. MC Girls Elementary School, Canal Colony (Female)-I",Female,0,917,917,NA-103 Faisalabad-IX.pdf,4
+PB-3,1,Govt. Girls High School Killa Saifullah (Female),Female,0,1182,1182,PB-3 Killa Saifullah.pdf,5
+PB-3,2,Govt. Girls Middle School Killi Jahangir (Female),Female,0,686,686,PB-3 Killa Saifullah.pdf,5
+PB-3,3,Govt. Girls Primary School Killi Sadeeque Jegezai (Female),Female,0,685,685,PB-3 Killa Saifullah.pdf,5
+PB-3,4,Govt. Girls High School Bandat Musazai Portion-I (Female),Female,0,1259,1259,PB-3 Killa Saifullah.pdf,5
+PB-3,5,Govt. Girls High School Bandat Musazai Portion-II (Female),Female,0,1204,1204,PB-3 Killa Saifullah.pdf,6
+PB-3,6,Govt. Boys High School Killa Saifullah Portion-I (Male),Male,917,0,917,PB-3 Killa Saifullah.pdf,6
+PB-3,7,Govt. Boys High School Killa Saifullah Portion-II (Male),Male,622,0,622,PB-3 Killa Saifullah.pdf,6
+PB-3,8,Govt. Boys Middle School Bandat Hamandzai (Male),Male,821,0,821,PB-3 Killa Saifullah.pdf,6
+PB-3,10,Govt. Boys High School Bandat Musazai Portion-I (Male),Male,671,0,671,PB-3 Killa Saifullah.pdf,6
+PB-3,11,Govt. Boys High School Bandat Musazai Portion-II (Male),Male,768,0,768,PB-3 Killa Saifullah.pdf,6
+PB-8,1,"Office of the Deputy Director Agriculture, Sibi (Male)",Male,927,0,927,PB-8 Sibi.pdf,1
+PB-8,2,"Govt. Girls Elementary College, Sibi (Male)",Male,855,0,855,PB-8 Sibi.pdf,1
+PB-8,3,"Govt. Girls Degree College, Sibi (Female)",Female,0,1324,1324,PB-8 Sibi.pdf,1
+PB-8,4,"Office of the DOE (F), Sibi (Female)",Female,0,695,695,PB-8 Sibi.pdf,2
+PB-8,5,"Veterinary Hospital, Mir Chakar Road, Sibi (Male)",Male,1280,0,1280,PB-8 Sibi.pdf,2
+PB-8,6,"Office of the D.D. Agriculture, Sibi, Portion-II (Male)",Male,345,0,345,PB-8 Sibi.pdf,2
+PB-8,7,"Govt. Boys High School Dehpal Khurd, Sibi (Male)",Male,1435,0,1435,PB-8 Sibi.pdf,3
+PB-8,8,"Govt. High School Bostan Dehpal Lum Road, Sibi (Female)",Female,0,1044,1044,PB-8 Sibi.pdf,3
+PB-8,9,"Office of the Small Industries Office, Sibi (Female)",Female,0,1242,1242,PB-8 Sibi.pdf,3
+PB-8,10,"Govt. Technical Training Center, Lum Road, Sibi, Portion-I (Male)",Male,596,0,596,PB-8 Sibi.pdf,4
+PB-47,1,Govt. Boys High School Balozai (Male),Male,645,0,645,PB-47 Pishin-I.pdf,1
+PB-47,2,Govt. Boys Primary School Allahdadzai Balozai (Male),Male,1130,0,1130,PB-47 Pishin-I.pdf,1
+PB-47,3,Govt. Girls High School Balozai (Female),Female,0,1629,1629,PB-47 Pishin-I.pdf,1
+PB-47,4,Govt. Girls Primary School Bala Niganda (Male),Male,791,0,791,PB-47 Pishin-I.pdf,1
+PB-47,5,Govt. Boys Middle School Bala Niganda (Female),Female,0,650,650,PB-47 Pishin-I.pdf,1
+PB-47,6,Govt. Middle School Koz Niganda (Male),Male,1219,0,1219,PB-47 Pishin-I.pdf,1
+PB-47,7,Govt. Girls Middle School Koz Niganda (Female),Female,0,965,965,PB-47 Pishin-I.pdf,2
+PB-47,9,Govt. Boys Middle School Khanai Baha (Male),Male,864,0,864,PB-47 Pishin-I.pdf,2
+PB-47,11,Govt. Boys Middle School Khushab (Combined),Combined,569,413,982,PB-47 Pishin-I.pdf,2
+PB-47,12,Govt. Girls High School Zarghoon (Combined),Combined,593,629,1222,PB-47 Pishin-I.pdf,2

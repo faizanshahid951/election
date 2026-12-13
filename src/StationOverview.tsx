@@ -35,11 +35,12 @@ type RawStation = {
   contestants?: { votes?: number | null; isOwn?: boolean }[];
 };
 
-const TILE = 48;
-const GAP = 4;
-const TILE_ROW = TILE + GAP;
+const TILE_WIDTH = 64;
+const TILE_HEIGHT = 58;
+const GAP = 6;
+const TILE_ROW = TILE_HEIGHT + GAP;
 const HEAD = 22;
-const VIEW = 230;
+const VIEW = 420;
 const OVERSCAN = 2;
 
 const COLOR: Record<"leading" | "trailing" | "tied" | "waiting" | "disputed", { color: string; ink: string }> = {
@@ -145,12 +146,35 @@ type Block =
   | { kind: "head"; key: string; label: string; top: number; height: number }
   | { kind: "tiles"; key: string; tiles: LoadedStation[]; top: number; height: number };
 
+export type StationReportFilter = "reported" | "awaiting" | "all";
+
+/** A station is reported when the loaded tile has a numeric own vote.
+ *  votes === null, or an unreported/waiting standing with no votes, is awaiting. */
+export function stationIsReported(station: { votes: number | null; standing: string }) {
+  const numericVote = station.votes !== null && Number.isFinite(station.votes);
+  const unreportedWithoutVotes =
+    (station.standing === "unreported" || station.standing === "waiting") && !numericVote;
+  if (station.votes === null || unreportedWithoutVotes) return false;
+  return numericVote;
+}
+
+export function stationMatchesReportFilter(
+  station: { votes: number | null; standing: string },
+  filter: StationReportFilter,
+) {
+  if (filter === "all") return true;
+  const reported = stationIsReported(station);
+  return filter === "reported" ? reported : !reported;
+}
+
 export function StationOverview({
   contests,
   onOpen,
+  reportFilter = "all",
 }: {
   contests: StationContest[];
   onOpen: (contestId: string, stationId: string) => void;
+  reportFilter?: StationReportFilter;
 }) {
   const { language } = useShell();
   const text = COPY[language];
@@ -221,6 +245,12 @@ export function StationOverview({
     return () => observer.disconnect();
   }, []);
 
+  useEffect(() => {
+    setScrollTop(0);
+    setTip(null);
+    if (scrollRef.current) scrollRef.current.scrollTop = 0;
+  }, [reportFilter]);
+
   const needle = query.trim().toLowerCase();
   const groups = useMemo(() => {
     const chosen = activeContest ? contests.filter((row) => row.contestId === activeContest) : contests;
@@ -228,15 +258,16 @@ export function StationOverview({
       .map((contest) => ({
         ...contest,
         rows: (cache.current.get(contest.contestId) || []).filter((row) => {
+          if (!stationMatchesReportFilter(row, reportFilter)) return false;
           if (!needle) return true;
           return `${row.stationNumber} ${row.stationName}`.toLowerCase().includes(needle);
         }),
         ready: cache.current.has(contest.contestId),
       }))
       .filter((group) => group.ready && group.rows.length > 0);
-  }, [activeContest, contests, needle, tick]);
+  }, [activeContest, contests, needle, reportFilter, tick]);
 
-  const columns = Math.max(1, Math.floor((Math.max(width, TILE) + GAP) / (TILE + GAP)));
+  const columns = Math.max(1, Math.floor((Math.max(width, TILE_WIDTH) + GAP) / (TILE_WIDTH + GAP)));
   const blocks = useMemo(() => {
     const rows: Block[] = [];
     let top = 0;
@@ -318,7 +349,7 @@ export function StationOverview({
                 <button
                   key={station.pollingStationId}
                   type="button"
-                  className="station-mini"
+                  className={`station-mini${(station.rank || "").length > 4 ? " is-compact" : ""}`}
                   style={{ background: station.color, color: station.ink }}
                   aria-label={`${station.code}, ${station.stationNumber}, ${station.rank}, ${formatTileMargin(station.margin, station.standing)}`}
                   onMouseEnter={(event) => showTip(station, event.currentTarget)}

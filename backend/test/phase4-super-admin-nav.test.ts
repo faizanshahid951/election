@@ -61,11 +61,16 @@ async function main() {
   const partyNav = routing.split('PARTY_ADMIN: [')[1].split('CANDIDATE:')[0];
   const partyLabels = [...partyNav.matchAll(/label: "([^"]+)"/g)].map((match) => match[1]);
   record(
-    'Party Admin sidebar keeps workspace and activity without results or verification',
-    partyLabels.join('|') === 'Overview|Elections|Candidates|Ballot list|Polling Stations|Activity Log',
+    'Party Admin sidebar keeps workspace without activity, results, or verification',
+    partyLabels.join('|') === 'Overview|Elections|Candidates|Ballot list|Polling Stations',
     partyLabels.join(', '),
   );
   const app = fs.readFileSync(path.join(root, 'src/App.tsx'), 'utf8');
+  const partyRoutes = app.split('path="party-admin"')[1].split('path="candidate"')[0];
+  record(
+    'Party Admin activity log redirects to the dashboard',
+    partyRoutes.includes('path="activity-log" element={<Navigate to="/party-admin/dashboard" replace />}'),
+  );
   const superRoutes = app.split('path="super-admin"')[1].split('path="party-admin"')[0];
   record(
     'Removed Super Admin pages redirect instead of rendering',

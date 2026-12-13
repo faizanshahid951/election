@@ -5,6 +5,7 @@ import { Icon } from "./Icon";
 import { formatTileMargin, liveVoteTotals, performanceStanding, shareOfRegisteredVoters } from "./candidateOverviewMath";
 import { GeographicReporting } from "./GeographicReporting";
 import { StationOverview } from "./StationOverview";
+import { defaultPartyElectionId, resolvePartyOverviewElection } from "./partyElectionDefault";
 import { readOverviewMemory, writeOverviewMemory } from "./overviewMemory";
 import { stationSort } from "./stationTiles";
 
@@ -12,6 +13,8 @@ export type ComparisonRow = {
   contestId: string;
   election?: string;
   electionId?: string;
+  electionStatus?: string | null;
+  electionDate?: string | null;
   electionTypeId?: string | null;
   electionTypeName?: string | null;
   constituency?: string;
@@ -37,6 +40,8 @@ export type PartyRow = {
   candidateProfileId?: string | null;
   election?: string;
   electionId?: string;
+  electionStatus?: string | null;
+  electionDate?: string | null;
   electionTypeId?: string | null;
   electionTypeName?: string | null;
   reportedVotes?: number | null;
@@ -260,6 +265,68 @@ function showCount(value: number | null) {
   return value === null ? "—" : String(value);
 }
 
+export type PartyReportingTile = {
+  contestId: string;
+  electionId: string;
+  election: string;
+  electionStatus: string;
+  electionDate: string;
+  electionTypeId: string;
+  electionTypeName: string;
+  province: string;
+  code: string;
+  halqaName: string;
+  candidateName: string;
+  reportedStations: number | null;
+  totalStations: number | null;
+};
+
+export function partyReportingTiles(partyRows: PartyRow[], comparisonRows: ComparisonRow[]): PartyReportingTile[] {
+  const comparisonById = new Map(comparisonRows.map((row) => [row.contestId, row]));
+  return partyRows
+    .map((row) => buildTile(row, comparisonById.get(row.contestId)))
+    .filter((row): row is HalqaTile => Boolean(row))
+    .sort((left, right) => stationSort(left.code, right.code))
+    .map((row) => ({
+      contestId: row.contestId,
+      electionId: row.electionId,
+      election: row.election,
+      electionStatus: row.party?.electionStatus || row.comparison?.electionStatus || "",
+      electionDate: row.party?.electionDate || row.comparison?.electionDate || "",
+      electionTypeId: row.electionTypeId,
+      electionTypeName: row.electionTypeName,
+      province: row.province,
+      code: row.code,
+      halqaName: row.halqaName,
+      candidateName: row.candidateName,
+      reportedStations: row.reportedStations,
+      totalStations: row.totalStations,
+    }));
+}
+
+export function partyReportingCoverage(rows: Array<{ reportedStations: number | null; totalStations: number | null }>) {
+  const reportedStations = sumKnown(rows.map((row) => row.reportedStations));
+  const totalStations = sumKnown(rows.map((row) => row.totalStations));
+  const awaitingStations = reportedStations !== null && totalStations !== null ? Math.max(0, totalStations - reportedStations) : null;
+  const percent = reportedStations !== null && totalStations ? Math.round((reportedStations / totalStations) * 100) : 0;
+  return { reportedStations, totalStations, awaitingStations, percent };
+}
+
+export function scopePartyReportingTiles<T extends { electionId: string; electionTypeId: string; province: string }>(
+  tiles: T[],
+  scope: { electionId: string; typeId: string; province: string },
+) {
+  const electionId = scope.electionId || "all";
+  const electionTiles = tiles.filter((row) => electionId === "all" || row.electionId === electionId);
+  const typeIds = new Set(electionTiles.map((row) => row.electionTypeId));
+  const typeId = scope.typeId !== "all" && typeIds.has(scope.typeId) ? scope.typeId : "all";
+  const typedTiles = electionTiles.filter((row) => typeId === "all" || row.electionTypeId === typeId);
+  const provinces = new Set(typedTiles.map((row) => row.province).filter(Boolean));
+  const province = scope.province !== "all" && provinces.has(scope.province) ? scope.province : "all";
+  const rows = typedTiles.filter((row) => province === "all" || row.province === province);
+  return { rows, electionId, typeId, province };
+}
+
 function countLabel(value: number | null | undefined) {
   return value === null || value === undefined ? "—" : String(value);
 }
@@ -304,6 +371,8 @@ const TEXT = {
     provisional: "provisional",
     final: "final",
     reporting: "Reporting progress",
+    of: "of",
+    openReporting: "Open reporting overview",
     reportedStations: "Stations reported",
     awaiting: "Awaiting reports",
     totalStations: "Total stations",
@@ -404,6 +473,8 @@ const TEXT = {
     provisional: "عارضی",
     final: "حتمی",
     reporting: "رپورٹنگ",
+    of: "از",
+    openReporting: "رپورٹنگ کا جائزہ کھولیں",
     reportedStations: "رپورٹ شدہ اسٹیشن",
     awaiting: "باقی اسٹیشن",
     totalStations: "کل اسٹیشن",
@@ -490,7 +561,14 @@ export function PartyHalqaMap({
   const [province, setProvince] = useState(memory.province || "all");
 
   useEffect(() => {
-    writeOverviewMemory("party", { electionId, typeId, province, candidateId, query, standing: standingFilter });
+    writeOverviewMemory("party", {
+      ...(electionId ? { electionId } : {}),
+      typeId,
+      province,
+      candidateId,
+      query,
+      standing: standingFilter,
+    });
   }, [electionId, typeId, province, candidateId, query, standingFilter]);
 
   useEffect(() => {
@@ -520,14 +598,39 @@ export function PartyHalqaMap({
       .sort((left, right) => stationSort(left.code, right.code));
   }, [partyRows, comparisonRows]);
 
-  const elections = useMemo(() => {
-    const map = new Map<string, string>();
+  const electionOptions = useMemo(() => {
+    const map = new Map<string, { id: string; title: string; status: string; date: string }>();
     for (const row of tiles) {
-      if (row.electionId && !map.has(row.electionId)) map.set(row.electionId, row.election);
+      if (!row.electionId) continue;
+      const status = row.party?.electionStatus || row.comparison?.electionStatus || "";
+      const date = row.party?.electionDate || row.comparison?.electionDate || "";
+      const current = map.get(row.electionId);
+      if (!current) {
+        map.set(row.electionId, { id: row.electionId, title: row.election, status, date });
+        continue;
+      }
+      if (!current.status && status) current.status = status;
+      if (!current.date && date) current.date = date;
     }
-    return [...map.entries()].sort((left, right) => left[1].localeCompare(right[1]));
+    return [...map.values()].sort((left, right) => left.title.localeCompare(right.title));
   }, [tiles]);
-  const electionActive = electionId === "all" || elections.some(([id]) => id === electionId) ? electionId || elections[0]?.[0] || "all" : elections[0]?.[0] || "all";
+  const electionActive = resolvePartyOverviewElection(electionId, electionOptions);
+  useEffect(() => {
+    if (electionId) return;
+    const saved = readOverviewMemory("party").electionId || "";
+    if (saved) {
+      setElectionId(saved);
+      return;
+    }
+    if (loading || electionOptions.length === 0) return;
+    const chosen = defaultPartyElectionId(electionOptions);
+    if (!chosen || chosen === "all") return;
+    setElectionId(chosen);
+  }, [electionId, loading, electionOptions]);
+  const pinnedTitle = readOverviewMemory("party").electionTitle;
+  const electionChoices = electionOptions.some((row) => row.id === electionActive) || electionActive === "all"
+    ? electionOptions
+    : [{ id: electionActive, title: pinnedTitle || "Election", status: "", date: "" }, ...electionOptions];
   const electionTiles = tiles.filter((row) => electionActive === "all" || row.electionId === electionActive);
   const types = useMemo(() => {
     const map = new Map<string, string>();
@@ -544,7 +647,11 @@ export function PartyHalqaMap({
     return [...names].sort((left, right) => left.localeCompare(right));
   }, [typedTiles]);
   const provinceActive = provinces.includes(province) ? province : "all";
-  const scoped = typedTiles.filter((row) => provinceActive === "all" || row.province === provinceActive);
+  const scoped = scopePartyReportingTiles(tiles, {
+    electionId: electionActive,
+    typeId: typeActive,
+    province: provinceActive,
+  }).rows;
   const candidates = useMemo(() => {
     const map = new Map<string, string>();
     for (const row of electionTiles) {
@@ -584,11 +691,8 @@ export function PartyHalqaMap({
       .sort((left, right) => left.heading.localeCompare(right.heading));
   }, [visible]);
 
-  const reportedStations = sumKnown(scoped.map((row) => row.reportedStations));
-  const totalStations = sumKnown(scoped.map((row) => row.totalStations));
+  const { reportedStations, totalStations, awaitingStations: pendingStations, percent: progress } = partyReportingCoverage(scoped);
   const assignedStations = scoped.reduce((total, row) => total + row.assignedStations, 0);
-  const pendingStations = reportedStations !== null && totalStations !== null ? Math.max(0, totalStations - reportedStations) : null;
-  const progress = reportedStations !== null && totalStations ? Math.round((reportedStations / totalStations) * 100) : 0;
   const countingCompleted = scoped.reduce((total, row) => total + row.countingCompletedStations, 0);
   const form45Stations = scoped.reduce((total, row) => total + row.form45Stations, 0);
   const verifiedStations = scoped.reduce((total, row) => total + row.verifiedStations, 0);
@@ -620,9 +724,17 @@ export function PartyHalqaMap({
     waiting: scoped.filter((row) => row.state === "waiting").length,
     disputed: scoped.filter((row) => row.state === "disputed").length,
   };
-  const ringRadius = 28;
+  const ringRadius = 46;
   const ringLength = 2 * Math.PI * ringRadius;
   const ringOffset = ringLength - ((totalStations ? progress : 0) / 100) * ringLength;
+  const reportingFraction = totalStations
+    ? `${showCount(reportedStations)} ${text.of} ${showCount(totalStations)} ${text.stationsWord}`
+    : "—";
+  const reportingTo = `/party-admin/dashboard/reporting?${new URLSearchParams({
+    election: electionActive,
+    assembly: typeActive,
+    province: provinceActive,
+  }).toString()}`;
 
   return (
     <div className="party-command" dir={language === "UR" ? "rtl" : "ltr"}>
@@ -633,8 +745,8 @@ export function PartyHalqaMap({
             {text.election}
             <select value={electionActive} onChange={(event) => setElectionId(event.target.value)} aria-label={text.election}>
               <option value="all">{text.allElections}</option>
-              {elections.map(([id, title]) => (
-                <option key={id} value={id}>{title}</option>
+              {electionChoices.map((row) => (
+                <option key={row.id} value={row.id}>{row.title}</option>
               ))}
             </select>
           </label>
@@ -768,21 +880,44 @@ export function PartyHalqaMap({
           />
 
           <section className="party-command-panels">
-            <article className="party-command-panel" aria-label={text.reporting}>
-              <h2>{text.reporting}</h2>
-              <div className="party-command-ring-row">
-                <svg className="party-command-ring" viewBox="0 0 72 72" role="img" aria-label={`${totalStations ? progress : 0}%`}>
-                  <circle cx="36" cy="36" r={ringRadius} />
-                  <circle cx="36" cy="36" r={ringRadius} strokeDasharray={ringLength} strokeDashoffset={ringOffset} />
-                  <text x="36" y="40">{totalStations ? `${progress}%` : "—"}</text>
-                </svg>
-                <dl>
-                  <div><dt>{text.reportedStations}</dt><dd>{showCount(reportedStations)}</dd></div>
+            <Link
+              className="party-command-panel party-reporting-card"
+              to={reportingTo}
+              aria-label={`${text.openReporting}. ${text.reporting}. ${reportingFraction}. ${text.reportedStations} ${showCount(reportedStations)}. ${text.awaiting} ${showCount(pendingStations)}. ${text.totalStations} ${showCount(totalStations)}.`}
+            >
+              <div className="party-reporting-copy">
+                <h2>{text.reporting}</h2>
+                <p className="party-reporting-fraction">{reportingFraction}</p>
+              </div>
+              <div className="party-reporting-body">
+                <div className="party-reporting-ring-wrap">
+                  <svg className="party-reporting-ring" viewBox="0 0 120 120" aria-hidden="true">
+                    <circle className="party-reporting-track" cx="60" cy="60" r={ringRadius} />
+                    <circle
+                      className="party-reporting-arc"
+                      cx="60"
+                      cy="60"
+                      r={ringRadius}
+                      strokeDasharray={ringLength}
+                      strokeDashoffset={ringOffset}
+                      strokeLinecap={totalStations && progress > 0 && progress < 100 ? "round" : "butt"}
+                    />
+                  </svg>
+                  <strong className="party-reporting-percent">
+                    {totalStations ? <>{progress}<span>%</span></> : "—"}
+                  </strong>
+                </div>
+                <dl className="party-reporting-stats">
+                  <div className="is-reported"><dt>{text.reportedStations}</dt><dd>{showCount(reportedStations)}</dd></div>
                   <div><dt>{text.awaiting}</dt><dd>{showCount(pendingStations)}</dd></div>
                   <div><dt>{text.totalStations}</dt><dd>{showCount(totalStations)}</dd></div>
                 </dl>
               </div>
-            </article>
+              <span className="party-reporting-open">
+                {text.openReporting}
+                <Icon name="arrow" size={16} />
+              </span>
+            </Link>
             <GeographicReporting
               reports={provinceReports}
               language={language}

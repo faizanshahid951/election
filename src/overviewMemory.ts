@@ -1,5 +1,6 @@
 export type OverviewMemory = {
   electionId?: string;
+  electionTitle?: string;
   typeId?: string;
   province?: string;
   candidateId?: string;
