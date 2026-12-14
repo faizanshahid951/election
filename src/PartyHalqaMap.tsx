@@ -7,6 +7,7 @@ import { GeographicReporting } from "./GeographicReporting";
 import { StationOverview } from "./StationOverview";
 import { defaultPartyElectionId, resolvePartyOverviewElection } from "./partyElectionDefault";
 import { readOverviewMemory, writeOverviewMemory } from "./overviewMemory";
+import { CountUpStrong } from "./overviewCountUp";
 import { stationSort } from "./stationTiles";
 
 export type ComparisonRow = {
@@ -784,18 +785,18 @@ export function PartyHalqaMap({
       {tiles.length > 0 ? (
         <>
           <section className="party-command-stats" aria-label={text.summary}>
-            <article><Icon name="map" size={18} /><span>{text.halqas}</span><strong>{scoped.length}</strong></article>
-            <article><Icon name="stations" size={18} /><span>{text.stations}</span><strong>{showCount(totalStations)}</strong></article>
-            <article><Icon name="people" size={18} /><span>{text.assignedStations}</span><strong>{assignedStations}</strong></article>
-            <article><Icon name="clipboard" size={18} /><span>{text.reported}</span><strong>{showCount(reportedStations)}</strong></article>
-            <article><Icon name="alert" size={18} /><span>{text.pending}</span><strong>{showCount(pendingStations)}</strong></article>
+            <article><Icon name="map" size={18} /><span>{text.halqas}</span><CountUpStrong text={String(scoped.length)} /></article>
+            <article><Icon name="stations" size={18} /><span>{text.stations}</span><CountUpStrong text={showCount(totalStations)} /></article>
+            <article><Icon name="people" size={18} /><span>{text.assignedStations}</span><CountUpStrong text={String(assignedStations)} /></article>
+            <article><Icon name="clipboard" size={18} /><span>{text.reported}</span><CountUpStrong text={showCount(reportedStations)} /></article>
+            <article><Icon name="alert" size={18} /><span>{text.pending}</span><CountUpStrong text={showCount(pendingStations)} /></article>
           </section>
 
           <section className="party-command-stats is-four" aria-label={text.reportedVotes}>
-            <article><Icon name="people" size={18} /><span>{text.voterRoll}</span><strong>{showCount(voteTotals.registeredVoters)}</strong></article>
-            <article><Icon name="clipboard" size={18} /><span>{text.reportedVotes}</span><strong>{showCount(voteTotals.totalVotes)}</strong></article>
-            <article><Icon name="trend" size={18} /><span>{text.partyVotesLabel}</span><strong>{showCount(voteTotals.ownVotes)}</strong></article>
-            <article><Icon name="verification" size={18} /><span>{text.voteSharePct}</span><strong>{shareOfRegisteredVoters(voteTotals.ownVotes, voteTotals.registeredVoters)}</strong></article>
+            <article><Icon name="people" size={18} /><span>{text.voterRoll}</span><CountUpStrong text={showCount(voteTotals.registeredVoters)} /></article>
+            <article><Icon name="clipboard" size={18} /><span>{text.reportedVotes}</span><CountUpStrong text={showCount(voteTotals.totalVotes)} /></article>
+            <article><Icon name="trend" size={18} /><span>{text.partyVotesLabel}</span><CountUpStrong text={showCount(voteTotals.ownVotes)} /></article>
+            <article><Icon name="verification" size={18} /><span>{text.voteSharePct}</span><CountUpStrong text={shareOfRegisteredVoters(voteTotals.ownVotes, voteTotals.registeredVoters)} /></article>
           </section>
 
           <section className="party-command-standings" aria-label={text.standings}>
@@ -808,7 +809,7 @@ export function PartyHalqaMap({
                 onClick={() => setStandingFilter((current) => current === state ? "" : state)}
               >
                 <span>{TILE[state].mark} {text[state]}</span>
-                <strong>{standing[state]}</strong>
+                <CountUpStrong text={String(standing[state])} />
               </button>
             ))}
           </section>

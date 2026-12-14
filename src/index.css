@@ -14359,6 +14359,7 @@ tbody tr:hover {
 }
 .party-command-standings button {
   appearance: none;
+  position: relative;
   width: 100%;
   margin: 0;
   font: inherit;
@@ -14371,6 +14372,30 @@ tbody tr:hover {
   border-radius: 10px;
   background: #f7f9f9;
   color: #17313b;
+  transform: translateY(0) scale(1);
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+.party-command-standings button:hover {
+  z-index: 1;
+  transform: translateY(-4px) scale(1.035);
+}
+.party-command-standings button:active {
+  transform: translateY(0) scale(0.98);
+}
+.party-command-standings .is-ahead:hover { box-shadow: 0 8px 16px rgba(22, 129, 109, 0.22); }
+.party-command-standings .is-behind:hover { box-shadow: 0 8px 16px rgba(199, 81, 88, 0.22); }
+.party-command-standings .is-tied:hover { box-shadow: 0 8px 16px rgba(213, 161, 59, 0.24); }
+.party-command-standings .is-waiting:hover { box-shadow: 0 8px 16px rgba(101, 125, 137, 0.22); }
+.party-command-standings .is-disputed:hover { box-shadow: 0 8px 16px rgba(121, 97, 142, 0.22); }
+@media (prefers-reduced-motion: reduce) {
+  .party-command-standings button {
+    transition: none;
+  }
+  .party-command-standings button:hover,
+  .party-command-standings button:active {
+    transform: none;
+    box-shadow: none;
+  }
 }
 .party-command-standings span {
   display: block;

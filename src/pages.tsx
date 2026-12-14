@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } 
 import { AuthLayout } from "./AuthLayout";
 import { AuthModal } from "./AuthModal";
 import { clearLogoutHome, logoutHomePending, useAuth } from "./AuthContext";
+import { armOverviewCountUp } from "./overviewCountUp";
 import { CandidatePortal, CandidateProfile } from "./CandidatePortal";
 import { OverviewDashboard } from "./OverviewDashboard";
 import { PartyAdminPortal } from "./PartyAdminPortal";
@@ -59,6 +60,7 @@ export function PublicAuthPage() {
         notify={notify}
         onSuccess={(nextUser) => {
           if (forceHome) clearLogoutHome();
+          if (nextUser.role === "PARTY_ADMIN" || nextUser.role === "CANDIDATE") armOverviewCountUp();
           setUser(nextUser);
           if (nextUser.mustChangePassword) {
             navigate("/change-password", { replace: true });

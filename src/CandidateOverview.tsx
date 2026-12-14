@@ -7,6 +7,7 @@ import { Icon } from "./Icon";
 import { watchContests } from "./liveResults";
 import { StationOverview } from "./StationOverview";
 import { readOverviewMemory, writeOverviewMemory } from "./overviewMemory";
+import { CountUpStrong } from "./overviewCountUp";
 import { stationSort } from "./stationTiles";
 
 type StandingState = HalqaStanding;
@@ -363,18 +364,18 @@ export function CandidateOverview() {
       {stale ? <p className="cand-command-status" role="status">{text.stale} {stale}</p> : null}
 
       <section className="party-command-stats" aria-label={text.overview}>
-        <article><Icon name="map" size={18} /><span>{text.halqas}</span><strong>{totals.halqas}</strong></article>
-        <article><Icon name="stations" size={18} /><span>{text.stations}</span><strong>{totals.stations}</strong></article>
-        <article><Icon name="people" size={18} /><span>{text.assignedStations}</span><strong>{assignedStations}</strong></article>
-        <article><Icon name="clipboard" size={18} /><span>{text.received}</span><strong>{totals.reported}</strong></article>
-        <article><Icon name="alert" size={18} /><span>{text.pending}</span><strong>{totals.pending}</strong></article>
+        <article><Icon name="map" size={18} /><span>{text.halqas}</span><CountUpStrong text={String(totals.halqas)} /></article>
+        <article><Icon name="stations" size={18} /><span>{text.stations}</span><CountUpStrong text={String(totals.stations)} /></article>
+        <article><Icon name="people" size={18} /><span>{text.assignedStations}</span><CountUpStrong text={String(assignedStations)} /></article>
+        <article><Icon name="clipboard" size={18} /><span>{text.received}</span><CountUpStrong text={String(totals.reported)} /></article>
+        <article><Icon name="alert" size={18} /><span>{text.pending}</span><CountUpStrong text={String(totals.pending)} /></article>
       </section>
 
       <section className="party-command-stats is-four" aria-label={text.reportedVotes}>
-        <article><Icon name="people" size={18} /><span>{text.voterRoll}</span><strong>{voteTotals.registeredVoters === null ? "—" : voteTotals.registeredVoters}</strong></article>
-        <article><Icon name="clipboard" size={18} /><span>{text.reportedVotes}</span><strong>{voteTotals.totalVotes === null ? "—" : voteTotals.totalVotes}</strong></article>
-        <article><Icon name="trend" size={18} /><span>{text.myVotes}</span><strong>{voteTotals.ownVotes === null ? "—" : voteTotals.ownVotes}</strong></article>
-        <article><Icon name="verification" size={18} /><span>{text.voteSharePct}</span><strong>{shareOfRegisteredVoters(voteTotals.ownVotes, voteTotals.registeredVoters)}</strong></article>
+        <article><Icon name="people" size={18} /><span>{text.voterRoll}</span><CountUpStrong text={voteTotals.registeredVoters === null ? "—" : String(voteTotals.registeredVoters)} /></article>
+        <article><Icon name="clipboard" size={18} /><span>{text.reportedVotes}</span><CountUpStrong text={voteTotals.totalVotes === null ? "—" : String(voteTotals.totalVotes)} /></article>
+        <article><Icon name="trend" size={18} /><span>{text.myVotes}</span><CountUpStrong text={voteTotals.ownVotes === null ? "—" : String(voteTotals.ownVotes)} /></article>
+        <article><Icon name="verification" size={18} /><span>{text.voteSharePct}</span><CountUpStrong text={shareOfRegisteredVoters(voteTotals.ownVotes, voteTotals.registeredVoters)} /></article>
       </section>
 
       <section className="party-command-standings" aria-label={text.legend}>
@@ -387,7 +388,7 @@ export function CandidateOverview() {
             onClick={() => setStandingFilter((current) => current === state ? "" : state)}
           >
             <span>{TILE[state].mark} {text[state]}</span>
-            <strong>{totals[state]}</strong>
+            <CountUpStrong text={String(totals[state])} />
           </button>
         ))}
       </section>
