@@ -158,7 +158,7 @@ export function StationWorkspace({
     );
   }
   return (
-    <div className={`station-workspace ${isCandidate ? "candidate-stations" : ""}${user?.role === "PARTY_ADMIN" && !teams ? " party-stations" : ""}`}>
+    <div className={`station-workspace ${isCandidate ? "candidate-stations" : ""}${(user?.role === "PARTY_ADMIN" || user?.role === "SUPER_ADMIN") && !teams ? " party-stations" : ""}`}>
       {!setup && !(isCandidate && selectedStationId) ? <div className="ops-page-title">
         <div>
           <h1>{teams ? "Teams & appointments" : "Polling Stations"}</h1>
@@ -795,41 +795,19 @@ function StationPanel({
     <>
       {setup ? (
         <div className="setup-heading">
-          <h1>Polling Stations</h1>
-          {canImportStations || canManageStations ? (
+          <div>
+            <h1>Polling Stations</h1>
+            <p>Polling stations for each constituency, and the agents assigned to them.</p>
+          </div>
+          {canManageStations ? (
             <div className="setup-actions">
-              {canImportStations ? (
-                <>
-                  <button
-                    className="button secondary"
-                    onClick={() =>
-                      run(async () => {
-                        open("history");
-                        setHistory(await api.get(base + "/imports"));
-                      })
-                    }
-                  >
-                    Import History
-                  </button>
-                </>
-              ) : null}
-              {canManageStations ? (
-                <>
-                  <BulkImportButton module="stations" onImported={() => reload((value) => value + 1)} />
-                  <button className="button primary" onClick={() => open("station")}>Add Station</button>
-                </>
-              ) : null}
+              <BulkImportButton module="stations" onImported={() => reload((value) => value + 1)} />
+              <button className="button primary" onClick={() => open("station")}>Add Station</button>
             </div>
           ) : null}
         </div>
       ) : null}
-      {setup ? (
-        <article className="setup-stat station-setup-total">
-          <span>Total Polling Stations</span>
-          <strong>{stations.length}</strong>
-        </article>
-      ) : null}
-      {partyView ? (
+      {setup || partyView ? (
         <StationSummary
           stations={stations}
           variant="party"
@@ -857,9 +835,9 @@ function StationPanel({
         ))}
       </div>
       ) : null}
-      <section className={isCandidate ? (selectedStationId ? "candidate-station-open" : "candidate-station-board") : partyView ? "party-station-board" : setup ? "setup-panel station-setup-panel" : "ops-panel"}>
+      <section className={isCandidate ? (selectedStationId ? "candidate-station-open" : "candidate-station-board") : partyView || setup ? "party-station-board" : "ops-panel"}>
         {setup || partyView ? (
-          <div className={partyView ? "station-setup-toolbar party-station-toolbar" : "station-setup-toolbar"}>
+          <div className="station-setup-toolbar party-station-toolbar">
             {toolbar}
             <input
               aria-label="Search by station number or name"
@@ -871,13 +849,18 @@ function StationPanel({
                 setPage(1);
               }}
             />
-            {partyView ? (
-              <select aria-label="Agent coverage" value={coverage} onChange={(e) => setCoverage(e.target.value)}>
-                <option value="all">All assignment</option>
-                <option value="assigned">Assigned</option>
-                <option value="unassigned">Unassigned</option>
-              </select>
-            ) : null}
+            <select
+              aria-label="Agent coverage"
+              value={coverage}
+              onChange={(e) => {
+                setCoverage(e.target.value);
+                setPage(1);
+              }}
+            >
+              <option value="all">All assignment</option>
+              <option value="assigned">Assigned</option>
+              <option value="unassigned">Unassigned</option>
+            </select>
           </div>
         ) : null}
         {!setup && !partyView && !isCandidate ? <div className="ops-panel-head">
@@ -1303,7 +1286,7 @@ function StationPanel({
               </li>
             ))}
           </ul>
-        ) : partyView ? (
+        ) : partyView || setup ? (
           <>
             {coverage !== "all" ? (
               <p className="party-station-filter-note">

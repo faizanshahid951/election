@@ -939,13 +939,13 @@ export function PartyHalqaMap({
                 noProvince: text.noProvince,
               }}
             />
-            <article className="party-command-panel" aria-label={text.counting}>
+            <article className="party-command-panel party-counting-panel" aria-label={text.counting}>
               <h2>{text.counting}</h2>
               <dl className="party-command-checks">
-                <div><dt><Icon name="check" size={16} />{text.countingDone}</dt><dd>{countingCompleted}</dd></div>
-                <div><dt><Icon name="clipboard" size={16} />{text.form45}</dt><dd>{form45Stations}</dd></div>
-                <div><dt><Icon name="verification" size={16} />{text.verified}</dt><dd>{verifiedStations}</dd></div>
-                <div><dt><Icon name="alert" size={16} />{text.disputedHalqas}</dt><dd>{standing.disputed}</dd></div>
+                <div className="is-done"><dt><Icon name="check" size={16} /><span>{text.countingDone}</span></dt><dd>{countingCompleted}</dd></div>
+                <div className="is-form"><dt><Icon name="clipboard" size={16} /><span>{text.form45}</span></dt><dd>{form45Stations}</dd></div>
+                <div className="is-verified"><dt><Icon name="verification" size={16} /><span>{text.verified}</span></dt><dd>{verifiedStations}</dd></div>
+                <div className="is-disputed"><dt><Icon name="alert" size={16} /><span>{text.disputedHalqas}</span></dt><dd>{standing.disputed}</dd></div>
               </dl>
             </article>
           </section>

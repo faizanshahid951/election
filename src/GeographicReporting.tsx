@@ -166,6 +166,13 @@ export function GeographicReporting({
         <div className="party-geo-table-wrap">
           {reports.length === 0 ? <p>{text.noProvince}</p> : (
             <table className="party-geo-table">
+              <colgroup>
+                <col className="is-region" />
+                <col className="is-num" />
+                <col className="is-num" />
+                <col className="is-num" />
+                <col className="is-pct" />
+              </colgroup>
               <thead>
                 <tr>
                   <th scope="col">{text.region}</th>
@@ -178,6 +185,7 @@ export function GeographicReporting({
               <tbody>
                 {reports.map((row) => {
                   const key = reportKey(row.name);
+                  const width = Math.max(0, Math.min(100, row.percent ?? 0));
                   return (
                     <tr
                       key={row.name}
@@ -192,7 +200,12 @@ export function GeographicReporting({
                       <td>{row.total}</td>
                       <td>{row.reported}</td>
                       <td>{row.awaiting}</td>
-                      <td>{percentLabel(row.percent)}</td>
+                      <td>
+                        <span className="party-geo-pct">
+                          <strong>{percentLabel(row.percent)}</strong>
+                          <i aria-hidden="true"><b style={{ width: `${width}%` }} /></i>
+                        </span>
+                      </td>
                     </tr>
                   );
                 })}

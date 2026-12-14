@@ -14819,31 +14819,69 @@ tbody tr:hover {
   color: #5d7178;
   font-size: 13px;
 }
+.party-counting-panel {
+  display: flex;
+  flex-direction: column;
+}
+.party-counting-panel h2 {
+  margin-bottom: 12px;
+}
 .party-command-checks {
   display: grid;
-  gap: 6px;
+  flex: 1;
+  grid-template-rows: repeat(4, minmax(52px, 1fr));
+  gap: 8px;
   margin: 0;
 }
 .party-command-checks div {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #f7faf9;
 }
 .party-command-checks dt {
   display: flex;
   align-items: center;
-  gap: 6px;
-  color: #5d7178;
-  font-size: 12px;
+  gap: 10px;
+  min-width: 0;
+  color: #31464d;
+  font-size: 13px;
   font-weight: 650;
+  line-height: 1.3;
+}
+.party-command-checks dt span {
+  min-width: 0;
+}
+.party-command-checks dt .icon {
+  flex: none;
+  box-sizing: border-box;
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border-radius: 8px;
+  background: #e7f5f1;
+  color: #16816d;
+}
+.party-command-checks .is-form .icon {
+  background: #eef3f5;
+  color: #5d7178;
+}
+.party-command-checks .is-disputed .icon {
+  background: #f3eef5;
+  color: #79618e;
 }
 .party-command-checks dd {
+  flex: none;
   margin: 0;
   color: #17313b;
-  font-size: 16px;
+  font-size: 20px;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
 }
 a.party-reporting-card {
   container-type: inline-size;
@@ -15541,38 +15579,108 @@ main:has(> .party-report-page) {
   background: #16816d;
 }
 .party-geo-table-wrap {
+  min-width: 0;
   overflow-x: auto;
 }
 .party-geo-table {
   width: 100%;
-  border-collapse: collapse;
-  font-size: 12px;
+  min-width: 0;
+  border-collapse: separate;
+  border-spacing: 0 6px;
+  table-layout: fixed;
+  font-size: 13px;
+}
+.party-geo-table col.is-region {
+  width: 28%;
+}
+.party-geo-table col.is-num {
+  width: 16%;
+}
+.party-geo-table col.is-pct {
+  width: 24%;
 }
 .party-geo-table th,
 .party-geo-table td {
-  padding: 7px 8px;
-  border-bottom: 1px solid #e6eeeb;
-  text-align: start;
-  white-space: nowrap;
-}
-.party-geo-table th {
-  color: #5d7178;
-  font-weight: 650;
-}
-.party-geo-table td,
-.party-geo-table tbody th {
+  height: auto;
+  padding: 8px 6px;
+  border: 0;
+  background: transparent;
   color: #17313b;
+  font-size: 13px;
   font-weight: 650;
+  letter-spacing: 0;
+  line-height: 1.25;
+  text-align: end;
   text-transform: none;
+  white-space: normal;
+  vertical-align: middle;
+  font-variant-numeric: tabular-nums;
+}
+.party-geo-table thead th {
+  padding: 0 6px 8px;
+  border-bottom: 1px solid #e6eeeb;
+  color: #5d7178;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.party-geo-table thead th:first-child,
+.party-geo-table tbody th {
+  text-align: start;
+}
+.party-geo-table tbody th,
+.party-geo-table tbody td {
+  background: #f7faf9;
+}
+.party-geo-table tbody th {
+  border-start-start-radius: 8px;
+  border-end-start-radius: 8px;
+  font-weight: 750;
+}
+.party-geo-table tbody td:last-child {
+  border-start-end-radius: 8px;
+  border-end-end-radius: 8px;
 }
 .party-geo-table tbody tr {
   cursor: pointer;
-  transition: background 160ms ease;
 }
-.party-geo-table tbody tr:hover,
-.party-geo-table tbody tr:focus-visible,
-.party-geo-table tbody tr.is-selected {
+.party-geo-table tbody tr:hover th,
+.party-geo-table tbody tr:hover td,
+.party-geo-table tbody tr:focus-visible th,
+.party-geo-table tbody tr:focus-visible td,
+.party-geo-table tbody tr.is-selected th,
+.party-geo-table tbody tr.is-selected td {
   background: #e7f5f1;
+}
+.party-geo-table tbody tr:focus-visible {
+  outline: 2px solid #17313b;
+  outline-offset: 2px;
+}
+.party-geo-pct {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+}
+.party-geo-pct strong {
+  justify-self: end;
+  color: #16816d;
+  font-size: 13px;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+}
+.party-geo-pct i {
+  display: block;
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e6eeeb;
+}
+.party-geo-pct b {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: #16816d;
 }
 .party-halqa-layer .party-halqa-drawer {
   top: 0;
@@ -18041,6 +18149,41 @@ main:has(> .party-report-page) {
 .party-stations .ops-page-title {
   align-items: flex-start;
   padding: 2px 0 0;
+}
+.party-stations .setup-heading {
+  align-items: flex-start;
+  padding: 2px 0 0;
+}
+.party-stations .setup-heading h1 {
+  margin: 0;
+  color: #122830;
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  letter-spacing: 0;
+}
+.party-stations .setup-heading p {
+  max-width: 40rem;
+  margin: 6px 0 0;
+  color: #6d828a;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.45;
+  letter-spacing: 0;
+}
+.party-stations .setup-actions > .button {
+  height: 36px;
+  border-radius: 999px;
+  font-weight: 650;
+}
+.party-stations .setup-actions > .button.secondary {
+  border-color: #e6eeef;
+  color: #122830;
+}
+.party-stations .setup-actions > .button.secondary:hover {
+  border-color: #b7d7cf;
+  background: #f4fbf8;
+  color: #0d6e5c;
 }
 .party-stations .ops-page-title h1 {
   margin: 0;
