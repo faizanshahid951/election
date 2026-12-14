@@ -501,11 +501,11 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
               </ul>
             </div>
             {orderedLines.length ? (
-              <section>
+              <section className="station-sheet-block">
                 <h2>Contestants</h2>
                 {orderedLines.map((row) => (
                   <div className={`cand-contestant ${row.own ? "is-own" : ""}`} key={row.id}>
-                    <strong>{row.name}</strong>
+                    <strong>{row.name}{row.own ? <em>You</em> : null}</strong>
                     <span>{row.party}</span>
                     <b>{row.votes}</b>
                     <i style={{ width: `${Math.round((row.votes / maxContestantVotes) * 100)}%` }} />
@@ -514,7 +514,7 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
               </section>
             ) : null}
             {history.length ? (
-              <section>
+              <section className="station-sheet-block">
                 <h2>Reports</h2>
                 <ul className="station-history">
                   {history.map((row) => (

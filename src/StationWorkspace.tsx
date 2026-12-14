@@ -252,37 +252,57 @@ type CandidateStationRow = Station & {
 function StationSummary({
   stations,
   variant = "default",
+  coverage = "all",
+  onCoverage,
 }: {
   stations: { assignments: { id: string }[] }[];
   variant?: "default" | "party" | "candidate";
+  coverage?: "all" | "assigned" | "unassigned";
+  onCoverage?: (value: "all" | "assigned" | "unassigned") => void;
 }) {
   const total = stations.length;
   const assignedStations = stations.filter((row) => row.assignments.length > 0).length;
   const unassignedStations = stations.filter((row) => row.assignments.length === 0).length;
   const activeAssignments = stations.reduce((count, row) => count + row.assignments.length, 0);
   const cards = [
-    [total, "Total Polling Stations"],
-    [assignedStations, "Assigned Stations"],
-    [unassignedStations, "Unassigned Stations"],
-    [activeAssignments, "Active Assignments"],
+    { value: total, label: "Total Polling Stations", filter: "all" },
+    { value: assignedStations, label: "Assigned Stations", filter: "assigned" },
+    { value: unassignedStations, label: "Unassigned Stations", filter: "unassigned" },
+    { value: activeAssignments, label: "Active Assignments", filter: "assigned" },
   ] as const;
   const summaryClass =
     variant === "party" ? "party-station-stats" : variant === "candidate" ? "candidate-station-stats" : "station-summary";
   return (
     <div className={summaryClass}>
-      {cards.map(([value, label]) => (
-        <article
-          key={label}
-          className={
-            (variant === "party" || variant === "candidate") && label === "Unassigned Stations" && value > 0
-              ? "is-attention"
-              : undefined
-          }
-        >
-          <span>{label}</span>
-          <strong>{value}</strong>
-        </article>
-      ))}
+      {cards.map(({ value, label, filter }) => {
+        const attention = (variant === "party" || variant === "candidate") && label === "Unassigned Stations" && value > 0;
+        const selected = Boolean(onCoverage) && coverage === filter && label !== "Active Assignments";
+        const className = [attention ? "is-attention" : "", selected ? "is-selected" : ""].filter(Boolean).join(" ") || undefined;
+        if (!onCoverage) {
+          return (
+            <article key={label} className={className}>
+              <span>{label}</span>
+              <strong>{value}</strong>
+            </article>
+          );
+        }
+        return (
+          <button
+            key={label}
+            type="button"
+            className={className}
+            aria-pressed={selected}
+            onClick={(event) => {
+              event.preventDefault();
+              event.stopPropagation();
+              onCoverage(coverage === filter && filter !== "all" ? "all" : filter);
+            }}
+          >
+            <span>{label}</span>
+            <strong>{value}</strong>
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -370,7 +390,15 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
 
   return (
     <div className="candidate-station-page">
-      <StationSummary stations={scoped} variant="candidate" />
+      <StationSummary
+        stations={scoped}
+        variant="candidate"
+        coverage={coverage}
+        onCoverage={(value) => {
+          setCoverage(value);
+          setPage(1);
+        }}
+      />
       <section className="candidate-station-panel">
       <div className="candidate-station-filters">
         <select
@@ -749,11 +777,12 @@ function StationPanel({
   const setup = role === "SUPER_ADMIN" && !teams;
   const filtered = (isCandidate
     ? filterStations(listed, query, reporting, coverage as "all" | "assigned" | "unassigned")
-    : listed.filter(
-        (s) =>
-          (coverage === "all" || (coverage === "assigned") === Boolean(s.assignments.length)) &&
-          [s.stationNumber, s.name, s.district, s.area].join(" ").toLowerCase().includes(query.toLowerCase()),
-      )
+    : listed.filter((s) => {
+        const hasAgent = s.assignments.length > 0;
+        const matchesCoverage = coverage === "assigned" ? hasAgent : coverage === "unassigned" ? !hasAgent : true;
+        const matchesQuery = [s.stationNumber, s.name, s.district, s.area].join(" ").toLowerCase().includes(query.toLowerCase());
+        return matchesCoverage && matchesQuery;
+      })
   ).sort((left, right) => compareStationNumbers(left.stationNumber, right.stationNumber));
   const progress = stationReportingProgress(listed);
   const halqa = `${context.constituency.code} · ${context.constituency.name}`;
@@ -800,7 +829,17 @@ function StationPanel({
           <strong>{stations.length}</strong>
         </article>
       ) : null}
-      {partyView ? <StationSummary stations={stations} variant="party" /> : null}
+      {partyView ? (
+        <StationSummary
+          stations={stations}
+          variant="party"
+          coverage={coverage as "all" | "assigned" | "unassigned"}
+          onCoverage={(value) => {
+            setCoverage(value);
+            setPage(1);
+          }}
+        />
+      ) : null}
       {!setup && !partyView ? (
       <div className="ops-stat-grid four">
         {(
@@ -886,10 +925,15 @@ function StationPanel({
           </p>
         ))}
         {mode && !superStationDrawer && (
-          <div className="ops-panel">
+          <div className={mode === "details" && partyView ? "ops-panel party-station-detail" : "ops-panel"}>
             <div className="ops-panel-head">
               <h3>
-                {
+                {mode === "details" && partyView && station ? (
+                  <span className="party-station-detail-title">
+                    <span className="party-station-badge">{station.stationNumber}</span>
+                    <span>{station.name}</span>
+                  </span>
+                ) : (
                   {
                     station: station ? "Edit station" : "Add station",
                     assign: link ? "Reassign agent" : "Assign agent",
@@ -897,7 +941,7 @@ function StationPanel({
                     history: "Import history",
                     details: station?.name,
                   }[mode]
-                }
+                )}
               </h3>
               <button className="button secondary" onClick={() => open("")}>
                 Close
@@ -919,23 +963,65 @@ function StationPanel({
                   </article>
                 ))
               ))}
-            {mode === "details" && station && (
+            {mode === "details" && station && partyView ? (
+              <div className="party-station-detail-body">
+                <div className="party-station-detail-highlights">
+                  <div>
+                    <span>Constituency / Halqa</span>
+                    <strong>{halqa}</strong>
+                  </div>
+                  <div>
+                    <span>Assigned agents</span>
+                    <strong className={station.assignments.length ? "" : "is-empty"}>
+                      {station.assignments.length
+                        ? station.assignments.map((assignment) => assignment.user.fullName).join(", ")
+                        : "Unassigned"}
+                    </strong>
+                  </div>
+                </div>
+                <dl className="party-station-facts">
+                  {(
+                    [
+                      ["stationNumber", "Station number"],
+                      ["registeredVoters", "Registered voters"],
+                      ["province", "Province"],
+                      ["district", "District"],
+                      ["area", "Area"],
+                      ["tehsil", "Tehsil"],
+                      ["fullAddress", "Full address"],
+                    ] as const
+                  ).map(([key, label]) => {
+                    const raw = station[key];
+                    const value = raw === null || raw === undefined || String(raw).trim() === "" ? "—" : key === "registeredVoters" ? Number(raw).toLocaleString("en-US") : String(raw);
+                    return (
+                      <div key={key} className={key === "fullAddress" ? "is-wide" : ""}>
+                        <dt>{label}</dt>
+                        <dd className={value === "—" ? "is-empty" : ""}>{value}</dd>
+                      </div>
+                    );
+                  })}
+                  {String(station.latitude || "").trim() || String(station.longitude || "").trim() ? (
+                    <>
+                      <div>
+                        <dt>Latitude</dt>
+                        <dd className={station.latitude ? "" : "is-empty"}>{station.latitude || "—"}</dd>
+                      </div>
+                      <div>
+                        <dt>Longitude</dt>
+                        <dd className={station.longitude ? "" : "is-empty"}>{station.longitude || "—"}</dd>
+                      </div>
+                    </>
+                  ) : null}
+                </dl>
+              </div>
+            ) : null}
+            {mode === "details" && station && !partyView && (
               <>
                 <dl>
-                  {setup || partyView ? (
+                  {setup ? (
                     <div>
                       <dt>Constituency / Halqa</dt>
                       <dd>{halqa}</dd>
-                    </div>
-                  ) : null}
-                  {partyView ? (
-                    <div>
-                      <dt>Assigned Agents</dt>
-                      <dd>
-                        {station.assignments.length
-                          ? station.assignments.map((assignment) => assignment.user.fullName).join(", ")
-                          : "Unassigned"}
-                      </dd>
                     </div>
                   ) : null}
                   {Object.entries(fields).map(([key, label]) => (
@@ -1218,12 +1304,20 @@ function StationPanel({
             ))}
           </ul>
         ) : partyView ? (
-          <PartyStationList
-            stations={visible}
-            halqa={halqa}
-            selectedId={mode === "details" && station ? station.id : ""}
-            onOpen={(row) => open("details", row)}
-          />
+          <>
+            {coverage !== "all" ? (
+              <p className="party-station-filter-note">
+                Showing {filtered.length} {coverage} {filtered.length === 1 ? "station" : "stations"}.
+              </p>
+            ) : null}
+            <PartyStationList
+              key={coverage}
+              stations={visible}
+              halqa={halqa}
+              selectedId={mode === "details" && station ? station.id : ""}
+              onOpen={(row) => open("details", row)}
+            />
+          </>
         ) : (
           <div className={setup ? "setup-table-wrap" : "ops-table-wrap sa-table-wrap"}>
             <table className={setup ? "setup-table" : "ops-table"}>

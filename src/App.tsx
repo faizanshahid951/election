@@ -94,7 +94,7 @@ export default function App() {
             <Route path="results" element={<OpsPage view="Results" />} />
             <Route path="results/:electionId" element={<Navigate to="/party-admin/results" replace />} />
             <Route path="reports" element={<OpsPage view="Reports" />} />
-            <Route path="activity-log" element={<OpsPage view="Activity Log" />} />
+            <Route path="activity-log" element={<Navigate to="/party-admin/dashboard" replace />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="requests" element={<Navigate to="/party-admin/candidates" replace />} />
           </Route>
@@ -134,7 +134,7 @@ export default function App() {
             <Route path="submissions/:submissionId" element={<Navigate to="/agent/submit-votes" replace />} />
             <Route path="form45/upload" element={<Navigate to="/agent/submit-votes" replace />} />
             <Route path="history" element={<Navigate to="/agent/submit-votes" replace />} />
-            <Route path="activity-log" element={<OpsPage view="Activity Log" />} />
+            <Route path="activity-log" element={<Navigate to="/agent/submit-votes" replace />} />
             <Route path="profile" element={<ProfilePage />} />
           </Route>
         </Route>

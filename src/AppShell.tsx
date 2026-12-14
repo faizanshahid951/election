@@ -16,6 +16,20 @@ export type ShellContext = {
   language: "EN" | "UR";
 };
 
+const SUPER_ADMIN_UR: Record<string, string> = {
+  Workspace: "ورک اسپیس",
+  Administration: "انتظام",
+  Overview: "جائزہ",
+  Parties: "پارٹیاں",
+  Elections: "انتخابات",
+  "Categories & Assemblies": "اقسام اور اسمبلیاں",
+  Constituencies: "حلقے",
+  "Polling Stations": "پولنگ اسٹیشن",
+  "Activity Log": "سرگرمی لاگ",
+  "Collapse sidebar": "سائیڈبار بند کریں",
+  "Expand sidebar": "سائیڈبار کھولیں",
+};
+
 const ShellReactContext = createContext<ShellContext | null>(null);
 
 export function useShell(): ShellContext {
@@ -115,6 +129,8 @@ export function AppShell() {
 
   if (!user) return null;
   const items = NAV_BY_ROLE[user.role];
+  const superAdminUrdu = user.role === "SUPER_ADMIN" && language === "UR";
+  const navLabel = (label: string) => (superAdminUrdu ? SUPER_ADMIN_UR[label] || label : label);
   const agentChrome = user.role === "POLLING_AGENT";
   if (user.role === "CANDIDATE") {
     return (
@@ -213,16 +229,16 @@ export function AppShell() {
         <nav className="main-nav" aria-label="Main navigation">
           {items.map((item) => (
             <div key={item.to}>
-              {item.section && <div className="nav-section">{item.section}</div>}
+              {item.section && <div className="nav-section">{navLabel(item.section)}</div>}
               <NavLink
                 to={item.to}
                 end={item.end}
-                title={collapsed ? item.label : undefined}
+                title={collapsed ? navLabel(item.label) : undefined}
                 className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
                 onClick={closeDrawer}
               >
                 <Icon name={item.icon} size={19} />
-                <span>{item.label}</span>
+                <span>{navLabel(item.label)}</span>
               </NavLink>
             </div>
           ))}
@@ -230,7 +246,7 @@ export function AppShell() {
         <div className="sidebar-bottom">
           <button className="collapse-button" onClick={toggleSidebar} aria-expanded={!collapsed} aria-controls="app-sidebar">
             <Icon name="chevron" size={17} />
-            <span>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span>
+            <span>{navLabel(collapsed ? "Expand sidebar" : "Collapse sidebar")}</span>
           </button>
         </div>
       </aside>
@@ -251,10 +267,12 @@ export function AppShell() {
             </Link>
           </div>
           <div className="topbar-actions">
-            <div className={`connection ${liveError ? "is-offline" : live ? "is-online" : ""}`} role="status">
-              <span className="pulse" />
-              <strong>{liveError ? "Unavailable" : live ? "Connected" : "Checking"}</strong>
-            </div>
+            {user.role === "SUPER_ADMIN" ? null : (
+              <div className={`connection ${liveError ? "is-offline" : live ? "is-online" : ""}`} role="status">
+                <span className="pulse" />
+                <strong>{liveError ? "Unavailable" : live ? "Connected" : "Checking"}</strong>
+              </div>
+            )}
             <button className="language" onClick={() => setLanguage(language === "EN" ? "UR" : "EN")}>
               <span className={language === "EN" ? "active" : ""}>EN</span>
               <span className={language === "UR" ? "active" : ""}>اردو</span>
