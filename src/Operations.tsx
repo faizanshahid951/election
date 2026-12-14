@@ -21,38 +21,6 @@ type OperationsProps = {
   stationId?: string;
 };
 
-function Glyph({
-  name,
-  size = 18,
-}: {
-  name: "warning";
-  size?: number;
-}) {
-  const paths: Record<string, ReactNode> = {
-    warning: (
-      <>
-        <path d="m12 3 9 17H3L12 3Z" />
-        <path d="M12 9v4M12 17h.01" />
-      </>
-    ),
-  };
-  return (
-    <svg
-      aria-hidden="true"
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      {paths[name]}
-    </svg>
-  );
-}
-
 export function OperationsView({
   activeView,
   notify,
@@ -102,13 +70,7 @@ export function OperationsView({
 
   return (
     <div className="operations-view">
-      {!["Elections", "Election Types", "Constituencies", "Candidates", "Polling Stations", "Teams & Appointments", "Results"].includes(activeView) && <div className="ops-demo-banner">
-        <Glyph name="warning" size={16} />
-        <strong>Fictional demonstration environment</strong>
-        <span>Operational records and results are not real election data.</span>
-      </div>}
       {content}
-
     </div>
   );
 }

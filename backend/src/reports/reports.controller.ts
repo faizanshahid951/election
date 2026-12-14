@@ -1,5 +1,6 @@
 import { Controller, Get, Param, Query, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
 import { UserRole } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
@@ -115,27 +116,37 @@ export class ReportsController {
 
   @Get('audit-logs')
   @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN, UserRole.CANDIDATE, UserRole.POLLING_AGENT)
-  async logs(@CurrentUser() user, @Query() query, @Res({ passthrough: true }) res) {
-    const data = await this.audit.list(user, query);
+  async logs(@CurrentUser() user, @Query() query, @Req() req: Request, @Res({ passthrough: true }) res) {
     if (query.format === 'csv') {
-      const csvCell = (value: unknown) => {
-        const text = this.files.cell(value);
-        return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-      };
-      const lines = [
-        'id,action,entityType,entityId,actor,createdAt',
-        ...data.rows.map((row) =>
-          [row.id, row.action, row.entityType, row.entityId, row.user?.fullName || '', row.createdAt.toISOString()]
-            .map(csvCell)
-            .join(','),
-        ),
-      ];
-      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-      res.setHeader('Content-Disposition', 'attachment; filename="audit-logs.csv"');
-      res.send('\uFEFF' + lines.join('\n'));
+      const agent = req.headers['user-agent'];
+      await this.audit.exportCsv(
+        user,
+        query,
+        {
+          start: () => {
+            res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+            res.setHeader('Content-Disposition', 'attachment; filename="audit-logs.csv"');
+          },
+          write: (chunk: string) => res.write(chunk),
+        },
+        { ip: (req.ip || '').slice(0, 64), userAgent: typeof agent === 'string' ? agent.slice(0, 300) : '' },
+      );
+      res.end();
       return;
     }
-    return data;
+    return this.audit.list(user, query);
+  }
+
+  @Get('audit-logs/actors')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN, UserRole.CANDIDATE, UserRole.POLLING_AGENT)
+  actors(@CurrentUser() user, @Query() query) {
+    return this.audit.actors(user, query);
+  }
+
+  @Get('audit-logs/parties')
+  @Roles(UserRole.SUPER_ADMIN, UserRole.PARTY_ADMIN, UserRole.CANDIDATE, UserRole.POLLING_AGENT)
+  parties(@CurrentUser() user, @Query() query) {
+    return this.audit.parties(user, query);
   }
 
   @Get('audit-logs/:id')

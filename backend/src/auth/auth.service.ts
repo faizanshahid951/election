@@ -32,6 +32,7 @@ import { CONSTITUENCY_TAKEN, lockPartyConstituencies, partyConstituencyOccupant,
 import { MailService } from '../mail/mail.service';
 import { JwtPayload } from './jwt.strategy';
 import { AccountStatus, RegistrationStatus, UserRole } from '@prisma/client';
+import { writeAuthAudit } from './auth-audit';
 import {
   ACTIVITY_WRITE_MS,
   endSessionIfLimited,
@@ -55,7 +56,7 @@ export class AuthService {
     private mail: MailService,
   ) {}
 
-  async login(loginDto: LoginDto) {
+  async login(loginDto: LoginDto, request?: { ip?: string | null; userAgent?: string | null }) {
     const { emailOrPhone, password } = loginDto;
     const identifier = emailOrPhone.trim();
     const identifierLower = identifier.toLowerCase();
@@ -75,6 +76,7 @@ export class AuthService {
     }
 
     if (!user) {
+      await this.noteAuth('SIGN_IN_FAILED', null, request, 'failed', identifier, this.attemptLabel(identifier));
       const pendingMessage = await this.pendingAccessMessage(identifierLower);
       if (pendingMessage) throw new UnauthorizedException(pendingMessage);
       throw new UnauthorizedException('Invalid credentials.');
@@ -82,10 +84,12 @@ export class AuthService {
 
     const isPasswordValid = await argon2.verify(user.passwordHash, password);
     if (!isPasswordValid) {
+      await this.noteAuth('SIGN_IN_FAILED', user, request, 'failed', identifier);
       throw new UnauthorizedException('Invalid credentials.');
     }
 
     if (user.role !== UserRole.SUPER_ADMIN && user.organization?.status !== AccountStatus.ACTIVE) {
+      await this.noteAuth('SIGN_IN_FAILED', user, request, 'failed', identifier);
       throw new UnauthorizedException(
         `Party account is '${user.organization?.status}'. Contact Super Administrator.`,
       );
@@ -100,12 +104,15 @@ export class AuthService {
     }
 
     if (user.status !== AccountStatus.ACTIVE) {
+      await this.noteAuth('SIGN_IN_FAILED', user, request, 'failed', identifier);
       throw new UnauthorizedException(
         `Account cannot log in: current status is '${user.status}'. Requires activation or approval.`,
       );
     }
 
-    return this.issueOperationalSession(user);
+    const session = await this.issueOperationalSession(user);
+    await this.noteAuth('SIGNED_IN', user, request, 'signed_in', identifier);
+    return session;
   }
 
   async completeFirstPassword(user: { id: string; email: string; username?: string | null; setupOnly?: boolean }, dto: ChangePasswordDto) {
@@ -259,7 +266,7 @@ export class AuthService {
     return { ok: true, session: sessionDeadlines(fresh) };
   }
 
-  async logoutRequest(authorization?: string, refreshToken?: string) {
+  async logoutRequest(authorization?: string, refreshToken?: string, request?: { ip?: string | null; userAgent?: string | null }) {
     let userId: string | null = null;
     if (authorization?.startsWith('Bearer ')) {
       try {
@@ -281,8 +288,46 @@ export class AuthService {
         userId = null;
       }
     }
-    if (userId) await this.clearSession(userId);
+    if (userId) {
+      const account = await this.prisma.user.findUnique({
+        where: { id: userId },
+        select: { id: true, fullName: true, role: true, organizationId: true },
+      });
+      await this.clearSession(userId);
+      if (account) await this.noteAuth('SIGNED_OUT', account, request, 'signed_out', account.id);
+    }
     return { success: true, message: 'Logged out successfully.' };
+  }
+
+  private attemptLabel(identifier: string) {
+    const text = identifier.trim().replace(/[\u0000-\u001f]/g, '');
+    if (!text || text.length > 120) return null;
+    return text;
+  }
+
+  private async noteAuth(
+    action: 'SIGNED_IN' | 'SIGN_IN_FAILED' | 'SIGNED_OUT',
+    account: { id: string; fullName: string; role: UserRole; organizationId: string | null } | null,
+    request: { ip?: string | null; userAgent?: string | null } | undefined,
+    outcome: string,
+    rateKey: string,
+    actorName?: string | null,
+  ) {
+    try {
+      await writeAuthAudit(this.prisma, {
+        action,
+        userId: account?.id || null,
+        organizationId: account?.organizationId || null,
+        role: account?.role || null,
+        actorName: account?.fullName || actorName || null,
+        outcome,
+        ip: request?.ip,
+        userAgent: request?.userAgent,
+        rateKey,
+      });
+    } catch {
+      this.logger.error('Authentication audit could not be recorded.');
+    }
   }
 
   private async clearSession(userId: string) {

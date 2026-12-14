@@ -18806,48 +18806,9 @@ main:has(> .party-report-page) {
   background: #f4fbf8;
   color: #0d6e5c;
 }
-.audit-log-integrity {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 14px;
-  border: 1px solid #d7ebe4;
-  border-radius: 12px;
-  background: #f4fbf8;
-}
-.audit-log-shield {
-  display: grid;
-  flex: none;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: #e7f6f1;
-  color: #12866f;
-}
-.audit-log-integrity strong {
-  color: #122830;
-  font-size: 14px;
-  font-weight: 700;
-}
-.audit-log-integrity p {
-  margin: 2px 0 0;
-  color: #6d828a;
-  font-size: 13px;
-  line-height: 1.4;
-}
-.audit-log-healthy {
-  margin-left: auto;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: #e7f6f1;
-  color: #12866f;
-  font-size: 13px;
-  font-weight: 650;
-}
 .audit-log-filters {
   display: grid;
-  grid-template-columns: minmax(180px, 1.4fr) minmax(140px, 0.8fr) minmax(180px, 1fr) minmax(240px, 1fr);
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   gap: 12px;
   align-items: end;
 }
@@ -18895,6 +18856,7 @@ main:has(> .party-report-page) {
   outline-offset: 1px;
 }
 .audit-log-field select,
+.audit-log-actor input,
 .audit-log-dates input {
   width: 100%;
   height: 40px;
@@ -18909,13 +18871,61 @@ main:has(> .party-report-page) {
   font-weight: 500;
 }
 .audit-log-field select:focus,
+.audit-log-actor input:focus,
 .audit-log-dates input:focus,
 .audit-log-clear:focus-visible,
-.audit-log-details summary:focus-visible,
-.audit-log-details button:focus-visible {
+.audit-log-expand button:focus-visible,
+.audit-log-advanced summary:focus-visible,
+.audit-log-advanced button:focus-visible {
   border-color: #12866f;
   outline: 2px solid #12866f;
   outline-offset: 1px;
+}
+.audit-log-actor {
+  position: relative;
+}
+.audit-log-actor-menu {
+  position: absolute;
+  z-index: 5;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 220px;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid #e6eeef;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 8px 24px rgba(18, 40, 48, 0.08);
+}
+.audit-log-actor-menu button {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: #122830;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.audit-log-actor-menu button:hover,
+.audit-log-actor-menu button[aria-selected="true"] {
+  background: #f4fbf8;
+}
+.audit-log-actor-menu small,
+.audit-log-actor-menu p {
+  margin: 0;
+  color: #6d828a;
+  font-size: 12px;
+}
+.audit-log-actor-menu p {
+  padding: 8px 10px;
 }
 .audit-log-dates {
   display: grid;
@@ -18965,20 +18975,97 @@ main:has(> .party-report-page) {
 .audit-log-error {
   color: #a33b32;
 }
-.audit-log-feed {
-  display: grid;
-  gap: 12px;
-  margin: 0;
+.audit-log-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
   padding: 0;
-  list-style: none;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.audit-log-table {
+  min-width: 0;
+  overflow: auto;
+  border: 1px solid #e6eeef;
+  border-radius: 16px;
+  background: #fff;
+}
+.audit-log-table-head,
+.audit-log-block {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.05fr) minmax(120px, 0.9fr) minmax(180px, 1.45fr) minmax(140px, 1.1fr) minmax(168px, 0.9fr) 76px;
+  gap: 10px 12px;
+  align-items: center;
+  min-width: 760px;
+  padding: 10px 14px;
+}
+.audit-log-table-head {
+  color: #6d828a;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.3;
+  border-bottom: 1px solid #e6eeef;
+  background: #f7fafa;
+}
+.audit-log-block + .audit-log-block {
+  border-top: 1px solid #eef3f4;
+}
+.audit-log-cell {
+  min-width: 0;
+  color: #122830;
+  font-size: 13px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.audit-log-cell strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+.audit-log-cell span {
+  color: #6d828a;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.audit-log-cell time {
+  color: #122830;
+  font-size: 13px;
+  line-height: 1.35;
+}
+.audit-log-block.is-open .audit-log-details {
+  margin-top: 2px;
+  padding-top: 10px;
+  border-top: 1px solid #eef3f4;
+}
+.audit-log-expand {
+  justify-self: end;
+}
+.audit-log-expand button,
+.audit-log-advanced button {
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid #e6eeef;
+  border-radius: 999px;
+  background: #fff;
+  color: #12866f;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.audit-log-expand button:hover,
+.audit-log-advanced button:hover {
+  border-color: #b7d7cf;
+  background: #f4fbf8;
 }
 .audit-log-empty {
   display: grid;
   gap: 6px;
+  min-width: 0;
   padding: 28px 18px;
-  border: 1px dashed #d5e2e4;
-  border-radius: 16px;
-  background: #fff;
   text-align: center;
 }
 .audit-log-empty strong {
@@ -18989,62 +19076,11 @@ main:has(> .party-report-page) {
   color: #6d828a;
   font-size: 13px;
 }
-.audit-log-row {
-  display: grid;
-  grid-template-columns: minmax(150px, 210px) minmax(0, 1fr) auto;
-  gap: 6px 20px;
-  align-items: start;
-  padding: 16px 18px;
-  border: 1px solid #e6eeef;
-  border-radius: 16px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgba(18, 40, 48, 0.04);
-}
-.audit-log-who {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  min-width: 0;
-}
-.audit-log-who strong {
-  color: #122830;
-  font-size: 15px;
-  font-weight: 700;
-  line-height: 1.35;
-  overflow-wrap: anywhere;
-}
-.audit-log-who span,
-.audit-log-time,
-.audit-log-summary {
-  color: #6d828a;
-  font-size: 13px;
-  line-height: 1.4;
-}
-.audit-log-event {
-  min-width: 0;
-}
-.audit-log-title,
-.audit-log-summary {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-.audit-log-title {
-  color: #122830;
-  font-size: 15px;
-  font-weight: 650;
-  line-height: 1.4;
-}
-.audit-log-summary {
-  margin-top: 4px;
-}
-.audit-log-time {
-  white-space: nowrap;
-}
 .audit-log-details {
   grid-column: 1 / -1;
-  margin-top: 4px;
+  padding-top: 4px;
 }
-.audit-log-details summary {
+.audit-log-advanced summary {
   width: fit-content;
   color: #12866f;
   font-size: 13px;
@@ -19081,28 +19117,19 @@ main:has(> .party-report-page) {
   color: #6d828a;
   font-size: 12px;
 }
-.audit-log-details button {
-  height: 28px;
-  padding: 0 10px;
-  border: 1px solid #e6eeef;
-  border-radius: 999px;
-  background: #fff;
-  color: #12866f;
-  font: inherit;
-  font-size: 12px;
-  font-weight: 650;
-  cursor: pointer;
-}
-.audit-log-technical {
+.audit-log-advanced {
   margin-top: 12px;
 }
-.audit-log-technical p {
-  margin: 0 0 6px;
+.audit-log-advanced p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0 0;
   color: #6d828a;
   font-size: 12px;
-  font-weight: 650;
 }
-.audit-log-technical pre {
+.audit-log-advanced pre {
   max-height: 220px;
   margin: 0;
   padding: 12px;
@@ -19141,16 +19168,36 @@ main:has(> .party-report-page) {
   background: #f4fbf8;
   color: #0d6e5c;
 }
+@media (max-width: 1100px) {
+  .audit-log-table-head {
+    display: none;
+  }
+  .audit-log-table-head,
+  .audit-log-block {
+    min-width: 0;
+    grid-template-columns: 1fr 1fr;
+  }
+  .audit-log-cell[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 2px;
+    color: #6d828a;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .audit-log-expand {
+    justify-self: start;
+  }
+  .audit-log-details {
+    grid-column: 1 / -1;
+  }
+}
 @media (max-width: 900px) {
   .audit-log-heading {
     flex-direction: column;
   }
-  .audit-log-filters,
-  .audit-log-row {
+  .audit-log-filters {
     grid-template-columns: 1fr;
-  }
-  .audit-log-time {
-    justify-self: start;
   }
   .audit-log-dates {
     grid-template-columns: 1fr 1fr;
@@ -19160,11 +19207,9 @@ main:has(> .party-report-page) {
   .audit-log-header {
     padding: 16px;
   }
-  .audit-log-healthy {
-    margin-left: 0;
-  }
-  .audit-log-integrity {
-    flex-wrap: wrap;
+  .audit-log-table-head,
+  .audit-log-block {
+    grid-template-columns: 1fr;
   }
   .audit-log-dates {
     grid-template-columns: 1fr;

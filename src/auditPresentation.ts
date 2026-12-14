@@ -109,36 +109,45 @@ export const ACTION_TITLES: Record<string, string> = {
   PASSWORD_RESET_REQUESTED: "Password reset requested",
   PASSWORD_RESET_COMPLETED: "Password reset completed",
   REPORT_EXPORTED: "Report exported",
+  SIGNED_IN: "Signed in",
+  SIGN_IN_FAILED: "Sign-in failed",
+  SIGNED_OUT: "Signed out",
+  AUDIT_LOG_EXPORTED: "Audit log exported",
 };
-
-const MAIL_KEYS = new Set([
-  "event",
-  "provider",
-  "delivered",
-  "redirected",
-  "messageId",
-  "error",
-  "channel",
-  "template",
-  "subject",
-  "from",
-]);
-
-const RECIPIENT_KEYS = new Set([
-  "candidateName",
-  "fullName",
-  "recipientName",
-  "intendedTo",
-  "deliveredTo",
-  "to",
-  "recipient",
-  "email",
-  "name",
-]);
 
 const SECRET_KEY = /password|secret|token|hash|setupurl|challengesid|authorization|cookie/i;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const NOT_RECORDED = "Not recorded";
+const PKT = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Karachi",
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: true,
+});
+
+const ACTIVITY_SENTENCES: Record<string, string> = {
+  CANDIDATE_ASSIGNED_TO_CONTEST: "Candidate assigned to constituency.",
+  CONTESTANT_ROSTER_PUBLISHED: "Ballot list published.",
+  PARTY_REPORTED_CANDIDATE_VOTES_ACCEPTED: "Votes submitted.",
+  PARTY_REPORTED_CANDIDATE_VOTES_INCREMENT: "Votes submitted.",
+  PARTY_REPORTED_CONTESTANT_ADDITIONS: "Votes submitted.",
+  STATION_COMPLETE_RESULT_ACCEPTED: "Votes submitted.",
+  COUNTING_COMPLETED: "Counting completed.",
+  ELECTION_DRAFT: "Election status changed.",
+  ELECTION_SCHEDULED: "Election status changed.",
+  ELECTION_POLLING_ACTIVE: "Election status changed.",
+  ELECTION_POLLING_CONCLUDED: "Election status changed.",
+  ELECTION_ARCHIVED: "Election status changed.",
+  ELECTION_REOPENED: "Election status changed.",
+  PARTY_ADMIN_REQUEST_APPROVED: "Party Admin approved.",
+  SIGNED_IN: "Signed in.",
+  SIGN_IN_FAILED: "Sign-in failed.",
+  SIGNED_OUT: "Signed out.",
+  AUDIT_LOG_EXPORTED: "Audit log exported.",
+};
 
 export type AuditEntry = {
   id?: string;
@@ -148,25 +157,37 @@ export type AuditEntry = {
   metadata?: unknown;
   createdAt?: string;
   timestamp?: string;
-  detail?: string | null;
   constituency?: string | null;
   pollingStation?: string | null;
+  partyName?: string | null;
+  electionTitle?: string | null;
+  previousStation?: string | null;
+  nextStation?: string | null;
+  agentName?: string | null;
+  affectedName?: string | null;
+  previousValue?: string | null;
+  newValue?: string | null;
+  roleAtEvent?: string | null;
+  activity?: string | null;
   user?: { id?: string; fullName?: string | null; role?: string | null } | null;
   actorName?: string | null;
+  simulated?: boolean;
 };
+
+export type AuditDetailField = { label: string; value: string };
 
 export type PresentedAudit = {
   actorName: string;
-  actorRole: string;
-  title: string;
-  summary: string | null;
-  reason: string | null;
-  recordId: string;
-  recordType: string;
-  readableTime: string;
-  exactTime: string;
+  currentRole: string | null;
+  roleAtEvent: string | null;
+  activity: string;
+  party: string;
+  affected: string;
+  when: string;
   storedTime: string;
+  fields: AuditDetailField[];
   detailsJson: string | null;
+  recordId: string;
 };
 
 export function sentenceFromCode(code: string) {
@@ -210,164 +231,99 @@ export function actionFilterOptions(observed: Iterable<string> = []) {
 export function formatAuditTime(value?: string | null) {
   const date = parseDate(value);
   if (!date) return value?.trim() || "Time unavailable";
-  return clockLabel(date, false);
-}
-
-export function formatExactTime(value?: string | null) {
-  const date = parseDate(value);
-  if (!date) return value?.trim() || "Time unavailable";
-  return clockLabel(date, true);
+  return clockLabel(date);
 }
 
 export function presentAuditEntry(row: AuditEntry): PresentedAudit {
-  const meta = asMeta(row.metadata);
   const action = row.action?.trim() || "";
   const when = row.createdAt || row.timestamp || "";
   const parsed = parseDate(when);
-  const reason = clip(firstString(meta, ["reason"]), 500);
+  const currentRole = formatRole(row.user?.role) || null;
+  const roleAtEvent = formatRole(row.roleAtEvent) || null;
+  const party = text(row.partyName);
+  const election = text(row.electionTitle);
+  const constituency = text(row.constituency);
+  const station = text(row.pollingStation);
+  const affected = text(row.affectedName);
+  const previous = text(row.previousValue);
+  const next = text(row.newValue);
+  const fields: AuditDetailField[] = [
+    { label: "Actor", value: cleanLabel(row.user?.fullName) || cleanLabel(row.actorName) || "System" },
+    { label: "Current role", value: currentRole || NOT_RECORDED },
+    { label: "Role at the time", value: roleAtEvent || NOT_RECORDED },
+    { label: "Political party", value: party || NOT_RECORDED },
+  ];
+  if (election || electionRelated(action)) fields.push({ label: "Election", value: election || NOT_RECORDED });
+  if (constituency || constituencyRelated(action)) fields.push({ label: "Constituency", value: constituency || NOT_RECORDED });
+  if (station || stationRelated(action)) fields.push({ label: "Polling station", value: station || NOT_RECORDED });
+  fields.push({ label: "Affected record", value: affected || NOT_RECORDED });
+  if (previous || next || changeRelated(action)) {
+    fields.push({ label: "Previous value", value: previous || NOT_RECORDED });
+    fields.push({ label: "New value", value: next || NOT_RECORDED });
+  }
+  fields.push({ label: "Date and time", value: formatAuditTime(when) });
   return {
     actorName: cleanLabel(row.user?.fullName) || cleanLabel(row.actorName) || "System",
-    actorRole: formatRole(row.user?.role) || (row.user ? "" : "Automated"),
-    title: titleFor(action, meta),
-    summary: summarize(action, meta, row),
-    reason,
-    recordId: typeof row.entityId === "string" ? row.entityId : "",
-    recordType: formatRecordType(row.entityType),
-    readableTime: formatAuditTime(when),
-    exactTime: formatExactTime(when),
+    currentRole,
+    roleAtEvent,
+    activity: row.activity?.trim() || activityText(row),
+    party: party || NOT_RECORDED,
+    affected: affected || NOT_RECORDED,
+    when: formatAuditTime(when),
     storedTime: parsed ? parsed.toISOString() : when,
-    detailsJson: detailsJson(row.metadata, meta),
+    fields,
+    detailsJson: detailsJson(row.metadata),
+    recordId: typeof row.entityId === "string" ? row.entityId : "",
   };
 }
 
-function titleFor(action: string, meta: Record<string, unknown> | null) {
-  const base = formatActionTitle(action);
-  if (!meta) return base;
-  const personal = /WELCOME_EMAIL$/.test(action) || meta.event === "mail";
-  if (!personal) return base;
-  const who = recipientPhrase(meta);
-  return who ? `${base} to ${who}` : base;
-}
-
-function summarize(action: string, meta: Record<string, unknown> | null, row: AuditEntry) {
-  if (meta && isMailOnly(action, meta)) {
-    return meta.delivered === false ? "Email could not be sent" : "Email sent";
+function activityText(row: AuditEntry) {
+  const action = row.action?.trim() || "";
+  if (action === "AGENT_REASSIGNED") {
+    const agent = text(row.agentName);
+    const from = text(row.previousStation) || text(row.previousValue);
+    const to = text(row.nextStation) || text(row.newValue);
+    if (agent && from && to) return `${agent} was reassigned from ${from} to ${to}.`;
+    if (agent && to) return `${agent} was reassigned to ${to}.`;
+    if (agent && from) return `${agent} was reassigned from ${from}.`;
+    if (from && to) return `Polling agent reassigned from ${from} to ${to}.`;
+    if (to) return `Polling agent reassigned to ${to}.`;
+    if (from) return `Polling agent reassigned from ${from}.`;
+    return "Polling agent reassigned.";
   }
-  const status = firstString(meta, ["status"]);
-  const previous = firstString(meta, ["previousStatus"]);
-  const next = firstString(meta, ["newStatus"]);
-  const username = firstString(meta, ["username"]);
-  const candidate = firstString(meta, ["candidateName"]);
-  const votes = meta ? votesPhrase(meta) : null;
-  const parts: string[] = [];
-  if (previous && next) parts.push(`${sentenceFromCode(previous)} → ${sentenceFromCode(next)}`);
-  else if (next && !isUuid(next)) parts.push(`Status: ${sentenceFromCode(next)}`);
-  else if (status && !isUuid(status)) parts.push(`Status: ${sentenceFromCode(status)}`);
-  else if (previous && !isUuid(previous)) parts.push(`Previous status: ${sentenceFromCode(previous)}`);
-  if (username && !isUuid(username)) parts.push(`Username: ${username}`);
-  if (candidate && !isUuid(candidate) && !candidate.includes("@")) parts.push(`Candidate: ${candidate}`);
-  if (votes) parts.push(votes);
-  const contest = place(row.constituency) || place(firstString(meta, ["constituencyCode", "constituencyName", "contestName"]));
-  if (contest) parts.push(`Constituency: ${contest}`);
-  const station = place(row.pollingStation) || (meta ? stationPhrase(meta) : null);
-  if (station) parts.push(`Polling station: ${station}`);
-  const filename = firstString(meta, ["filename"]);
-  if (filename && filename.length <= 80) parts.push(`File: ${filename}`);
-  const types = stringList(meta?.types);
-  if (types.length) parts.push(`Types: ${types.join(", ")}`);
-  const label = firstString(meta, ["name", "title"]);
-  if (label && !isUuid(label) && !label.includes("@") && label.length <= 80 && !parts.some((part) => part.includes(label))) {
-    parts.push(label);
+  const known = ACTIVITY_SENTENCES[action];
+  if (known) return known;
+  const title = formatActionTitle(action);
+  return title.endsWith(".") ? title : `${title}.`;
+}
+
+function electionRelated(action: string) {
+  if (/^(ELECTION_TYPE_|ELECTION_CATEGORY_|ASSEMBLY_)/.test(action)) return false;
+  return /^(ELECTION_|CONSTITUENCY_|CONTEST_|STATION_|AGENT_|POLLING_AGENT_|CANDIDATE_ASSIGNED|CANDIDATE_CONTEST|CANDIDATE_ASSIGNMENT|CONTESTANT_|PARTY_REPORTED_|RESULT_|COUNTING_|EVIDENCE_|FORM45_|PROVISIONAL_|FINAL_|IMPORT_)/.test(action);
+}
+
+function constituencyRelated(action: string) {
+  return /^(CONSTITUENCY_|CONTEST_|STATION_|AGENT_|POLLING_AGENT_ASSIGNED|CANDIDATE_ASSIGNED|CANDIDATE_CONTEST|CANDIDATE_ASSIGNMENT|CONTESTANT_|PARTY_REPORTED_|RESULT_|COUNTING_|EVIDENCE_|FORM45_|PROVISIONAL_|FINAL_|IMPORT_|AGENT_)/.test(action);
+}
+
+function stationRelated(action: string) {
+  return /^(STATION_|AGENT_|POLLING_AGENT_ASSIGNED|PARTY_REPORTED_|RESULT_|COUNTING_|EVIDENCE_|FORM45_|PROVISIONAL_|FINAL_|IMPORT_)/.test(action);
+}
+
+function changeRelated(action: string) {
+  return /REASSIGN|UNASSIGN|_UPDATED|_CORRECTED|_RENAMED|INCREMENT|_ACCEPTED|STATUS_|ELECTION_SCHEDULED|ELECTION_POLLING_|ELECTION_ARCHIVED|ELECTION_DRAFT|ELECTION_REOPENED/.test(action);
+}
+
+function detailsJson(raw: unknown) {
+  const meta = asMeta(raw);
+  if (raw == null) return null;
+  if (meta && Object.keys(meta).length === 0) return null;
+  try {
+    const textValue = JSON.stringify(redact(raw), null, 2);
+    return textValue && textValue !== "{}" && textValue !== "[]" ? textValue : null;
+  } catch {
+    return null;
   }
-  const reason = firstString(meta, ["reason"]);
-  const chosen = parts.slice(0, reason ? 3 : 4);
-  if (reason) chosen.push(`Reason: ${clip(reason, 180)}`);
-  const built = chosen.join(" · ");
-  const detail = usableDetail(row.detail);
-  const strong = Boolean((username && !isUuid(username)) || (candidate && !candidate.includes("@")) || votes || (status && !isUuid(status)) || (next && !isUuid(next)));
-  if (!built) return detail;
-  if (!strong && detail && detail.length > built.length) return detail;
-  return built;
-}
-
-function isMailOnly(action: string, meta: Record<string, unknown>) {
-  const keys = Object.keys(meta);
-  if (!keys.length) return false;
-  const looksLikeMail =
-    meta.event === "mail" ||
-    /WELCOME_EMAIL$/.test(action) ||
-    action === "PASSWORD_RESET_REQUESTED" ||
-    typeof meta.provider === "string" ||
-    typeof meta.messageId === "string";
-  if (!looksLikeMail) return false;
-  const onlyKnownMailShape = keys.every((key) => MAIL_KEYS.has(key) || RECIPIENT_KEYS.has(key));
-  if (onlyKnownMailShape) return true;
-  return !hasHumanFields(meta);
-}
-
-function hasHumanFields(meta: Record<string, unknown>) {
-  if (
-    firstString(meta, [
-      "status",
-      "newStatus",
-      "previousStatus",
-      "username",
-      "candidateName",
-      "reason",
-      "filename",
-      "constituencyCode",
-      "constituencyName",
-      "contestName",
-      "stationName",
-    ])
-  ) {
-    return true;
-  }
-  if (meta.stationNumber != null && String(meta.stationNumber).trim()) return true;
-  if (firstNumber(meta, ["totalAdded", "votesAdded", "ownAdded", "incrementAmount", "votesReceived"]) != null) return true;
-  return stringList(meta.types).length > 0;
-}
-
-function recipientPhrase(meta: Record<string, unknown>) {
-  const nested = nestedRecipient(meta.to);
-  const email =
-    [firstString(meta, ["intendedTo", "deliveredTo", "recipient", "email"]), nested.email].find((value) => value && value.includes("@")) ||
-    null;
-  const name =
-    [firstString(meta, ["candidateName", "recipientName", "fullName", "name"]), nested.name].find(
-      (value) => value && !value.includes("@") && !isUuid(value) && value.length <= 80,
-    ) || null;
-  if (name && email && name !== email) return `${name} (${email})`;
-  return name || email;
-}
-
-function nestedRecipient(value: unknown) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return { name: null as string | null, email: null as string | null };
-  const record = value as Record<string, unknown>;
-  return {
-    name: typeof record.name === "string" ? record.name.trim() : null,
-    email: typeof record.email === "string" ? record.email.trim() : null,
-  };
-}
-
-function votesPhrase(meta: Record<string, unknown>) {
-  const votes = firstNumber(meta, ["totalAdded", "votesAdded", "ownAdded", "incrementAmount", "votesReceived"]);
-  const previous = firstNumber(meta, ["previousTotal", "ownPrevious"]);
-  const now = firstNumber(meta, ["cumulativeTotal", "ownResulting"]);
-  const bits: string[] = [];
-  if (votes != null) bits.push(votes === 1 ? "1 vote added" : `${formatCount(votes)} votes added`);
-  if (previous != null && now != null) bits.push(`previous ${formatCount(previous)}, now ${formatCount(now)}`);
-  return bits.length ? bits.join(", ") : null;
-}
-
-function stationPhrase(meta: Record<string, unknown>) {
-  const name = firstString(meta, ["stationName"]);
-  const number = meta.stationNumber;
-  const numberLabel = typeof number === "number" || (typeof number === "string" && number.trim()) ? String(number).trim() : "";
-  if (numberLabel && name && !isUuid(name)) return `${numberLabel} · ${name}`;
-  if (name && !isUuid(name)) return name;
-  if (numberLabel && !isUuid(numberLabel)) return `Station ${numberLabel}`;
-  return null;
 }
 
 function asMeta(value: unknown): Record<string, unknown> | null {
@@ -384,17 +340,6 @@ function asMeta(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
-function detailsJson(raw: unknown, meta: Record<string, unknown> | null) {
-  if (raw == null) return null;
-  if (meta && Object.keys(meta).length === 0) return null;
-  try {
-    const text = JSON.stringify(redact(raw), null, 2);
-    return text && text !== "{}" && text !== "[]" ? text : null;
-  } catch {
-    return null;
-  }
-}
-
 function redact(value: unknown): unknown {
   if (typeof value === "string") return value.replace(/([?&](?:token|secret|password|code)=)[^&\s]+/gi, "$1hidden");
   if (Array.isArray(value)) return value.map(redact);
@@ -408,65 +353,15 @@ function redact(value: unknown): unknown {
   return value;
 }
 
-function firstString(meta: Record<string, unknown> | null, keys: string[]) {
-  if (!meta) return null;
-  for (const key of keys) {
-    const value = meta[key];
-    if (typeof value === "string" && value.trim()) return value.trim();
-  }
-  return null;
-}
-
-function firstNumber(meta: Record<string, unknown>, keys: string[]) {
-  for (const key of keys) {
-    const value = meta[key];
-    if (typeof value === "number" && Number.isFinite(value)) return value;
-    if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value);
-  }
-  return null;
-}
-
-function stringList(value: unknown) {
-  if (!Array.isArray(value)) return [];
-  return value.filter((item): item is string => typeof item === "string" && item.trim().length > 0 && !isUuid(item) && item.length <= 40).slice(0, 6);
-}
-
-function usableDetail(detail?: string | null) {
-  if (!detail) return null;
-  const text = detail.trim();
-  if (!text || text === "—" || text.startsWith("{") || text.startsWith("[")) return null;
-  if (isUuid(text)) return null;
-  return text;
-}
-
-function place(value?: string | null) {
-  const text = value?.trim() || "";
-  if (!text || text === "—" || isUuid(text)) return null;
-  return text;
+function text(value?: string | null) {
+  const cleaned = cleanLabel(value);
+  return cleaned || null;
 }
 
 function cleanLabel(value?: string | null) {
-  const text = value?.trim() || "";
-  if (!text || isUuid(text)) return "";
-  return text;
-}
-
-function clip(value: string | null, max: number) {
-  if (!value) return null;
-  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
-}
-
-function formatCount(value: number) {
-  return new Intl.NumberFormat("en").format(value);
-}
-
-function formatRecordType(entityType?: string | null) {
-  if (!entityType) return "";
-  return sentenceFromCode(entityType);
-}
-
-function isUuid(value: string) {
-  return UUID_RE.test(value.trim());
+  const label = value?.trim() || "";
+  if (!label || UUID_RE.test(label)) return "";
+  return label;
 }
 
 function parseDate(value?: string | null) {
@@ -475,14 +370,11 @@ function parseDate(value?: string | null) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function clockLabel(date: Date, withSeconds: boolean) {
-  const day = date.getDate();
-  const month = MONTHS[date.getMonth()];
-  const year = date.getFullYear();
-  let hours = date.getHours();
-  const minutes = String(date.getMinutes()).padStart(2, "0");
-  const suffix = hours >= 12 ? "pm" : "am";
-  hours = hours % 12 || 12;
-  const clock = withSeconds ? `${hours}:${minutes}:${String(date.getSeconds()).padStart(2, "0")}` : `${hours}:${minutes}`;
-  return `${day} ${month} ${year}, ${clock} ${suffix}`;
+function clockLabel(date: Date) {
+  const parts = PKT.formatToParts(date);
+  const read = (type: Intl.DateTimeFormatPartTypes) => parts.find((part) => part.type === type)?.value || "";
+  const hour = read("hour").replace(/\D/g, "").padStart(2, "0");
+  const minute = read("minute").replace(/\D/g, "").padStart(2, "0");
+  const period = read("dayPeriod").replace(/\./g, "").toUpperCase();
+  return `${read("day")} ${read("month")} ${read("year")}, ${hour}:${minute} ${period} PKT`;
 }

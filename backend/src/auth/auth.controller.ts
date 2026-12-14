@@ -35,8 +35,8 @@ export class AuthController {
   @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('login')
   @HttpCode(HttpStatus.OK)
-  async login(@Body() loginDto: LoginDto, @Res({ passthrough: true }) res: Response) {
-    return this.presentSession(res, await this.authService.login(loginDto));
+  async login(@Req() req: Request, @Body() loginDto: LoginDto, @Res({ passthrough: true }) res: Response) {
+    return this.presentSession(res, await this.authService.login(loginDto, this.requestMeta(req)));
   }
 
   @UseGuards(ThrottlerGuard)
@@ -63,7 +63,7 @@ export class AuthController {
   @HttpCode(HttpStatus.OK)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Headers('authorization') authorization?: string) {
     assertCsrf(req);
-    const result = await this.authService.logoutRequest(authorization, readCookie(req.headers.cookie, REFRESH_COOKIE) || undefined);
+    const result = await this.authService.logoutRequest(authorization, readCookie(req.headers.cookie, REFRESH_COOKIE) || undefined, this.requestMeta(req));
     clearSessionCookies(res);
     return result;
   }
@@ -218,6 +218,14 @@ export class AuthController {
           }
         : null,
       session: sessionDeadlines(user),
+    };
+  }
+
+  private requestMeta(req: Request) {
+    const agent = req.headers['user-agent'];
+    return {
+      ip: (req.ip || '').slice(0, 64),
+      userAgent: typeof agent === 'string' ? agent.slice(0, 300) : '',
     };
   }
 

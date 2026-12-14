@@ -987,69 +987,6 @@ function PublicPortalPreview({
   );
 }
 
-const auditRows = [
-  {
-    actor: "Sana Khalid",
-    initials: "SK",
-    action: "Approved revised result",
-    record: "SUB-28-118-042-B2-V2",
-    type: "Result",
-    reason: "Evidence matches corrected value",
-    previous: "Hamid Mirza: 412 · Under review",
-    next: "Hamid Mirza: 472 · Verified",
-    time: "14 Aug 2028 · 19:58:24 PKT",
-    tone: "green",
-  },
-  {
-    actor: "Omar Hassan",
-    initials: "OH",
-    action: "Changed permission",
-    record: "Result Verifier role",
-    type: "Security",
-    reason: "Added export restriction",
-    previous: "Export: Allowed",
-    next: "Export: Denied",
-    time: "14 Aug 2028 · 19:44:11 PKT",
-    tone: "red",
-  },
-  {
-    actor: "Rabia Noor",
-    initials: "RN",
-    action: "Submitted revision",
-    record: "SUB-28-118-042-B2-V2",
-    type: "Result",
-    reason: "Correction request CR-2841",
-    previous: "Hamid Mirza: 412",
-    next: "Hamid Mirza: 472",
-    time: "14 Aug 2028 · 19:56:02 PKT",
-    tone: "blue",
-  },
-  {
-    actor: "Faisal Ahmed",
-    initials: "FA",
-    action: "Replaced appointment",
-    record: "APT-28-118-031",
-    type: "Appointment",
-    reason: "Original agent unavailable",
-    previous: "Kamran Shah · Accepted",
-    next: "Adeel Raza · Invitation sent",
-    time: "14 Aug 2028 · 18:21:37 PKT",
-    tone: "amber",
-  },
-  {
-    actor: "System",
-    initials: "SY",
-    action: "Restored synchronization",
-    record: "District Sheikhupura",
-    type: "System",
-    reason: "Connectivity recovered",
-    previous: "9 records queued",
-    next: "9 records synchronized",
-    time: "14 Aug 2028 · 18:08:14 PKT",
-    tone: "purple",
-  },
-];
-
 export function GovernanceView({ activeView, notify }: Props) {
   if (activeView === "Reports") return <ReportsView notify={notify} />;
   return <AuditActivityLog notify={notify} />;

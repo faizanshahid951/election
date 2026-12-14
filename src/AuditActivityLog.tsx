@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "./api";
+import { useAuth } from "./AuthContext";
 import { Icon } from "./Icon";
 import {
   actionFilterOptions,
@@ -11,32 +12,59 @@ import {
 
 const PAGE_SIZE = 50;
 
-type ActorOption = { id: string; name: string };
+type ActorOption = { id: string; name: string; preserved?: boolean };
+type PartyOption = { id: string; name: string };
 
 export function AuditActivityLog({ notify }: { notify: (message: string) => void }) {
+  const { user } = useAuth();
+  const superAdmin = user?.role === "SUPER_ADMIN";
   const [rows, setRows] = useState<AuditEntry[]>([]);
   const [total, setTotal] = useState(0);
   const [query, setQuery] = useState("");
   const [appliedQuery, setAppliedQuery] = useState("");
   const [action, setAction] = useState("");
   const [actor, setActor] = useState("");
+  const [actorLabel, setActorLabel] = useState("");
+  const [party, setParty] = useState("");
+  const [parties, setParties] = useState<PartyOption[]>([]);
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [page, setPage] = useState(1);
-  const [actors, setActors] = useState<ActorOption[]>([]);
   const [seenActions, setSeenActions] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState("");
+  const [openId, setOpenId] = useState("");
 
   useEffect(() => {
+    if (!superAdmin) return;
+    let cancelled = false;
+    api
+      .get("/audit-logs/parties")
+      .then((data) => {
+        if (!cancelled) setParties(Array.isArray(data?.parties) ? data.parties : []);
+      })
+      .catch(() => {
+        if (!cancelled) setParties([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [superAdmin]);
+
+  useEffect(() => {
+    if (from && to && from > to) {
+      setLoading(false);
+      return;
+    }
     let cancelled = false;
     const params = new URLSearchParams();
     if (appliedQuery) params.set("q", appliedQuery);
     if (action) params.set("action", action);
     if (actor) params.set("actor", actor);
-    if (from) params.set("from", `${from}T00:00:00`);
-    if (to) params.set("to", `${to}T23:59:59.999`);
+    if (superAdmin && party) params.set("party", party);
+    if (from) params.set("from", from);
+    if (to) params.set("to", to);
     params.set("page", String(page));
     params.set("take", String(PAGE_SIZE));
     setLoading(true);
@@ -48,7 +76,6 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
         const next = (Array.isArray(data?.rows) ? data.rows : []) as AuditEntry[];
         setRows(next);
         setTotal(Number(data?.total) || 0);
-        setActors((current) => mergeActors(current, next));
         setSeenActions((current) => mergeActions(current, next));
         setLoading(false);
       })
@@ -62,11 +89,11 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
     return () => {
       cancelled = true;
     };
-  }, [appliedQuery, action, actor, from, to, page, notify]);
+  }, [appliedQuery, action, actor, party, from, to, page, notify, superAdmin]);
 
   const actionOptions = useMemo(() => actionFilterOptions(seenActions), [seenActions]);
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
-  const filtersActive = Boolean(appliedQuery || action || actor || from || to);
+  const filtersActive = Boolean(appliedQuery || action || actor || party || from || to);
   const dateOrderInvalid = Boolean(from && to && from > to);
 
   const commitSearch = (event?: FormEvent) => {
@@ -82,6 +109,8 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
     setAppliedQuery("");
     setAction("");
     setActor("");
+    setActorLabel("");
+    setParty("");
     setFrom("");
     setTo("");
     setPage(1);
@@ -99,8 +128,19 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
   };
 
   const exportSnapshot = async () => {
+    if (dateOrderInvalid) {
+      notify("The end date is earlier than the start date.");
+      return;
+    }
     try {
-      const res = await api.file("/audit-logs?format=csv");
+      const params = new URLSearchParams({ format: "csv" });
+      if (appliedQuery) params.set("q", appliedQuery);
+      if (action) params.set("action", action);
+      if (actor) params.set("actor", actor);
+      if (superAdmin && party) params.set("party", party);
+      if (from) params.set("from", from);
+      if (to) params.set("to", to);
+      const res = await api.file(`/audit-logs?${params.toString()}`);
       const blob = await res.blob();
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -120,26 +160,20 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
         <div className="audit-log-heading">
           <div>
             <h1>Activity and audit log</h1>
-            <p>Immutable, permission-aware history of consequential platform and data changes.</p>
+            <p>Track important system activities and record changes.</p>
           </div>
           <button type="button" className="button secondary audit-log-export" onClick={exportSnapshot}>
             <Icon name="download" size={16} />
             Export audit snapshot
           </button>
         </div>
-        <div className="audit-log-integrity" role="status">
-          <span className="audit-log-shield" aria-hidden="true">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 3 5 6v6c0 4.2 2.8 7.4 7 9 4.2-1.6 7-4.8 7-9V6l-7-3Z" />
-              <path d="m9 12 2 2 4-4" />
-            </svg>
-          </span>
-          <div>
-            <strong>Audit integrity verified</strong>
-            <p>Latest integrity check: 14 Aug 2028, 19:55 PKT · no gaps detected</p>
+        {rows.some((row) => row.simulated) ? (
+          <div className="ops-demo-banner" role="status">
+            <Icon name="alert" size={16} />
+            <strong>Simulated election records</strong>
+            <span>Some activity on this page comes from simulated elections. Other records are unchanged.</span>
           </div>
-          <span className="audit-log-healthy">Healthy</span>
-        </div>
+        ) : null}
         <form className="audit-log-filters" onSubmit={commitSearch}>
           <label className="audit-log-field audit-log-search">
             Search
@@ -149,27 +183,40 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onBlur={() => commitSearch()}
-                placeholder="Search actor, action, or record"
+                placeholder="Search actor, party, election, or station"
               />
             </span>
           </label>
-          <label className="audit-log-field">
-            Actor
-            <select
-              value={actor}
-              onChange={(event) => {
-                setPage(1);
-                setActor(event.target.value);
-              }}
-            >
-              <option value="">All actors</option>
-              {actors.map((person) => (
-                <option key={person.id} value={person.id}>
-                  {person.name}
-                </option>
-              ))}
-            </select>
-          </label>
+          <ActorFilter
+            selectedId={actor}
+            selectedLabel={actorLabel}
+            party={superAdmin ? party : ""}
+            onChange={(id, name) => {
+              setPage(1);
+              setActor(id);
+              setActorLabel(name);
+            }}
+          />
+          {superAdmin ? (
+            <label className="audit-log-field">
+              Political party
+              <select
+                value={party}
+                onChange={(event) => {
+                  setPage(1);
+                  setParty(event.target.value);
+                }}
+              >
+                <option value="">All parties</option>
+                <option value="none">System activities without a political party</option>
+                {parties.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           <label className="audit-log-field">
             Action
             <select
@@ -218,7 +265,11 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
             </button>
           ) : null}
         </form>
-        {dateOrderInvalid ? <p className="audit-log-note">The end date is earlier than the start date.</p> : null}
+        {dateOrderInvalid ? (
+          <p className="audit-log-error" role="alert">
+            The end date is earlier than the start date.
+          </p>
+        ) : null}
       </header>
 
       {error ? (
@@ -228,24 +279,39 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
       ) : null}
       {loading && rows.length > 0 ? <p className="audit-log-note">Updating activity…</p> : null}
 
-      <ol className="audit-log-feed">
+      <div className="audit-log-table" role="table" aria-label="Activity records">
+        <div className="audit-log-table-head" role="row">
+          <span role="columnheader">Performed by</span>
+          <span role="columnheader">Political party</span>
+          <span role="columnheader">Activity</span>
+          <span role="columnheader">Affected record</span>
+          <span role="columnheader">Date and time</span>
+          <span role="columnheader">
+            <span className="audit-log-sr">Expand details</span>
+          </span>
+        </div>
         {rows.length === 0 ? (
-          <li className="audit-log-empty">
+          <div className="audit-log-empty" role="row">
             <strong>{loading ? "Loading activity…" : filtersActive ? "No activity matches these filters." : "No activity has been recorded yet."}</strong>
             {!loading && filtersActive ? <span>Clear a filter or try another name, action, or date.</span> : null}
-          </li>
+          </div>
         ) : (
           rows.map((row, index) => {
             const view = presentAuditEntry(row);
             const rowKey = row.id || `${row.action}-${index}`;
             return (
-              <li key={rowKey}>
-                <AuditRow view={view} copied={copiedId === rowKey} onCopy={() => copyRecord(rowKey, view.recordId)} />
-              </li>
+              <AuditRow
+                key={rowKey}
+                view={view}
+                open={openId === rowKey}
+                copied={copiedId === rowKey}
+                onToggle={() => setOpenId((current) => (current === rowKey ? "" : rowKey))}
+                onCopy={() => copyRecord(rowKey, view.recordId)}
+              />
             );
           })
         )}
-      </ol>
+      </div>
 
       <footer className="audit-log-pager">
         <span>
@@ -269,85 +335,170 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
 
 function AuditRow({
   view,
+  open,
   copied,
+  onToggle,
   onCopy,
 }: {
   view: PresentedAudit;
+  open: boolean;
   copied: boolean;
+  onToggle: () => void;
   onCopy: () => void;
 }) {
+  const roleLabel = view.roleAtEvent || (view.currentRole ? `${view.currentRole} · current` : "Role not recorded");
   return (
-    <article className="audit-log-row">
-      <div className="audit-log-who">
+    <div className={open ? "audit-log-block is-open" : "audit-log-block"} role="row">
+      <div className="audit-log-cell" role="cell" data-label="Performed by">
         <strong>{view.actorName}</strong>
-        {view.actorRole ? <span>{view.actorRole}</span> : null}
+        <span>{roleLabel}</span>
       </div>
-      <div className="audit-log-event">
-        <p className="audit-log-title">{view.title}</p>
-        {view.summary ? <p className="audit-log-summary">{view.summary}</p> : null}
+      <div className="audit-log-cell" role="cell" data-label="Political party">
+        {view.party}
       </div>
-      <time className="audit-log-time" dateTime={view.storedTime || undefined}>
-        {view.readableTime}
-      </time>
-      <details className="audit-log-details">
-        <summary>Details</summary>
-        <dl>
-          <div>
-            <dt>Record</dt>
-            <dd>
+      <div className="audit-log-cell" role="cell" data-label="Activity">
+        {view.activity}
+      </div>
+      <div className="audit-log-cell" role="cell" data-label="Affected record">
+        {view.affected}
+      </div>
+      <div className="audit-log-cell" role="cell" data-label="Date and time">
+        <time dateTime={view.storedTime || undefined}>{view.when}</time>
+      </div>
+      <div className="audit-log-cell audit-log-expand" role="cell">
+        <button type="button" aria-expanded={open} onClick={onToggle}>
+          {open ? "Hide" : "Details"}
+        </button>
+      </div>
+      {open ? (
+        <div className="audit-log-details">
+          <dl>
+            {view.fields.map((field) => (
+              <div key={field.label}>
+                <dt>{field.label}</dt>
+                <dd>{field.value}</dd>
+              </div>
+            ))}
+          </dl>
+          {view.detailsJson || view.recordId ? (
+            <details className="audit-log-advanced">
+              <summary>Advanced details</summary>
               {view.recordId ? (
-                <>
+                <p>
                   <code>{view.recordId}</code>
                   <button type="button" onClick={onCopy}>
-                    {copied ? "Copied" : "Copy"}
+                    {copied ? "Copied" : "Copy record id"}
                   </button>
-                </>
-              ) : (
-                "Not recorded"
-              )}
-            </dd>
-          </div>
-          {view.recordType ? (
-            <div>
-              <dt>Record type</dt>
-              <dd>{view.recordType}</dd>
-            </div>
+                </p>
+              ) : null}
+              {view.detailsJson ? <pre>{view.detailsJson}</pre> : <p>No technical metadata was stored.</p>}
+            </details>
           ) : null}
-          <div>
-            <dt>Exact time</dt>
-            <dd>
-              {view.exactTime}
-              {view.storedTime && view.storedTime !== view.exactTime ? <small>{view.storedTime}</small> : null}
-            </dd>
-          </div>
-          {view.reason ? (
-            <div>
-              <dt>Reason</dt>
-              <dd>{view.reason}</dd>
-            </div>
-          ) : null}
-        </dl>
-        {view.detailsJson ? (
-          <div className="audit-log-technical">
-            <p>Technical record</p>
-            <pre>{view.detailsJson}</pre>
-          </div>
-        ) : null}
-      </details>
-    </article>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
-function mergeActors(current: ActorOption[], rows: AuditEntry[]) {
-  const map = new Map(current.map((person) => [person.id, person.name]));
-  for (const row of rows) {
-    const id = row.user?.id;
-    const name = row.user?.fullName?.trim();
-    if (id && name) map.set(id, name);
-  }
-  return [...map.entries()]
-    .map(([id, name]) => ({ id, name }))
-    .sort((left, right) => left.name.localeCompare(right.name, "en"));
+function ActorFilter({
+  selectedId,
+  selectedLabel,
+  party,
+  onChange,
+}: {
+  selectedId: string;
+  selectedLabel: string;
+  party: string;
+  onChange: (id: string, name: string) => void;
+}) {
+  const [text, setText] = useState(selectedLabel);
+  const [open, setOpen] = useState(false);
+  const [options, setOptions] = useState<ActorOption[]>([]);
+  useEffect(() => {
+    setText(selectedLabel);
+  }, [selectedLabel]);
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    const handle = window.setTimeout(() => {
+      const params = new URLSearchParams();
+      const typed = text.trim();
+      if (typed && typed !== selectedLabel) params.set("q", typed);
+      if (party) params.set("party", party);
+      api
+        .get(`/audit-logs/actors?${params.toString()}`)
+        .then((data) => {
+          if (!cancelled) setOptions(Array.isArray(data?.actors) ? data.actors : []);
+        })
+        .catch(() => {
+          if (!cancelled) setOptions([]);
+        });
+    }, 250);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(handle);
+    };
+  }, [open, text, selectedLabel, party]);
+  return (
+    <label className="audit-log-field audit-log-actor">
+      Actor
+      <input
+        value={text}
+        placeholder="All actors"
+        role="combobox"
+        aria-expanded={open}
+        aria-autocomplete="list"
+        onFocus={() => setOpen(true)}
+        onChange={(event) => {
+          setText(event.target.value);
+          setOpen(true);
+          if (!event.target.value.trim()) onChange("", "");
+        }}
+        onBlur={() => {
+          window.setTimeout(() => {
+            setOpen(false);
+            setText(selectedLabel);
+          }, 150);
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") setOpen(false);
+        }}
+      />
+      {open ? (
+        <div className="audit-log-actor-menu" role="listbox">
+          <button
+            type="button"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => {
+              onChange("", "");
+              setText("");
+              setOpen(false);
+            }}
+          >
+            All actors
+          </button>
+          {options.map((person) => (
+            <button
+              type="button"
+              key={person.id}
+              role="option"
+              aria-selected={person.id === selectedId}
+              onMouseDown={(event) => event.preventDefault()}
+              onClick={() => {
+                onChange(person.id, person.name);
+                setText(person.name);
+                setOpen(false);
+              }}
+            >
+              {person.name}
+              {person.preserved ? <small>Preserved identity</small> : null}
+            </button>
+          ))}
+          {options.length === 0 ? <p>No matching actors</p> : null}
+        </div>
+      ) : null}
+    </label>
+  );
 }
 
 function mergeActions(current: string[], rows: AuditEntry[]) {
