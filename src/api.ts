@@ -9,6 +9,8 @@ export interface AuthUser {
   organizationId?: string | null;
   organizationName?: string | null;
   organizationCode?: string | null;
+  phone?: string | null;
+  lastLoginAt?: string | null;
   candidateProfile?: {
     id: string;
     assignedContestId?: string | null;

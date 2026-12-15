@@ -4,14 +4,14 @@ import { AuthLayout } from "./AuthLayout";
 import { AuthModal } from "./AuthModal";
 import { clearLogoutHome, logoutHomePending, useAuth } from "./AuthContext";
 import { armOverviewCountUp } from "./overviewCountUp";
-import { CandidatePortal, CandidateProfile } from "./CandidatePortal";
+import { CandidatePortal } from "./CandidatePortal";
 import { OverviewDashboard } from "./OverviewDashboard";
 import { PartyAdminPortal } from "./PartyAdminPortal";
 import { SuperAdminPortal } from "./SuperAdminPortal";
 import { useShell } from "./AppShell";
 import { AuthLoading } from "./NotFound";
 import { ROLE_HOME, safeNext, type Role } from "./routing";
-import { SetupBadge } from "./ui";
+import { AccountProfile } from "./AccountProfile";
 
 const OperationsView = lazy(() =>
   import("./Operations").then((module) => ({ default: module.OperationsView })),
@@ -114,77 +114,9 @@ export function RegistrationStatusPage() {
 
 export function ProfilePage() {
   const { user } = useAuth();
+  const { language } = useShell();
   if (!user) return null;
-  if (user.role === "CANDIDATE") return <CandidateProfile user={user} />;
-  if (user.role === "POLLING_AGENT") {
-    return (
-      <section className="agent-vote-page" aria-labelledby="agent-profile-title">
-        <header className="agent-vote-intro">
-          <p className="agent-vote-kicker">Account</p>
-          <h1 id="agent-profile-title">Agent profile</h1>
-          <p>Signed-in identity from the server session. Candidate and station assignment appear on the vote form.</p>
-        </header>
-        <dl className="agent-profile-facts">
-          <div>
-            <dt>Agent name</dt>
-            <dd>{user.fullName}</dd>
-          </div>
-          <div>
-            <dt>Political party</dt>
-            <dd>{user.organizationName || "—"}</dd>
-          </div>
-          <div>
-            <dt>Email</dt>
-            <dd>{user.email}</dd>
-          </div>
-          {user.username ? (
-            <div>
-              <dt>Username</dt>
-              <dd>{user.username}</dd>
-            </div>
-          ) : null}
-          <div>
-            <dt>Role</dt>
-            <dd>Polling agent</dd>
-          </div>
-          <div>
-            <dt>Account status</dt>
-            <dd>{user.status}</dd>
-          </div>
-        </dl>
-        <Link className="button secondary" to="/agent/submit-votes">
-          Back to vote submission
-        </Link>
-      </section>
-    );
-  }
-  const roleLabel = user.role === "SUPER_ADMIN" ? "Super Admin" : "Party Admin";
-  const statusLabel = user.status === "ACTIVE" ? "Active" : user.status === "INVITED" ? "Pending setup" : user.status === "SUSPENDED" ? "Suspended" : user.status === "DEACTIVATED" ? "Deactivated" : user.status;
-  const statusTone = user.status === "ACTIVE" ? "green" : user.status === "INVITED" ? "amber" : user.status === "SUSPENDED" || user.status === "DEACTIVATED" ? "red" : "gray";
-  return (
-    <section className="ops-panel sa-portal account-profile" aria-labelledby="account-profile-title">
-      <div className="sa-portal-head">
-        <div>
-          <h2 id="account-profile-title">Profile</h2>
-          <p>This is the account you are signed in with. Change the password from the account menu.</p>
-        </div>
-      </div>
-      <div className="account-profile-body">
-        <div className="account-profile-identity">
-          <strong>{user.fullName}</strong>
-          <span>{user.email}</span>
-          <div className="account-profile-badges">
-            <SetupBadge tone="gray">{roleLabel}</SetupBadge>
-            <SetupBadge tone={statusTone}>{statusLabel}</SetupBadge>
-          </div>
-          <p>
-            <span>Organization</span>
-            {user.organizationName || "Platform"}
-          </p>
-        </div>
-      </div>
-    </section>
-  );
+  return <AccountProfile user={user} language={language} />;
 }
 
 type PortalMode =

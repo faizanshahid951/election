@@ -1023,7 +1023,7 @@ export class AuthService {
       accessToken: tokens.accessToken,
       refreshToken: tokens.refreshToken,
       session: sessionDeadlines({ sessionStartedAt: now, lastUserActivityAt: now }),
-      user: this.publicUser(user),
+      user: this.publicUser({ ...user, lastLoginAt: now }),
     };
   }
 
@@ -1036,6 +1036,8 @@ export class AuthService {
     status: AccountStatus;
     organizationId: string | null;
     organization?: { name: string; code?: string | null } | null;
+    phone?: string | null;
+    lastLoginAt?: Date | string | null;
     candidateProfile: { id: string; assignedContestId: string | null; electoralSymbol: string | null } | null;
   }) {
     return {
@@ -1049,6 +1051,8 @@ export class AuthService {
       organizationId: user.organizationId,
       organizationName: user.organization?.name || null,
       organizationCode: user.organization?.code || null,
+      phone: user.phone || null,
+      lastLoginAt: user.lastLoginAt ? new Date(user.lastLoginAt).toISOString() : null,
       candidateProfile: user.candidateProfile
         ? {
             id: user.candidateProfile.id,

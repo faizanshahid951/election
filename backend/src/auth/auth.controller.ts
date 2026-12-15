@@ -201,6 +201,8 @@ export class AuthController {
       role: user.role,
       status: user.status,
       mustChangePassword: Boolean(user.mustChangePassword || user.setupOnly),
+      phone: user.phone || null,
+      lastLoginAt: user.lastLoginAt ? new Date(user.lastLoginAt).toISOString() : null,
       organizationId: user.organizationId,
       organization: user.organization
         ? {
