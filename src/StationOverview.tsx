@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { useShell } from "./AppShell";
 import { formatTileMargin } from "./candidateOverviewMath";
+import { FinalMark } from "./FinalMark";
 import { stationCandidatePlace, stationSort, type TileKind } from "./stationTiles";
 
 export type StationContest = {
@@ -24,6 +25,7 @@ type LoadedStation = {
   share: string | null;
   color: string;
   ink: string;
+  countingFinal: boolean;
 };
 
 type RawStation = {
@@ -32,6 +34,7 @@ type RawStation = {
   stationName?: string;
   name?: string;
   verificationStatus?: string | null;
+  countingFinal?: boolean;
   contestants?: { votes?: number | null; isOwn?: boolean }[];
 };
 
@@ -63,6 +66,7 @@ const COPY = {
     margin: "Margin",
     share: "Vote share",
     rank: "Rank",
+    countingFinal: "Counting completed",
   },
   UR: {
     title: "پولنگ اسٹیشن",
@@ -75,6 +79,7 @@ const COPY = {
     margin: "فرق",
     share: "ووٹ شیئر",
     rank: "درجہ",
+    countingFinal: "گنتی مکمل",
   },
 };
 
@@ -120,6 +125,7 @@ function mergeStations(contest: StationContest, party: RawStation[], comparison:
         share: place.share,
         color: tone.color,
         ink: tone.ink,
+        countingFinal: reported?.countingFinal === true,
       };
     })
     .sort((left, right) => stationSort(left.stationNumber, right.stationNumber));
@@ -349,9 +355,9 @@ export function StationOverview({
                 <button
                   key={station.pollingStationId}
                   type="button"
-                  className={`station-mini${(station.rank || "").length > 4 ? " is-compact" : ""}`}
+                  className={`station-mini${(station.rank || "").length > 4 ? " is-compact" : ""}${station.countingFinal ? " is-final" : ""}`}
                   style={{ background: station.color, color: station.ink }}
-                  aria-label={`${station.code}, ${station.stationNumber}, ${station.rank}, ${formatTileMargin(station.margin, station.standing)}`}
+                  aria-label={`${station.code}, ${station.stationNumber}, ${station.rank}, ${formatTileMargin(station.margin, station.standing)}${station.countingFinal ? `, ${text.countingFinal}` : ""}`}
                   onMouseEnter={(event) => showTip(station, event.currentTarget)}
                   onMouseLeave={() => setTip(null)}
                   onFocus={(event) => showTip(station, event.currentTarget)}
@@ -361,6 +367,7 @@ export function StationOverview({
                   <span>{station.stationNumber || "—"}</span>
                   <strong>{station.rank}</strong>
                   <small>{formatTileMargin(station.margin, station.standing)}</small>
+                  {station.countingFinal ? <FinalMark /> : null}
                 </button>
               ))}
             </div>
@@ -375,6 +382,7 @@ export function StationOverview({
           <span>{text.margin}: {formatTileMargin(tip.station.margin, tip.station.standing)}</span>
           <span>{text.votes}: {tip.station.votes === null ? "—" : tip.station.votes.toLocaleString("en-US")}</span>
           <span>{text.share}: {tip.station.share || "—"}</span>
+          {tip.station.countingFinal ? <span>{text.countingFinal}</span> : null}
         </div>
       ) : null}
     </section>

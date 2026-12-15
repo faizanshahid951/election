@@ -9,6 +9,8 @@ import { defaultPartyElectionId, resolvePartyOverviewElection } from "./partyEle
 import { readOverviewMemory, writeOverviewMemory } from "./overviewMemory";
 import { CountUpStrong } from "./overviewCountUp";
 import { stationSort } from "./stationTiles";
+import { constituencyCountingIsFinal } from "./countingFinal";
+import { FinalMark } from "./FinalMark";
 
 export type ComparisonRow = {
   contestId: string;
@@ -60,6 +62,7 @@ export type PartyRow = {
   unassignedStations?: number;
   countingInProgressStations?: number;
   countingCompletedStations?: number;
+  countingFinalizedStations?: number;
   form45Stations?: number;
   verifiedStations?: number;
 };
@@ -95,6 +98,7 @@ type HalqaTile = {
   unassignedStations: number;
   countingInProgressStations: number;
   countingCompletedStations: number;
+  countingFinalizedStations: number;
   form45Stations: number;
   verifiedStations: number;
   comparison: ComparisonRow | null;
@@ -245,6 +249,7 @@ function buildTile(party?: PartyRow, comparison?: ComparisonRow): HalqaTile | nu
     unassignedStations: party?.unassignedStations ?? 0,
     countingInProgressStations: party?.countingInProgressStations ?? 0,
     countingCompletedStations: party?.countingCompletedStations ?? 0,
+    countingFinalizedStations: party?.countingFinalizedStations ?? 0,
     form45Stations: party?.form45Stations ?? 0,
     verifiedStations: party?.verifiedStations ?? 0,
     comparison: comparison || null,
@@ -363,6 +368,7 @@ const TEXT = {
     tied: "Equal",
     waiting: "Waiting",
     disputed: "Disputed",
+    countingFinal: "Counting completed",
     constituencies: "Constituencies",
     search: "Search halqa",
     candidate: "Candidate",
@@ -465,6 +471,7 @@ const TEXT = {
     tied: "برابر",
     waiting: "انتظار",
     disputed: "متنازع",
+    countingFinal: "گنتی مکمل",
     constituencies: "حلقے",
     search: "حلقہ تلاش کریں",
     candidate: "امیدوار",
@@ -844,22 +851,26 @@ export function PartyHalqaMap({
                     <section key={group.id}>
                       <h3>{group.heading} <span>{group.rows.length}</span></h3>
                       <div className="party-command-tiles">
-                        {group.rows.map((row) => (
+                        {group.rows.map((row) => {
+                          const countingFinal = constituencyCountingIsFinal(row.countingFinalizedStations, row.party?.totalStations ?? row.totalStations ?? 0);
+                          return (
                           <div key={row.contestId} className="party-command-seat">
                             <button
                               type="button"
-                              className={`party-command-tile ${standingFilter && row.state !== standingFilter ? "is-dimmed" : ""}`}
+                              className={`party-command-tile ${standingFilter && row.state !== standingFilter ? "is-dimmed" : ""} ${countingFinal ? "is-final" : ""}`}
                               style={{ background: TILE[performanceStanding(row.state, row.position)].color, color: TILE[performanceStanding(row.state, row.position)].ink }}
-                              aria-label={`${row.code}, ${row.candidateName || text.candidate}, ${row.position}, ${formatTileMargin(row.margin, row.state)}, ${countLabel(row.ownVotes)} ${text.votesCount}`}
+                              aria-label={`${row.code}, ${row.candidateName || text.candidate}, ${row.position}, ${formatTileMargin(row.margin, row.state)}, ${countLabel(row.ownVotes)} ${text.votesCount}${countingFinal ? `, ${text.countingFinal}` : ""}`}
                               onClick={() => openHalqa(`/party-admin/dashboard/contests/${row.contestId}`)}
                             >
                               <span>{row.code}</span>
                               <strong>{row.position}</strong>
                               <small>{formatTileMargin(row.margin, row.state)}</small>
+                              {countingFinal ? <FinalMark /> : null}
                             </button>
                             <p className="party-command-candidate" title={row.candidateName || undefined}>{row.candidateName || "—"}</p>
                           </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </section>
                   ))}
@@ -869,6 +880,7 @@ export function PartyHalqaMap({
                 {(["ahead", "behind", "tied", "waiting", "disputed"] as StandingState[]).map((state) => (
                   <p key={state}><i style={{ background: TILE[state].color }} />{TILE[state].mark} {text[state]}</p>
                 ))}
+                <p><FinalMark /> — {text.countingFinal}</p>
               </div>
             </div>
           </section>

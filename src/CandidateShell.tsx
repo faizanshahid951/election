@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Icon } from "./Icon";
 import { API_BASE } from "./api";
+import { ConnectionStatus, type LinkState } from "./ConnectionStatus";
 import { CandidateContestProvider, useCandidateContest } from "./candidateContest";
 import { NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
@@ -12,16 +13,18 @@ function CandidateFrame({
   toast,
   notify,
   signOut,
+  language,
 }: {
   user: AuthUser;
   toast: string;
   notify: (message: string) => void;
   signOut: () => Promise<void>;
+  language: "EN" | "UR";
 }) {
   const location = useLocation();
   const { drawerOpen, collapsed, expanded, menuRef: navButtonRef, closeDrawer, toggleSidebar } = useAppSidebar(location.pathname);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [connection, setConnection] = useState<"unknown" | "live" | "offline">("unknown");
+  const [link, setLink] = useState<LinkState>("up");
   const menuRef = useRef<HTMLDivElement>(null);
   const items = NAV_BY_ROLE.CANDIDATE;
   const role = user.role as Role;
@@ -33,13 +36,18 @@ function CandidateFrame({
 
   useEffect(() => {
     let cancelled = false;
+    let down = false;
     const ping = async () => {
+      if (down) setLink("reconnecting");
       try {
         const res = await fetch(`${API_BASE}/health/ready`);
         const data = res.ok ? await res.json().catch(() => null) : null;
-        if (!cancelled) setConnection(res.ok && data?.status === "ok" ? "live" : "offline");
+        const ok = Boolean(res.ok && data?.status === "ok");
+        down = !ok;
+        if (!cancelled) setLink(ok ? "up" : "down");
       } catch {
-        if (!cancelled) setConnection("offline");
+        down = true;
+        if (!cancelled) setLink("down");
       }
     };
     void ping();
@@ -115,17 +123,7 @@ function CandidateFrame({
             </Link>
           </div>
           <div className="topbar-actions">
-            {connection === "live" ? (
-              <div className="cand-live is-live" role="status">
-                <span className="pulse" />
-                <span>Live</span>
-              </div>
-            ) : connection === "offline" ? (
-              <div className="cand-live is-offline" role="status">
-                <span className="pulse" />
-                <span>Offline</span>
-              </div>
-            ) : null}
+            <ConnectionStatus state={link} language={language} />
             <div className="candidate-account" ref={menuRef}>
               <button
                 type="button"
@@ -185,6 +183,7 @@ export function CandidateShell(props: {
   toast: string;
   notify: (message: string) => void;
   signOut: () => Promise<void>;
+  language: "EN" | "UR";
 }) {
   return (
     <CandidateContestProvider userId={props.user.id} assignedContestId={props.user.candidateProfile?.assignedContestId}>

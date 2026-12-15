@@ -1035,7 +1035,7 @@ export class AuthService {
     role: UserRole;
     status: AccountStatus;
     organizationId: string | null;
-    organization?: { name: string } | null;
+    organization?: { name: string; code?: string | null } | null;
     candidateProfile: { id: string; assignedContestId: string | null; electoralSymbol: string | null } | null;
   }) {
     return {
@@ -1048,6 +1048,7 @@ export class AuthService {
       mustChangePassword: false,
       organizationId: user.organizationId,
       organizationName: user.organization?.name || null,
+      organizationCode: user.organization?.code || null,
       candidateProfile: user.candidateProfile
         ? {
             id: user.candidateProfile.id,

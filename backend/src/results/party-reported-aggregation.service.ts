@@ -13,6 +13,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { assertRegisteredContest, registeredContestIds } from '../common/candidate-contest-access';
 import { PARTY_REPORTED_LABEL, PARTY_REPORTED_LATEST } from './report-kind';
 import { constituencyTile, voteSummary } from './tile-standing';
+import { stationCountingIsFinal } from './counting-final';
 
 @Injectable()
 export class PartyReportedAggregationService {
@@ -62,6 +63,7 @@ export class PartyReportedAggregationService {
       unassignedStations: detail.unassignedStations,
       countingInProgressStations: detail.countingInProgressStations,
       countingCompletedStations: detail.countingCompletedStations,
+      countingFinalizedStations: detail.countingFinalizedStations,
       form45Stations: detail.form45Stations,
       verifiedStations: detail.verifiedStations,
       stations: detail.stations,
@@ -127,6 +129,7 @@ export class PartyReportedAggregationService {
         unassignedStations: detail.unassignedStations,
         countingInProgressStations: detail.countingInProgressStations,
         countingCompletedStations: detail.countingCompletedStations,
+      countingFinalizedStations: detail.countingFinalizedStations,
         reportingPercent: detail.reportingPercent,
         tileStanding: detail.tile.standing,
         tilePercentage: detail.tile.percentage,
@@ -190,6 +193,7 @@ export class PartyReportedAggregationService {
         unassignedStations: detail.unassignedStations,
         countingInProgressStations: detail.countingInProgressStations,
         countingCompletedStations: detail.countingCompletedStations,
+      countingFinalizedStations: detail.countingFinalizedStations,
         reportingPercent: detail.reportingPercent,
         lastUpdated: detail.lastUpdated,
         tileStanding: detail.tile.standing,
@@ -347,6 +351,7 @@ export class PartyReportedAggregationService {
           pollingStationId: true,
           evidenceStatus: true,
           verificationStatus: true,
+          numericalStatus: true,
           evidenceFiles: { select: { id: true, createdAt: true } },
           voteEntries: { select: { contestCandidateId: true, votesReceived: true } },
         },
@@ -408,6 +413,11 @@ export class PartyReportedAggregationService {
       const stationFiles = evidenceFilesByStation.get(link.pollingStationId) || [];
       const evidenceAttached = evidenceByStation.get(link.pollingStationId);
       const verificationStatus = final?.verificationStatus ?? submission?.verificationStatus ?? null;
+      const countingFinal = stationCountingIsFinal({
+        countingStatus,
+        hasAcceptedFinalResult: Boolean(final && final.voteEntries.length > 0),
+        finalNumericalStatus: final?.numericalStatus,
+      });
       const finalContestants = (final?.voteEntries || []).reduce<{ contestantId: string; name: string; party: string; symbol: string; votes: number; isOwn: boolean }[]>((rows, entry) => {
         if (!entry.contestCandidateId || rows.some((row) => row.contestantId === entry.contestCandidateId)) return rows;
         const candidate = candidateById.get(entry.contestCandidateId);
@@ -438,6 +448,7 @@ export class PartyReportedAggregationService {
           form45EvidenceStatus: evidenceAttached ? 'Form-45 Attached' : 'Form-45 Pending',
           countingStatus,
           countingStatusLabel: countingLabel(countingStatus),
+          countingFinal,
           verificationStatus,
           verificationStatusLabel: verificationStatus ? verificationLabel(verificationStatus) : null,
           submittedAt: null as string | null,
@@ -486,6 +497,7 @@ export class PartyReportedAggregationService {
         form45EvidenceStatus: evidenceAttached ? 'Form-45 Attached' : 'Form-45 Pending',
         countingStatus,
         countingStatusLabel: countingLabel(countingStatus),
+        countingFinal,
         verificationStatus,
         verificationStatusLabel: verificationLabel(verificationStatus),
         submittedAt: submission.submissionTime.toISOString(),
@@ -505,6 +517,7 @@ export class PartyReportedAggregationService {
     const assignedStations = stations.filter((row) => row.assignedAgent).length;
     const countingInProgressStations = stations.filter((row) => row.countingStatus === CountingStatus.IN_PROGRESS).length;
     const countingCompletedStations = stations.filter((row) => row.countingStatus === CountingStatus.COMPLETED).length;
+    const countingFinalizedStations = stations.filter((row) => row.countingFinal).length;
     const form45Stations = stations.filter((row) => row.form45EvidenceStatus === 'Form-45 Attached').length;
     const verifiedStations = stations.filter((row) => row.verificationStatus === VerificationStatus.VERIFIED).length;
     const tileStations = stations
@@ -603,6 +616,7 @@ export class PartyReportedAggregationService {
       unassignedStations: stations.length - assignedStations,
       countingInProgressStations,
       countingCompletedStations,
+      countingFinalizedStations,
       form45Stations,
       verifiedStations,
       tile,

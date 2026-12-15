@@ -8,6 +8,7 @@ export interface AuthUser {
   mustChangePassword?: boolean;
   organizationId?: string | null;
   organizationName?: string | null;
+  organizationCode?: string | null;
   candidateProfile?: {
     id: string;
     assignedContestId?: string | null;
@@ -166,6 +167,7 @@ async function publishSharedAccount() {
   const next: AuthUser = {
     ...me,
     organizationName: me.organization?.name ?? me.organizationName ?? null,
+    organizationCode: me.organization?.code ?? me.organizationCode ?? null,
     mustChangePassword: Boolean(me.mustChangePassword),
   };
   authStorage.setUser(next);

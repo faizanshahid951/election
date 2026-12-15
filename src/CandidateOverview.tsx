@@ -3,6 +3,8 @@ import { useNavigate } from "react-router-dom";
 import { api } from "./api";
 import { useShell } from "./AppShell";
 import { formatTileMargin, groupHalqas, liveVoteTotals, overviewTotals, shareOfRegisteredVoters, type HalqaStanding } from "./candidateOverviewMath";
+import { constituencyCountingIsFinal } from "./countingFinal";
+import { FinalMark } from "./FinalMark";
 import { Icon } from "./Icon";
 import { watchContests } from "./liveResults";
 import { StationOverview } from "./StationOverview";
@@ -26,6 +28,7 @@ type OverviewRow = {
   candidateName: string;
   stationsReported: number;
   totalStations: number;
+  countingFinalizedStations?: number;
   assignedStations?: number;
   ownVotes?: number | null;
   totalReportedVotes?: number | null;
@@ -135,6 +138,7 @@ const TEXT = {
     tied: "Equal",
     waiting: "Waiting",
     disputed: "Disputed",
+    countingFinal: "Counting completed",
     search: "Search halqa",
     legend: "Standing legend",
     noMatch: "No halqas match this search.",
@@ -194,6 +198,7 @@ const TEXT = {
     tied: "برابر",
     waiting: "انتظار",
     disputed: "متنازع",
+    countingFinal: "گنتی مکمل",
     search: "حلقہ تلاش کریں",
     legend: "رنگوں کی وضاحت",
     noMatch: "اس تلاش سے کوئی حلقہ نہیں ملا۔",
@@ -412,18 +417,20 @@ export function CandidateOverview() {
                       const rank = row.tileRank || "—";
                       const margin = formatTileMargin(row.margin, state);
                       const votes = row.ownVotes === null || row.ownVotes === undefined ? "—" : row.ownVotes.toLocaleString("en-US");
+                      const countingFinal = constituencyCountingIsFinal(row.countingFinalizedStations ?? 0, row.totalStations);
                       return (
                         <button
                           key={row.contestId}
                           type="button"
-                          className={`cand-halqa-tile ${rank.length > 4 ? "is-compact" : ""} ${standingFilter && state !== standingFilter ? "is-dimmed" : ""}`}
+                          className={`cand-halqa-tile ${rank.length > 4 ? "is-compact" : ""} ${standingFilter && state !== standingFilter ? "is-dimmed" : ""} ${countingFinal ? "is-final" : ""}`}
                           style={{ background: TILE[state].color, color: TILE[state].ink }}
-                          aria-label={`${row.constituencyCode}, ${rank}, ${margin}, ${votes} ${text.votesCount}`}
+                          aria-label={`${row.constituencyCode}, ${rank}, ${margin}, ${votes} ${text.votesCount}${countingFinal ? `, ${text.countingFinal}` : ""}`}
                           onClick={() => openHalqa(`/candidate/dashboard/contests/${row.contestId}`)}
                         >
                           <span>{row.constituencyCode}</span>
                           <strong>{rank}</strong>
                           <small>{margin}</small>
+                          {countingFinal ? <FinalMark /> : null}
                         </button>
                       );
                     })}
@@ -436,6 +443,7 @@ export function CandidateOverview() {
             {(["ahead", "behind", "tied", "waiting", "disputed"] as StandingState[]).map((state) => (
               <p key={state}><i style={{ background: TILE[state].color }} />{TILE[state].mark} {text[state]}</p>
             ))}
+            <p><FinalMark /> — {text.countingFinal}</p>
           </div>
         </div>
       </section>

@@ -1,9 +1,10 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import { Icon } from "./Icon";
 import { API_BASE, api } from "./api";
 import { watchContests } from "./liveResults";
+import { ConnectionStatus, type LinkState } from "./ConnectionStatus";
 import { CandidateShell } from "./CandidateShell";
 import { NAV_BY_ROLE, ROLE_HOME, profilePath } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
@@ -15,6 +16,28 @@ export type ShellContext = {
   reloadLive: () => void;
   language: "EN" | "UR";
 };
+
+const ROLE_LABEL: Record<"EN" | "UR", Record<string, string>> = {
+  EN: {
+    SUPER_ADMIN: "Super Admin",
+    PARTY_ADMIN: "Party Admin",
+    CANDIDATE: "Candidate",
+    POLLING_AGENT: "Polling Agent",
+  },
+  UR: {
+    SUPER_ADMIN: "سپر ایڈمن",
+    PARTY_ADMIN: "پارٹی ایڈمن",
+    CANDIDATE: "امیدوار",
+    POLLING_AGENT: "پولنگ ایجنٹ",
+  },
+};
+
+function partyAbbreviation(code: string | null | undefined, name: string) {
+  const stored = code?.trim();
+  if (stored) return stored;
+  const letters = name.split(/\s+/).map((word) => word[0]).filter(Boolean).join("");
+  return (letters || name).slice(0, 4);
+}
 
 const SUPER_ADMIN_UR: Record<string, string> = {
   Workspace: "ورک اسپیس",
@@ -52,7 +75,9 @@ export function AppShell() {
   const [toast, setToast] = useState("");
   const [live, setLive] = useState<Record<string, unknown> | null>(null);
   const [liveError, setLiveError] = useState("");
-  const [agentConnected, setAgentConnected] = useState(false);
+  const [link, setLink] = useState<LinkState>("up");
+  const linkRef = useRef(link);
+  linkRef.current = link;
 
   const notify = useCallback((message: string) => {
     setToast(message);
@@ -60,18 +85,20 @@ export function AppShell() {
   }, []);
 
   useEffect(() => {
-    if (!user || user.role !== "POLLING_AGENT") {
-      setAgentConnected(false);
-      return;
-    }
+    if (!user || user.role !== "POLLING_AGENT") return;
     let cancelled = false;
+    let down = false;
     const ping = async () => {
+      if (down) setLink("reconnecting");
       try {
         const res = await fetch(`${API_BASE}/health/live`);
         const data = res.ok ? await res.json().catch(() => null) : null;
-        if (!cancelled) setAgentConnected(Boolean(res.ok && data?.status === "ok"));
+        const ok = Boolean(res.ok && data?.status === "ok");
+        down = !ok;
+        if (!cancelled) setLink(ok ? "up" : "down");
       } catch {
-        if (!cancelled) setAgentConnected(false);
+        down = true;
+        if (!cancelled) setLink("down");
       }
     };
     void ping();
@@ -90,21 +117,25 @@ export function AppShell() {
     }
     let stop = () => {};
     const load = async () => {
+      setLink((current) => (current === "down" ? "reconnecting" : current));
       try {
         const data = await api.get("/results/command-overview");
         setLive(data);
         setLiveError("");
+        setLink("up");
         const contests = (data.contests || []) as { contestId?: string }[];
         const ids = contests.map((row) => row.contestId).filter(Boolean) as string[];
         stop();
         if (user.role !== "SUPER_ADMIN" && ids.length) {
           stop = watchContests(ids, () =>
             api.get("/results/command-overview").then(setLive).catch(() => undefined),
+            setLink,
           );
         }
       } catch (err: unknown) {
         setLive(null);
         setLiveError(err instanceof Error ? err.message : user.role === "SUPER_ADMIN" ? "Setup status could not be loaded." : "Authorized results could not be loaded.");
+        setLink("down");
       }
     };
     load();
@@ -113,13 +144,15 @@ export function AppShell() {
 
   const reloadLive = useCallback(() => {
     if (!user || user.role === "POLLING_AGENT" || user.role === "CANDIDATE") return;
+    if (linkRef.current === "down") setLink("reconnecting");
     api
       .get("/results/command-overview")
       .then((data) => {
         setLive(data);
         setLiveError("");
+        setLink("up");
       })
-      .catch(() => undefined);
+      .catch(() => setLink("down"));
   }, [user]);
 
   const shellValue = useMemo(
@@ -135,7 +168,7 @@ export function AppShell() {
   if (user.role === "CANDIDATE") {
     return (
       <ShellProvider value={shellValue}>
-        <CandidateShell user={user} toast={toast} notify={notify} signOut={signOut} />
+        <CandidateShell user={user} toast={toast} notify={notify} signOut={signOut} language={language} />
       </ShellProvider>
     );
   }
@@ -156,11 +189,7 @@ export function AppShell() {
               </Link>
             </div>
             <div className="topbar-actions">
-              {agentConnected ? (
-                <div className="agent-connection" role="status" aria-label="Connected" title="Connected">
-                  <span className="pulse" />
-                </div>
-              ) : null}
+              <ConnectionStatus state={link} language={language} />
               <Link className="profile-button" to={profilePath(user.role)} title="Open profile">
                 <span className="avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
                 <span className="profile-copy">
@@ -214,14 +243,13 @@ export function AppShell() {
                 <Icon name="close" />
               </button>
             </div>
-            <div className="election-context">
-              <div className="election-context-icon">
-                <Icon name="building" size={18} />
-              </div>
+            <div className="election-context" title={`${user.organizationName || (language === "UR" ? "آپ کی پارٹی" : "Your party")}, ${ROLE_LABEL[language][user.role] || user.role}`}>
+              <span className={`election-context-mark${(user.organizationCode || "").trim().length > 4 ? " is-compact" : ""}`}>
+                {partyAbbreviation(user.organizationCode, user.organizationName || "")}
+              </span>
               <div>
-                <span>Political party</span>
-                <strong>{user.organizationName || "Your party"}</strong>
-                <small>Election filters stay on each page</small>
+                <strong>{user.organizationName || (language === "UR" ? "آپ کی پارٹی" : "Your party")}</strong>
+                <small>{ROLE_LABEL[language][user.role] || user.role}</small>
               </div>
             </div>
           </>
@@ -267,12 +295,7 @@ export function AppShell() {
             </Link>
           </div>
           <div className="topbar-actions">
-            {user.role === "SUPER_ADMIN" ? null : (
-              <div className={`connection ${liveError ? "is-offline" : live ? "is-online" : ""}`} role="status">
-                <span className="pulse" />
-                <strong>{liveError ? "Unavailable" : live ? "Connected" : "Checking"}</strong>
-              </div>
-            )}
+            <ConnectionStatus state={link} language={language} />
             <button className="language" onClick={() => setLanguage(language === "EN" ? "UR" : "EN")}>
               <span className={language === "EN" ? "active" : ""}>EN</span>
               <span className={language === "UR" ? "active" : ""}>اردو</span>

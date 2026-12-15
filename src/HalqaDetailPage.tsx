@@ -7,6 +7,7 @@ import { formatTileMargin, precisePercent } from "./candidateOverviewMath";
 import { watchContests } from "./liveResults";
 import { readHalqaScroll, writeHalqaScroll } from "./overviewMemory";
 import { stationCandidatePlace, stationSort } from "./stationTiles";
+import { FinalMark } from "./FinalMark";
 
 type Standing = "ahead" | "behind" | "tied" | "waiting" | "disputed";
 
@@ -27,6 +28,7 @@ type Station = {
   assignedAgent: string | null;
   contestants: Contestant[];
   countingStatus?: string;
+  countingFinal?: boolean;
   countingStatusLabel: string;
   form45EvidenceStatus: string;
   verificationStatus: string | null;
@@ -104,6 +106,7 @@ const TEXT = {
     equalFilter: "Equal",
     waitingFilter: "Waiting",
     disputedFilter: "Disputed",
+    countingFinal: "Counting completed",
     noMatch: "No polling stations match.",
     loading: "Loading this halqa…",
     missing: "This halqa could not be opened.",
@@ -161,6 +164,7 @@ const TEXT = {
     equalFilter: "برابر",
     waitingFilter: "انتظار",
     disputedFilter: "متنازع",
+    countingFinal: "گنتی مکمل",
     noMatch: "کوئی اسٹیشن نہیں ملا۔",
     loading: "حلقہ لوڈ ہو رہا ہے…",
     missing: "یہ حلقہ نہیں کھل سکا۔",
@@ -275,6 +279,7 @@ function asStation(row: Record<string, unknown>): Station {
       isOwn: Boolean(item.isOwn),
     })),
     countingStatus: typeof row.countingStatus === "string" ? row.countingStatus : "",
+    countingFinal: row.countingFinal === true,
     countingStatusLabel: String(row.countingStatusLabel || "—"),
     form45EvidenceStatus: String(row.form45EvidenceStatus || "—"),
     verificationStatus: (row.verificationStatus as string | null) ?? null,
@@ -585,6 +590,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
                       </button>
                     ))}
                   </div>
+                  <p className="halqa-page-final-key"><FinalMark /> — {text.countingFinal}</p>
                   <input
                     value={query}
                     placeholder={text.search}
@@ -603,14 +609,15 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
                     <button
                       key={row.station.pollingStationId}
                       type="button"
-                      className={`station-mini${row.rank.length > 4 ? " is-compact" : ""}`}
+                      className={`station-mini${row.rank.length > 4 ? " is-compact" : ""}${row.station.countingFinal ? " is-final" : ""}`}
                       style={{ background: COLOR[row.kind], color: INK[row.kind] }}
-                      aria-label={`${row.station.stationNumber} ${row.station.name}, ${row.rank}, ${formatTileMargin(row.margin, row.kind)}`}
+                      aria-label={`${row.station.stationNumber} ${row.station.name}, ${row.rank}, ${formatTileMargin(row.margin, row.kind)}${row.station.countingFinal ? `, ${text.countingFinal}` : ""}`}
                       onClick={() => openStation(row.station.pollingStationId)}
                     >
                       <span>{row.station.stationNumber || "—"}</span>
                       <strong>{row.rank}</strong>
                       <small>{formatTileMargin(row.margin, row.kind)}</small>
+                      {row.station.countingFinal ? <FinalMark /> : null}
                     </button>
                   ))}
                 </div>

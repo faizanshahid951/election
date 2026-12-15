@@ -195,54 +195,62 @@
 }
 .election-context {
   margin: 14px 12px 6px;
-  padding: 11px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 11px;
+  padding: 10px;
+  border: 0;
+  border-left: 3px solid #34B59A;
+  border-radius: 10px;
   display: flex;
-  gap: 9px;
+  gap: 10px;
   align-items: center;
   text-align: left;
-  background: rgba(255, 255, 255, 0.045);
-  color: #a9bfc6;
+  background: #162E38;
+  color: #fff;
 }
-.election-context:hover {
-  background: rgba(255, 255, 255, 0.08);
+.election-context-mark {
+  display: flex;
+  flex: 0 0 42px;
+  align-items: center;
+  justify-content: center;
+  width: 42px;
+  height: 42px;
+  padding: 0 3px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #1B4246;
+  color: #72D5BF;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
-.election-context-icon {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  display: grid;
-  place-items: center;
-  color: #62d1b3;
-  background: rgba(28, 177, 139, 0.13);
+.election-context-mark.is-compact {
+  font-size: 8px;
+  letter-spacing: 0;
 }
 .election-context > div:nth-child(2) {
   min-width: 0;
   flex: 1;
   display: flex;
   flex-direction: column;
-  white-space: nowrap;
-}
-.election-context span {
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 0.7px;
-  color: #6f929d;
+  gap: 2px;
 }
 .election-context strong {
   overflow: hidden;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.25;
   text-overflow: ellipsis;
-  color: #eaf2f4;
-  font-size: 11.5px;
-  margin: 2px 0;
+  white-space: nowrap;
 }
 .election-context small {
-  color: #7f9da6;
-  font-size: 9.5px;
-}
-.election-context > .icon {
-  transform: rotate(90deg);
+  overflow: hidden;
+  color: #8aa4ad;
+  font-size: 11px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .main-nav {
   flex: 1;
@@ -431,16 +439,24 @@
   flex-direction: column;
 }
 .connection strong {
-  color: var(--color-primary);
+  color: #9a4638;
   font-size: 12px;
   font-weight: 650;
 }
+.connection .pulse {
+  box-shadow: none;
+}
 .connection.is-offline .pulse {
   background: #c45b4a;
-  box-shadow: 0 0 0 4px #fde8e4;
 }
 .connection.is-offline strong {
   color: #9a4638;
+}
+.connection.is-reconnecting .pulse {
+  background: #c4922a;
+}
+.connection.is-reconnecting strong {
+  color: #8a6412;
 }
 .language {
   height: 31px;
@@ -2088,8 +2104,7 @@ tbody tr:hover {
   padding: 0 15px;
 }
 .is-collapsed .brand-copy,
-.is-collapsed .election-context > div:not(.election-context-icon),
-.is-collapsed .election-context > .icon,
+.is-collapsed .election-context > div:not(.election-context-mark),
 .is-collapsed .nav-item span,
 .is-collapsed .nav-item b,
 .is-collapsed .nav-section,
@@ -2098,8 +2113,9 @@ tbody tr:hover {
   display: none;
 }
 .is-collapsed .election-context {
-  margin: 14px 10px 6px;
-  padding: 8px;
+  justify-content: center;
+  margin: 12px 8px 6px;
+  padding: 4px;
 }
 .is-collapsed .nav-item {
   justify-content: center;
@@ -2180,8 +2196,7 @@ tbody tr:hover {
     pointer-events: auto;
   }
   .is-collapsed .brand-copy,
-  .is-collapsed .election-context > div:not(.election-context-icon),
-  .is-collapsed .election-context > .icon,
+  .is-collapsed .election-context > div:not(.election-context-mark),
   .is-collapsed .nav-item span,
   .is-collapsed .nav-item b,
   .is-collapsed .nav-section,
@@ -14600,6 +14615,7 @@ tbody tr:hover {
   align-items: flex-start;
 }
 .station-mini {
+  position: relative;
   display: grid;
   flex: 0 0 64px;
   grid-template-rows: 12px 20px 12px;
@@ -14646,6 +14662,46 @@ tbody tr:hover {
   z-index: 1;
   transform: translateY(-3px) scale(1.05);
   box-shadow: 0 6px 16px rgba(23, 49, 59, 0.18);
+}
+.count-final-mark {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 3px;
+  border-radius: 3px;
+  background: #183441;
+  color: #fff;
+  font-size: 7px;
+  font-weight: 750;
+  line-height: 10px;
+  letter-spacing: 0.04em;
+}
+.cand-halqa-tile.is-final,
+.party-command-tile.is-final,
+.station-mini.is-final {
+  overflow: hidden;
+  outline: 1px solid #81939D;
+  outline-offset: -1px;
+}
+.cand-halqa-tile > .count-final-mark,
+.party-command-tile > .count-final-mark,
+.station-mini > .count-final-mark {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  margin: 0;
+  padding: 0;
+  border-radius: 0 6px 6px 0;
+  font-size: 7px;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  writing-mode: vertical-rl;
+  text-orientation: upright;
+  pointer-events: none;
 }
 .station-tip {
   position: fixed;
@@ -17702,6 +17758,15 @@ main:has(> .party-report-page) {
 }
 .halqa-page-stations > header h2 {
   flex: 0 0 auto;
+}
+.halqa-page-final-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: #17313b;
+  font-size: 12px;
+  line-height: 16px;
 }
 .halqa-page-stations > header .halqa-page-filters {
   flex: 0 1 auto;

@@ -64,6 +64,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const next = {
           ...me,
           organizationName: me.organization?.name,
+          organizationCode: me.organization?.code ?? null,
           mustChangePassword: Boolean(me.mustChangePassword),
         };
         clearOtherAgentDrafts(next.id);

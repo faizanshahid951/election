@@ -6,7 +6,9 @@ function socketOptions(token: string) {
   return { url: window.location.origin, path: `${API_BASE}/socket.io`, token };
 }
 
-export function watchContests(contestIds: string[], refresh: () => void) {
+export type LiveLink = "up" | "down" | "reconnecting";
+
+export function watchContests(contestIds: string[], refresh: () => void, onLink?: (state: LiveLink) => void) {
   const token = authStorage.getToken();
   if (!token || !contestIds.length) return () => {};
   const target = socketOptions(token);
@@ -28,7 +30,19 @@ export function watchContests(contestIds: string[], refresh: () => void) {
     socket.disconnect();
     socket.connect();
   };
-  socket.on("connect", join);
+  let opened = false;
+  socket.on("connect", () => {
+    opened = true;
+    join();
+    onLink?.("up");
+  });
+  socket.on("disconnect", (reason) => {
+    if (!opened || reason === "io client disconnect") return;
+    onLink?.(reason === "io server disconnect" ? "down" : "reconnecting");
+  });
+  socket.io.on("reconnect_attempt", () => {
+    if (opened) onLink?.("reconnecting");
+  });
   socket.on("result.accepted", bounce);
   socket.on("result.corrected", bounce);
   socket.on("result.evidence_updated", bounce);
