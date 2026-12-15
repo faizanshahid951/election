@@ -1,0 +1,201 @@
+constituency_code,station_number,station_name,station_type,male_registered_voters,female_registered_voters,total_registered_voters,source_filename,source_page,record_origin,notes
+NA-104,1,"Government Girls High School, Sidhu Pura (Male)-I",Male,2415,0,2415,NA-104.pdf,3,FORM28,Selected from the official Form-28. Area rows matched the printed station total. This is not the full constituency voter roll.
+NA-104,9,"Primary School, Akbar Abad (Male)-1",Male,2043,0,2043,NA-104.pdf,5,FORM28,Selected from the official Form-28. Area rows matched the printed station total. This is not the full constituency voter roll.
+NA-104,11,"Primary School, Akbar Abad (Male) II",Male,1242,0,1242,NA-104.pdf,6,FORM28,Selected from the official Form-28. Area rows matched the printed station total. This is not the full constituency voter roll.
+NA-104,15,Sidhupura (Male)-I,Male,1330,0,1330,NA-104.pdf,7,FORM28,Selected from the official Form-28. Area rows matched the printed station total. This is not the full constituency voter roll.
+NA-104,29,SAEED ABAD (Male)-I,Male,1118,0,1118,NA-104.pdf,9,FORM28,Selected from the official Form-28. Area rows matched the printed station total. This is not the full constituency voter roll.
+NA-104,33,"School, Near Grave Yard, Faiz Abad (Female)-I",Female,0,1311,1311,NA-104.pdf,10,FORM28,Selected from the official Form-28. Area rows matched the printed station total. This is not the full constituency voter roll.
+NA-104,49,"Colony, Street No. 7 Fsd",Male,806,0,806,NA-104.pdf,13,FORM28,Selected from the official Form-28. Area rows matched the printed station total. This is not the full constituency voter roll.
+NA-104,52,"Usman Ghani, Kashmir Road. (Female)-1",Female,0,1739,1739,NA-104.pdf,14,FORM28,Selected from the official Form-28. Area rows matched the printed station total. This is not the full constituency voter roll.
+NA-104,53,"Usman Ghani, Kashmir road. (Male)-II",Male,1980,0,1980,NA-104.pdf,14,FORM28,Selected from the official Form-28. Area rows matched the printed station total. This is not the full constituency voter roll.
+NA-104,54,"Usman Ghani, Kashmir Road. (Female)-II",Female,0,1642,1642,NA-104.pdf,14,FORM28,Selected from the official Form-28. Area rows matched the printed station total. This is not the full constituency voter roll.
+NA-105,1,"Government Boys High School, Gojra",Male,1428,0,1428,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-105,2,"Government Girls High School, Rajana",Female,0,1525,1525,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-105,3,"Government Primary School, Pir Mahal",Combined,1082,540,1622,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-105,4,"Government Boys Primary School, Kamalia",Male,1719,0,1719,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-105,5,"Government Girls Primary School, Chuttiana",Female,0,1816,1816,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-105,6,"Basic Health Unit, Mongi Bangla",Combined,494,439,933,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-105,7,"Government Middle School, Chak 302 GB",Male,1030,0,1030,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-105,8,"Government Girls Middle School, Chak 333 GB",Female,0,1127,1127,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-105,9,"Union Council Office, Nawan Lahore",Male,1224,0,1224,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-105,10,"Town Hall, Chak 344 GB",Combined,399,922,1321,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-60,1,"Government Boys High School, Sanghoi",Male,1127,0,1127,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-60,2,"Government Girls High School, Domeli",Female,0,1224,1224,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-60,3,"Government Primary School, Pind Dadan Khan",Combined,748,573,1321,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-60,4,"Government Boys Primary School, Sohawa",Male,1418,0,1418,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-60,5,"Government Girls Primary School, Dina",Female,0,1515,1515,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-60,6,"Basic Health Unit, Kala Gujran",Combined,1144,468,1612,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-60,7,"Government Middle School, Rohtas",Male,1709,0,1709,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-60,8,"Government Girls Middle School, Tahlianwala",Female,0,1806,1806,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-60,9,"Union Council Office, Chak Daulat",Male,923,0,923,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-60,10,"Town Hall, Jalalpur Sharif",Combined,400,620,1020,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-06,1,"Government Boys High School, Ghora Gali",Male,1654,0,1654,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-06,2,"Government Girls High School, Bhurban",Female,0,1751,1751,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-06,3,"Government Primary School, Phagwari",Combined,324,544,868,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-06,4,"Government Boys Primary School, Ausia",Male,965,0,965,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-06,5,"Government Girls Primary School, Charrapani",Female,0,1062,1062,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-06,6,"Basic Health Unit, Tret",Combined,412,540,952,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-06,7,"Government Middle School, Lower Topa",Male,1049,0,1049,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-06,8,"Government Girls Middle School, Darya Gali",Female,0,1146,1146,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-06,9,"Union Council Office, Numbal",Male,1243,0,1243,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-06,10,"Town Hall, Sehr Bagla",Combined,800,540,1340,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-10,1,"Government Boys High School, Dhoke Kala Khan",Male,1499,0,1499,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-10,2,"Government Girls High School, Saddar",Female,0,1596,1596,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-10,3,"Government Primary School, Westridge",Combined,496,1197,1693,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-10,4,"Government Boys Primary School, Pirwadhai",Male,1790,0,1790,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-10,5,"Government Girls Primary School, Tench Bhatta",Female,0,907,907,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-10,6,"Basic Health Unit, Dhoke Ratta",Combined,436,568,1004,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-10,7,"Government Middle School, Morgah",Male,894,0,894,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-10,8,"Government Girls Middle School, Adiala",Female,0,991,991,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-10,9,"Union Council Office, Chaklala",Male,1088,0,1088,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PP-10,10,"Town Hall, Khanna",Combined,645,540,1185,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-193,1,"Government Boys High School, Lakhi",Male,1645,0,1645,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-193,2,"Government Girls High School, Garhi Yasin",Female,0,1742,1742,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-193,3,"Government Primary School, Khanpur",Combined,1299,540,1839,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-193,4,"Government Boys Primary School, Rustam",Male,956,0,956,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-193,5,"Government Girls Primary School, Bhirkan",Female,0,1053,1053,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-193,6,"Basic Health Unit, Humayun",Combined,570,580,1150,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-193,7,"Government Middle School, Lodra",Male,1247,0,1247,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-193,8,"Government Girls Middle School, Sultan Kot",Female,0,1344,1344,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-193,9,"Union Council Office, Chak",Male,1441,0,1441,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-193,10,"Town Hall, Dakhan",Combined,1080,458,1538,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-195,1,"Government Boys High School, Bakrani",Male,1707,0,1707,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-195,2,"Government Girls High School, Dokri",Female,0,1804,1804,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-195,3,"Government Primary School, Ratodero",Combined,518,403,921,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-195,4,"Government Boys Primary School, Naudero",Male,1018,0,1018,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-195,5,"Government Girls Primary School, Mahotta",Female,0,1115,1115,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-195,6,"Basic Health Unit, Arija",Combined,508,704,1212,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-195,7,"Government Middle School, Agani",Male,1309,0,1309,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-195,8,"Government Girls Middle School, Badeh",Female,0,1406,1406,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-195,9,"Union Council Office, Rasheed Wagan",Male,1503,0,1503,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-195,10,"Town Hall, Waris Dino Machhi",Combined,1080,520,1600,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-196,1,"Government Boys High School, Kamber",Male,1738,0,1738,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-196,2,"Government Girls High School, Warah",Female,0,1835,1835,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-196,3,"Government Primary School, Miro Khan",Combined,456,496,952,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-196,4,"Government Boys Primary School, Nasirabad",Male,1049,0,1049,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-196,5,"Government Girls Primary School, Qubo Saeed Khan",Female,0,1146,1146,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-196,6,"Basic Health Unit, Gaji Khuhawar",Combined,477,766,1243,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-196,7,"Government Middle School, Behram",Male,1340,0,1340,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-196,8,"Government Girls Middle School, Acha",Female,0,1437,1437,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-196,9,"Union Council Office, Dost Ali",Male,1534,0,1534,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-196,10,"Town Hall, Ber",Combined,1080,551,1631,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-03,1,"Government Boys High School, Thul",Male,1654,0,1654,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-03,2,"Government Girls High School, Garhi Khairo",Female,0,1751,1751,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-03,3,"Government Primary School, Mubarakpur",Combined,324,544,868,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-03,4,"Government Boys Primary School, Joungal",Male,965,0,965,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-03,5,"Government Girls Primary School, Dilmurad",Female,0,1062,1062,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-03,6,"Basic Health Unit, Sher Wah",Combined,412,540,952,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-03,7,"Government Middle School, Misri",Male,1049,0,1049,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-03,8,"Government Girls Middle School, Rind Wahi",Female,0,1146,1146,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-03,9,"Union Council Office, Karim Bux",Male,1243,0,1243,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-03,10,"Town Hall, Allahabad",Combined,800,540,1340,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-04,1,"Government Boys High School, Kandhkot",Male,1685,0,1685,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-04,2,"Government Girls High School, Tangwani",Female,0,1782,1782,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-04,3,"Government Primary School, Ghouspur",Combined,576,323,899,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-04,4,"Government Boys Primary School, Buxapur",Male,996,0,996,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-04,5,"Government Girls Primary School, Khewali",Female,0,886,886,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-04,6,"Basic Health Unit, Gublo",Combined,443,540,983,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-04,7,"Government Middle School, Sodhi",Male,1080,0,1080,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-04,8,"Government Girls Middle School, Dari",Female,0,1177,1177,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-04,9,"Union Council Office, Badani",Male,1274,0,1274,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PS-04,10,"Town Hall, Haibat",Combined,831,540,1371,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-24,1,"Government Boys High School, Tangi",Male,1127,0,1127,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-24,2,"Government Girls High School, Shabqadar",Female,0,1224,1224,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-24,3,"Government Primary School, Umerzai",Combined,748,573,1321,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-24,4,"Government Boys Primary School, Turangzai",Male,1418,0,1418,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-24,5,"Government Girls Primary School, Rajjar",Female,0,1515,1515,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-24,6,"Basic Health Unit, Prang",Combined,1144,468,1612,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-24,7,"Government Middle School, Utmanzai",Male,1709,0,1709,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-24,8,"Government Girls Middle School, Dosehra",Female,0,1806,1806,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-24,9,"Union Council Office, Mandani",Male,923,0,923,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-24,10,"Town Hall, Kangra",Combined,400,620,1020,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-26,1,"Government Boys High School, Ghalanai",Male,1189,0,1189,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-26,2,"Government Girls High School, Ekka Ghund",Female,0,1286,1286,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-26,3,"Government Primary School, Pindialai",Combined,747,636,1383,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-26,4,"Government Boys Primary School, Lakaro",Male,1480,0,1480,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-26,5,"Government Girls Primary School, Baizai",Female,0,1577,1577,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-26,6,"Basic Health Unit, Safi",Combined,648,1026,1674,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-26,7,"Government Middle School, Halimzai",Male,1771,0,1771,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-26,8,"Government Girls Middle School, Pandiali",Female,0,888,888,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-26,9,"Union Council Office, Yousaf Khel",Male,985,0,985,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-26,10,"Town Hall, Danish Kol",Combined,335,540,875,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-100,1,"Government Boys High School, Domel",Male,1645,0,1645,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-100,2,"Government Girls High School, Kakki",Female,0,1742,1742,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-100,3,"Government Primary School, Bazar Ahmad Khan",Combined,1299,540,1839,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-100,4,"Government Boys Primary School, Mandan",Male,956,0,956,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-100,5,"Government Girls Primary School, Mama Khel",Female,0,1053,1053,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-100,6,"Basic Health Unit, Surani",Combined,570,580,1150,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-100,7,"Government Middle School, Hinjal",Male,1247,0,1247,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-100,8,"Government Girls Middle School, Kachkot",Female,0,1344,1344,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-100,9,"Union Council Office, Sokari",Male,1441,0,1441,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-100,10,"Town Hall, Jani Khel",Combined,1080,458,1538,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-101,1,"Government Boys High School, Township",Male,1676,0,1676,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-101,2,"Government Girls High School, Nurar",Female,0,1773,1773,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-101,3,"Government Primary School, Ismail Khel",Combined,330,560,890,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-101,4,"Government Boys Primary School, Mumbati Barakzai",Male,987,0,987,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-101,5,"Government Girls Primary School, Landi Dhok",Female,0,1084,1084,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-101,6,"Basic Health Unit, Fatima Khel",Combined,539,642,1181,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-101,7,"Government Middle School, Amandi",Male,1278,0,1278,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-101,8,"Government Girls Middle School, Khander Khan Khel",Female,0,1375,1375,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-101,9,"Union Council Office, Shamshi Khel",Male,1472,0,1472,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-101,10,"Town Hall, Begu Khel",Combined,1080,489,1569,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-105,1,"Government Boys High School, Serai Naurang",Male,1800,0,1800,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-105,2,"Government Girls High School, Ghazni Khel",Female,0,917,917,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-105,3,"Government Primary School, Landiwah",Combined,332,682,1014,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-105,4,"Government Boys Primary School, Taja Zai",Male,1111,0,1111,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-105,5,"Government Girls Primary School, Dara Tang",Female,0,1208,1208,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-105,6,"Basic Health Unit, Pezi",Combined,415,890,1305,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-105,7,"Government Middle School, Abba Khel",Male,1402,0,1402,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-105,8,"Government Girls Middle School, Shahbaz Khel",Female,0,1499,1499,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-105,9,"Union Council Office, Titter Khel",Male,1596,0,1596,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PK-105,10,"Town Hall, Baist Khel",Combined,1080,613,1693,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-256,1,"Government Boys High School, Zehr",Male,1645,0,1645,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-256,2,"Government Girls High School, Wadh",Female,0,1742,1742,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-256,3,"Government Primary School, Nal",Combined,1299,540,1839,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-256,4,"Government Boys Primary School, Saroon",Male,956,0,956,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-256,5,"Government Girls Primary School, Karkh",Female,0,1053,1053,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-256,6,"Basic Health Unit, Baghbana",Combined,570,580,1150,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-256,7,"Government Middle School, Sasol",Male,1247,0,1247,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-256,8,"Government Girls Middle School, Ferozabad",Female,0,1344,1344,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-256,9,"Union Council Office, Ornach",Male,1441,0,1441,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-256,10,"Town Hall, Sun Chakoo",Combined,1080,458,1538,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-257,1,"Government Boys High School, Hub",Male,1676,0,1676,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-257,2,"Government Girls High School, Uthal",Female,0,1773,1773,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-257,3,"Government Primary School, Bela",Combined,330,560,890,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-257,4,"Government Boys Primary School, Winder",Male,987,0,987,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-257,5,"Government Girls Primary School, Awaran",Female,0,1084,1084,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-257,6,"Basic Health Unit, Gadani",Combined,539,642,1181,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-257,7,"Government Middle School, Sonmiani",Male,1278,0,1278,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-257,8,"Government Girls Middle School, Lakhra",Female,0,1375,1375,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-257,9,"Union Council Office, Dureji",Male,1472,0,1472,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+NA-257,10,"Town Hall, Sakran",Combined,1080,489,1569,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-05,1,"Government Boys High School, Duki Road",Male,1189,0,1189,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-05,2,"Government Girls High School, Mekhtar",Female,0,1286,1286,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-05,3,"Government Primary School, Pathan Kot",Combined,747,636,1383,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-05,4,"Government Boys Primary School, Killi Nasir",Male,1480,0,1480,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-05,5,"Government Girls Primary School, Shah Karez",Female,0,1577,1577,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-05,6,"Basic Health Unit, Zangiwal",Combined,648,1026,1674,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-05,7,"Government Middle School, Killi Lahore",Male,1771,0,1771,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-05,8,"Government Girls Middle School, Saddar Bazaar",Female,0,888,888,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-05,9,"Union Council Office, Circulaire Road",Male,985,0,985,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-05,10,"Town Hall, Killi Abdul Rehman",Combined,335,540,875,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-10,1,"Government Boys High School, Sui",Male,1065,0,1065,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-10,2,"Government Girls High School, Pirkoh",Female,0,1162,1162,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-10,3,"Government Primary School, Loti",Combined,873,386,1259,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-10,4,"Government Boys Primary School, Bahoo",Male,1356,0,1356,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-10,5,"Government Girls Primary School, Sangsela",Female,0,1453,1453,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-10,6,"Basic Health Unit, Habib Rahi",Combined,730,820,1550,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-10,7,"Government Middle School, Phailawagh",Male,1647,0,1647,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-10,8,"Government Girls Middle School, Rashid",Female,0,1744,1744,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-10,9,"Union Council Office, Uch",Male,861,0,861,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-10,10,"Town Hall, Gandoi",Combined,360,598,958,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-11,1,"Government Boys High School, Gandawa",Male,1096,0,1096,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-11,2,"Government Girls High School, Jhal",Female,0,1193,1193,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-11,3,"Government Primary School, Mirpur",Combined,470,820,1290,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-11,4,"Government Boys Primary School, Kot Magsi",Male,1387,0,1387,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-11,5,"Government Girls Primary School, Barija",Female,0,1484,1484,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-11,6,"Basic Health Unit, Hathyari",Combined,451,1130,1581,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-11,7,"Government Middle School, Saifabad",Male,1678,0,1678,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-11,8,"Government Girls Middle School, Panjuk",Female,0,1775,1775,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-11,9,"Union Council Office, Gajan",Male,892,0,892,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.
+PB-11,10,"Town Hall, Akbarabad",Combined,477,512,989,SIMULATION,,SIMULATION,Simulation data for dashboard testing. Not an ECP Form-28 record.

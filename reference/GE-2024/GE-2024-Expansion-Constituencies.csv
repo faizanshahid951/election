@@ -1,0 +1,21 @@
+constituency_code,constituency_name,assembly,province,district,election_code,simulation_male_voters,simulation_female_voters,simulation_registered_voters,station_count,form28_station_count,simulation_station_count,notes
+NA-104,Faisalabad-X,NA,Punjab,Faisalabad,GE-2024,10934,4692,15626,10,10,0,Ten stations were read from Form-28 where the area rows matched the printed total. The constituency total is only those stations.
+NA-105,Toba Tek Singh-I,NA,Punjab,Toba Tek Singh,GE-2024,7376,6369,13745,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+NA-60,Jhelum-I,NA,Punjab,Jhelum,GE-2024,7469,6206,13675,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+PP-06,Murree,PA,Punjab,Murree,GE-2024,6447,5583,12030,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+PP-10,Rawalpindi-IV,PA,Punjab,Rawalpindi,GE-2024,6848,5799,12647,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+NA-193,Shikarpur,NA,Sindh,Shikarpur,GE-2024,8238,5717,13955,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+NA-195,Larkana-II,NA,Sindh,Larkana,GE-2024,7643,5952,13595,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+NA-196,Kamber Shahdadkot-I,NA,Sindh,Kamber Shahdadkot,GE-2024,7674,6231,13905,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+PS-03,Jacobabad-III,PA,Sindh,Jacobabad,GE-2024,6447,5583,12030,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+PS-04,Kashmore-I,PA,Sindh,Kashmore,GE-2024,6885,5248,12133,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+NA-24,Charsadda-I,NA,Khyber Pakhtunkhwa,Charsadda,GE-2024,7469,6206,13675,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+NA-26,Mohmand,NA,Khyber Pakhtunkhwa,Mohmand,GE-2024,7155,5953,13108,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+PK-100,Bannu-II,PA,Khyber Pakhtunkhwa,Bannu,GE-2024,8238,5717,13955,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+PK-101,Bannu-III,PA,Khyber Pakhtunkhwa,Bannu,GE-2024,7362,5923,13285,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+PK-105,Lakki Marwat-I,PA,Khyber Pakhtunkhwa,Lakki Marwat,GE-2024,7736,5809,13545,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+NA-256,Khuzdar,NA,Balochistan,Khuzdar,GE-2024,8238,5717,13955,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+NA-257,Hub-cum-Lasbela-cum-Awaran,NA,Balochistan,Hub,GE-2024,7362,5923,13285,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+PB-05,Loralai,PA,Balochistan,Loralai,GE-2024,7155,5953,13108,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+PB-10,Dera Bugti,PA,Balochistan,Dera Bugti,GE-2024,6892,6163,13055,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
+PB-11,Jhal Magsi,PA,Balochistan,Jhal Magsi,GE-2024,6451,6914,13365,10,0,10,Constituency code and name are from the ECP GE-2024 list. All ten polling stations are simulation records.
