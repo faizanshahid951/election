@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, authStorage } from "./api";
+import { agentPhoneError } from "./phoneNumber";
 import { compareStationNumbers } from "./stationFilters";
 import { useCandidateContest } from "./candidateContest";
 
@@ -70,6 +71,8 @@ export function AddAgentForm({
     if (!fullName.trim()) return "Full name is required.";
     if (!email.trim()) return "Email is required.";
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Enter a valid email address.";
+    const phoneProblem = agentPhoneError(phone);
+    if (phoneProblem) return phoneProblem;
     if (!pollingStationId) return "Select a polling station.";
     return "";
   }
@@ -86,7 +89,7 @@ export function AddAgentForm({
       const res = await api.post("/agents", {
         fullName: fullName.trim(),
         email: email.trim().toLowerCase(),
-        phone: phone.trim() || undefined,
+        phone: phone.trim(),
         pollingStationId,
         contestId,
       });
@@ -120,8 +123,9 @@ export function AddAgentForm({
         <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
       </label>
       <label>
-        <span>Phone (optional)</span>
-        <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
+        <span>Phone</span>
+        <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" placeholder="03XX XXXXXXX" inputMode="tel" />
+        <small className="agent-phone-hint">Pakistan (+92). International numbers start with + and a country code.</small>
       </label>
       <label>
         <span>Constituency / Halqa</span>

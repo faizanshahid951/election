@@ -14502,6 +14502,31 @@ tbody tr:hover {
 .party-command-standings .is-waiting strong { color: var(--standing-card-waiting-ink); }
 .party-command-standings .is-disputed { background: var(--standing-card-disputed); border-inline-start-color: var(--standing-disputed); }
 .party-command-standings .is-disputed strong { color: var(--standing-disputed); }
+.party-command-standings.is-compact {
+  gap: 6px;
+  flex: 1 0 100%;
+}
+.party-command-standings.is-compact button {
+  padding: 6px 8px 7px;
+  border-radius: 8px;
+}
+.party-command-standings.is-compact span {
+  font-size: 12px;
+}
+.party-command-standings.is-compact strong {
+  margin-top: 1px;
+  font-size: 22px;
+}
+@media (max-width: 1100px) {
+  .halqa-page-stations .party-command-standings.is-compact {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (max-width: 720px) {
+  .halqa-page-stations .party-command-standings.is-compact {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
 .party-command-map {
   display: flex;
   flex-direction: column;
@@ -14724,6 +14749,9 @@ tbody tr:hover {
   font-size: 12px;
   font-weight: 700;
   line-height: 12px;
+}
+.station-mini.is-dimmed {
+  opacity: 0.23;
 }
 .station-mini:hover,
 .station-mini:focus-visible {
@@ -17771,22 +17799,32 @@ main:has(> .party-report-page) {
   margin-bottom: 12px;
 }
 .halqa-page-stations > header h2 {
-  flex: 0 0 auto;
+  flex: 1 1 auto;
 }
-.halqa-page-final-key {
-  display: inline-flex;
+.halqa-station-title {
+  display: flex;
+  flex: 1 0 100%;
   align-items: center;
-  gap: 6px;
-  margin: 0;
-  color: #17313b;
-  font-size: 12px;
-  line-height: 16px;
-}
-.halqa-page-stations > header .halqa-page-filters {
-  flex: 0 1 auto;
+  justify-content: space-between;
+  gap: 8px;
   min-width: 0;
-  max-width: 100%;
+}
+.halqa-station-title h2 {
+  min-width: 0;
+}
+.halqa-station-show-all {
+  flex: 0 0 auto;
   margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--standing-card-heading);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 .halqa-page-stations > header input {
   flex: 1 1 240px;
@@ -17811,39 +17849,6 @@ main:has(> .party-report-page) {
   border: 1px solid #d5e0e4;
   border-radius: 10px;
   background: #fff;
-}
-.halqa-page-filters {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 0;
-}
-.halqa-page-filters button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: 1px solid #e6eeef;
-  border-radius: 999px;
-  background: #fff;
-  color: #6d828a;
-  font-size: 12px;
-  font-weight: 700;
-  line-height: 1.3;
-}
-.halqa-page-filters button strong {
-  color: #122830;
-  font-size: 12px;
-  font-weight: 750;
-}
-.halqa-page-filters button[aria-pressed="true"] {
-  border-color: #b7d7cf;
-  background: #e7f6f1;
-  color: #0d7a64;
-}
-.halqa-page-filters button[aria-pressed="true"] strong {
-  color: #0d7a64;
 }
 .halqa-page-grid {
   display: flex;
@@ -17903,6 +17908,79 @@ main:has(> .party-report-page) {
   font-weight: 720;
   letter-spacing: -0.3px;
   line-height: 1.25;
+}
+.halqa-agent-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 16px;
+}
+.halqa-agent-row > strong {
+  flex: 1 1 auto;
+  min-width: min(100%, 12rem);
+}
+.halqa-agent-phones {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px 12px;
+  margin-left: auto;
+}
+.halqa-agent-contact {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.halqa-agent-whatsapp {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #25d366;
+  text-decoration: none;
+}
+.halqa-agent-whatsapp svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
+}
+.halqa-agent-whatsapp:hover {
+  background: rgba(37, 211, 102, 0.12);
+}
+.halqa-agent-phone {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--standing-ahead);
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.halqa-agent-phone svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.halqa-agent-phone.is-missing {
+  margin-left: auto;
+  color: #6d828a;
+  font-weight: 650;
+}
+@media (max-width: 640px) {
+  .halqa-agent-phones,
+  .halqa-agent-phone.is-missing {
+    margin-left: 0;
+  }
 }
 .halqa-page-lower p {
   display: flex;
@@ -19950,6 +20028,46 @@ button.agent-directory-name:focus-visible,
 .agent-directory-details:focus-visible {
   outline: 2px solid #12866f;
   outline-offset: 2px;
+}
+.agent-phone-hint {
+  display: block;
+  margin-top: 4px;
+  color: #6d828a;
+  font-size: 12px;
+  line-height: 1.35;
+}
+.agent-directory-contact-edit {
+  display: grid;
+  gap: 6px;
+  margin-top: 8px;
+  max-width: 16rem;
+}
+.agent-directory-contact-edit label {
+  display: grid;
+  gap: 4px;
+  color: #4d636b;
+  font-size: 12px;
+  font-weight: 650;
+}
+.agent-directory-contact-edit input {
+  width: 100%;
+  height: 34px;
+  padding: 0 10px;
+  border: 1px solid #e6eeef;
+  border-radius: 10px;
+  background: #fff;
+  color: #122830;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+}
+.agent-directory-contact-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.agent-directory-phone.is-missing {
+  font-style: italic;
 }
 .agent-directory-email,
 .agent-directory-phone {

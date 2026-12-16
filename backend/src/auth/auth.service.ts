@@ -28,6 +28,7 @@ import {
 } from './dto/auth.dto';
 import { isStrongPassword } from './temp-password';
 import { hashSecret } from './token-hash';
+import { normalizeAgentPhone, readInvitationContact } from '../common/phone-number';
 import { CONSTITUENCY_TAKEN, lockPartyConstituencies, partyConstituencyOccupant, reservePartyConstituency } from '../party/constituency-seat';
 import { MailService } from '../mail/mail.service';
 import { JwtPayload } from './jwt.strategy';
@@ -633,11 +634,17 @@ export class AuthService {
       });
       if (!claimed.count) throw new BadRequestException('Invitation is no longer available.');
 
-      // Create user record with POLLING_AGENT role and ACTIVE status
+      const contact = readInvitationContact(invitation.emailOrPhone);
+      let phone: string;
+      try {
+        phone = normalizeAgentPhone(contact.phone);
+      } catch {
+        throw new BadRequestException('This invitation does not include a valid phone number.');
+      }
       const user = await tx.user.create({
         data: {
-          email: invitation.emailOrPhone.includes('@') ? invitation.emailOrPhone : `${invitation.id.slice(0, 8)}@agent.electioncommand.internal`,
-          phone: invitation.emailOrPhone.includes('@') ? null : invitation.emailOrPhone,
+          email: contact.email || `${invitation.id.slice(0, 8)}@agent.electioncommand.internal`,
+          phone,
           fullName: `Polling Agent (${invitation.pollingStation.stationNumber})`,
           passwordHash,
           role: UserRole.POLLING_AGENT,

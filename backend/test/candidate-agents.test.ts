@@ -170,14 +170,14 @@ async function main() {
 
     const created = await axios.post(
       `${baseURL}/agents`,
-      { fullName: 'Directory Agent', email: `age_${suffix}@party.pk`, pollingStationId: stationA1.id },
+      { fullName: 'Directory Agent', email: `age_${suffix}@party.pk`, phone: '03001234567', pollingStationId: stationA1.id },
       { headers: authA, validateStatus: () => true },
     );
     record('Candidate can create a polling agent', created.status < 300 && created.data?.agent?.status === 'INVITED', `status=${created.status}`);
 
     const duplicate = await axios.post(
       `${baseURL}/agents`,
-      { fullName: 'Directory Agent', email: `age_${suffix}@party.pk`, pollingStationId: stationA2.id },
+      { fullName: 'Directory Agent', email: `age_${suffix}@party.pk`, phone: '03001234567', pollingStationId: stationA2.id },
       { headers: authA, validateStatus: () => true },
     );
     record('Duplicate agent email is rejected', duplicate.status === 409, `status=${duplicate.status}`);

@@ -171,13 +171,13 @@ async function main() {
     const nationalStation = await station(nationalSeat.id, `NA-${suffix}`);
     const provincialStation = await station(provincialSeat.id, `PP-${suffix}`);
     const agent = await axios.post(`${baseURL}/agents`, {
-      fullName: `Agent ${suffix}`, email: `switch_agent_${suffix}@party.pk`, pollingStationId: provincialStation.id, contestId: provincialId,
+      fullName: `Agent ${suffix}`, email: `switch_agent_${suffix}@party.pk`, phone: '03001234567', pollingStationId: provincialStation.id, contestId: provincialId,
     }, { headers: candidate, validateStatus: () => true });
     const assignment = agent.status < 300
       ? await prisma.pollingAgentAssignment.findFirst({ where: { userId: agent.data.agent.userId, contestId: provincialId } })
       : null;
     const deniedAgent = await axios.post(`${baseURL}/agents`, {
-      fullName: `Denied ${suffix}`, email: `switch_denied_${suffix}@party.pk`, pollingStationId: nationalStation.id, contestId: outsideId,
+      fullName: `Denied ${suffix}`, email: `switch_denied_${suffix}@party.pk`, phone: '03001234567', pollingStationId: nationalStation.id, contestId: outsideId,
     }, { headers: candidate, validateStatus: () => true });
     const deniedUser = await prisma.user.findFirst({ where: { email: `switch_denied_${suffix}@party.pk` } });
     const provincialAgents = await axios.get(`${baseURL}/agents/assignments?contestId=${provincialId}`, { headers: candidate, validateStatus: () => true });

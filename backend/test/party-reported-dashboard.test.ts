@@ -184,7 +184,7 @@ async function main() {
     async function addAgent(candToken: string, email: string, stationId: string) {
       const created = await axios.post(
         `${baseURL}/agents`,
-        { fullName: email, email, pollingStationId: stationId },
+        { fullName: email, email, phone: '03001234567', pollingStationId: stationId },
         { headers: { Authorization: `Bearer ${candToken}` } },
       );
       await forceActivateUser(prisma, created.data.agent.userId, 'AgentPass123!Secure');
@@ -197,6 +197,8 @@ async function main() {
     }
 
     const agentA1 = await addAgent(candA1Tok, `p5aa1_${suffix}@party.pk`, stationA1.id);
+    const agentPhone = `0300${suffix.slice(-7)}`;
+    await prisma.user.update({ where: { id: agentA1.userId }, data: { phone: agentPhone } });
     const agentA1b = await addAgent(candA1Tok, `p5aa1b_${suffix}@party.pk`, stationA1.id);
     const agentA2 = await addAgent(candA1Tok, `p5aa2_${suffix}@party.pk`, stationA2.id);
     const agentB = await addAgent(candBTok, `p5ab_${suffix}@party.pk`, stationA1.id);
@@ -352,6 +354,32 @@ async function main() {
       details.data.totalPartyReportedVotes === 50 &&
         details.data.stations.filter((row: { reportingStatus: string }) => row.reportingStatus === 'reported').length === 2,
     );
+    const ownStation = details.data.stations.find((row: { pollingStationId: string }) => row.pollingStationId === stationA1.id);
+    record(
+      'Party Admin sees the assigned agent phone',
+      ownStation?.assignedAgentPhone === agentPhone,
+      `phone=${ownStation?.assignedAgentPhone}`,
+    );
+    const stationWithoutPhone = details.data.stations.find((row: { pollingStationId: string }) => row.pollingStationId === stationA2.id);
+    record(
+      'A missing agent phone is left empty',
+      Boolean(stationWithoutPhone?.assignedAgent) && stationWithoutPhone?.assignedAgentPhone === null,
+      `phone=${stationWithoutPhone?.assignedAgentPhone}`,
+    );
+    const candidateStations = await axios.get(`${baseURL}/results/party-reported/contests/${contestA.id}/stations`, {
+      headers: { Authorization: `Bearer ${candA1Tok}` },
+    });
+    const candidateStation = candidateStations.data.stations.find((row: { pollingStationId: string }) => row.pollingStationId === stationA1.id);
+    record(
+      'Candidate sees the assigned agent phone in their constituency',
+      candidateStation?.assignedAgentPhone === agentPhone,
+      `phone=${candidateStation?.assignedAgentPhone}`,
+    );
+    const agentStations = await axios.get(`${baseURL}/results/party-reported/contests/${contestA.id}/stations`, {
+      headers: { Authorization: `Bearer ${agentA1.token}` },
+      validateStatus: () => true,
+    });
+    record('Polling agent cannot read station contact details', agentStations.status === 403, `status=${agentStations.status}`);
 
     const partyBDash = await axios.get(`${baseURL}/results/party-reported/party`, {
       headers: { Authorization: `Bearer ${paB}` },

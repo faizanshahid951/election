@@ -243,6 +243,7 @@ async function main() {
       {
         fullName: 'Vote Submit Agent',
         email: `cva_${suffix}@party.pk`,
+        phone: '03001234567',
         pollingStationId: station.id,
       },
       { headers: { Authorization: `Bearer ${candToken}` } },
@@ -255,6 +256,7 @@ async function main() {
       {
         fullName: 'Other Party Agent',
         email: `cxa_${suffix}@party.pk`,
+        phone: '03001234567',
         pollingStationId: station.id,
       },
       { headers: { Authorization: `Bearer ${otherCandToken}` } },
@@ -393,6 +395,7 @@ async function main() {
       {
         fullName: 'Concurrent Agent',
         email: `cvcnc_${suffix}@party.pk`,
+        phone: '03001234567',
         pollingStationId: concurrentStation.id,
       },
       { headers: { Authorization: `Bearer ${candToken}` } },

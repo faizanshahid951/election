@@ -334,7 +334,7 @@ export class PartyReportedAggregationService {
       }),
       this.prisma.pollingAgentAssignment.findMany({
         where: { contestId: contest.id, organizationId, status: AccountStatus.ACTIVE },
-        include: { user: { select: { fullName: true } } },
+        include: { user: { select: { fullName: true, phone: true } } },
       }),
       this.prisma.stationCountingState.findMany({
         where: { organizationId, contestId: contest.id },
@@ -358,12 +358,23 @@ export class PartyReportedAggregationService {
       }),
     ]);
     const countingByStation = new Map(countingStates.map((row) => [row.pollingStationId, row]));
-    const agentsByStation = new Map<string, string[]>();
+    const agentsByStation = new Map<string, { name: string; phone: string | null }[]>();
     for (const assignment of assignments) {
-      const names = agentsByStation.get(assignment.pollingStationId) || [];
-      if (!names.includes(assignment.user.fullName)) names.push(assignment.user.fullName);
-      agentsByStation.set(assignment.pollingStationId, names);
+      const rows = agentsByStation.get(assignment.pollingStationId) || [];
+      const name = assignment.user.fullName;
+      if (!rows.some((row) => row.name === name)) {
+        rows.push({ name, phone: assignment.user.phone?.trim() || null });
+      }
+      agentsByStation.set(assignment.pollingStationId, rows);
     }
+    const assignedContact = (stationId: string) => {
+      const rows = agentsByStation.get(stationId) || [];
+      const phones = rows.map((row) => row.phone).filter((phone): phone is string => Boolean(phone));
+      return {
+        assignedAgent: rows.map((row) => row.name).join(', ') || null,
+        assignedAgentPhone: phones.length ? phones.join(', ') : null,
+      };
+    };
     const byStation = new Map<string, (typeof submissions)[number]>();
     const evidenceByStation = new Map<string, boolean>();
     const additionsByStation = new Map<string, number>();
@@ -403,9 +414,9 @@ export class PartyReportedAggregationService {
     const halqa = `${contest.constituency.code} · ${contest.constituency.name}`;
     const candidateById = new Map((contest.candidates || []).map((row) => [row.id, row]));
     const stations = links.map((link) => {
-      const assignedAgent = (agentsByStation.get(link.pollingStationId) || []).join(', ') || null;
+      const contact = assignedContact(link.pollingStationId);
       const registeredVoters = link.pollingStation.registeredVoters;
-      const assignedAgents = agentsByStation.get(link.pollingStationId) || [];
+      const assignedAgents = (agentsByStation.get(link.pollingStationId) || []).map((row) => row.name);
       const submission = byStation.get(link.pollingStationId);
       const counting = countingByStation.get(link.pollingStationId);
       const countingStatus = counting?.status || (submission ? CountingStatus.IN_PROGRESS : CountingStatus.NOT_STARTED);
@@ -441,7 +452,8 @@ export class PartyReportedAggregationService {
           reportingStatus: finalContestants.length ? ('reported' as const) : ('pending' as const),
           votes: finalContestants.length ? finalOwnVotes : null,
           registeredVoters,
-          assignedAgent,
+          assignedAgent: contact.assignedAgent,
+          assignedAgentPhone: contact.assignedAgentPhone,
           contestants: finalContestants,
           acceptedAdditions: 0,
           photoStatus: evidenceAttached ? 'Photo Attached' : 'Photo Pending',
@@ -490,7 +502,8 @@ export class PartyReportedAggregationService {
         reportingStatus: votes === null ? ('pending' as const) : ('reported' as const),
         votes,
         registeredVoters,
-        assignedAgent,
+        assignedAgent: contact.assignedAgent,
+        assignedAgentPhone: contact.assignedAgentPhone,
         contestants,
         acceptedAdditions: additionsByStation.get(link.pollingStationId) || 1,
         photoStatus: evidenceAttached ? 'Photo Attached' : 'Photo Pending',

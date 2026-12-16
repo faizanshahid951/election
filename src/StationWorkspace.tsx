@@ -30,7 +30,7 @@ type Station = {
 type Preview = {
   id: string;
   valid: boolean;
-  rows: { number: number; data: Partial<Station> & { agentEmail?: string }; errors: string[] }[];
+  rows: { number: number; data: Partial<Station> & { agentEmail?: string; agentPhone?: string }; errors: string[] }[];
 };
 type History = {
   id: string;
@@ -1147,6 +1147,7 @@ function StationPanel({
                       <th>Row</th>
                       <th>Station</th>
                       <th>Agent email</th>
+                      <th>Phone</th>
                       <th>Validation</th>
                     </tr>
                   </thead>
@@ -1158,6 +1159,7 @@ function StationPanel({
                           {r.data.stationNumber} · {r.data.name}
                         </td>
                         <td>{r.data.agentEmail || "—"}</td>
+                        <td>{r.data.agentPhone || "—"}</td>
                         <td>{r.errors.join(" ") || "Ready"}</td>
                       </tr>
                     ))}

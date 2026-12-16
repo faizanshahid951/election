@@ -162,6 +162,7 @@ function roleLabel(role?: string | null) {
 
 const ACTION_LABELS: Record<string, string> = {
   POLLING_AGENT_ACCOUNT_CREATED: 'Polling agent created',
+  POLLING_AGENT_CONTACT_UPDATED: 'Polling agent phone number updated',
   POLLING_AGENT_ASSIGNED: 'Agent assigned',
   AGENT_ASSIGNED: 'Agent assigned',
   AGENT_REASSIGNED: 'Agent moved',
@@ -716,6 +717,7 @@ export class AuditQueryService {
     if (action === 'AGENT_UNASSIGNED') return 'Agent unassigned from a polling station.';
     if (action === 'AGENT_ASSIGNED' || action === 'POLLING_AGENT_ASSIGNED') return 'Agent assigned to an authorized polling station.';
     if (action === 'POLLING_AGENT_ACCOUNT_CREATED') return 'Polling agent account created and credentials emailed.';
+    if (action === 'POLLING_AGENT_CONTACT_UPDATED') return 'Polling agent phone number updated.';
     if (action === 'ELECTION_TYPE_RENAMED' && typeof data.previousName === 'string' && typeof data.name === 'string') {
       const updated = Number(data.constituencyLabelsUpdated || 0);
       return updated

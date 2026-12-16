@@ -9,8 +9,8 @@ export class CreateAgentDto {
   email: string;
 
   @IsString()
-  @IsOptional()
-  phone?: string;
+  @IsNotEmpty()
+  phone: string;
 
   @IsString()
   @IsNotEmpty()
@@ -21,10 +21,20 @@ export class CreateAgentDto {
   contestId?: string;
 }
 
+export class UpdateAgentContactDto {
+  @IsString()
+  @IsNotEmpty()
+  phone: string;
+}
+
 export class InviteAgentDto {
   @IsString()
   @IsNotEmpty()
   emailOrPhone: string;
+
+  @IsString()
+  @IsOptional()
+  phone?: string;
 
   @IsString()
   @IsNotEmpty()

@@ -9,6 +9,7 @@ import { readHalqaScroll, writeHalqaScroll } from "./overviewMemory";
 import { stationCandidatePlace, stationSort } from "./stationTiles";
 import { FinalMark } from "./FinalMark";
 import { PERFORMANCE_TILE } from "./performanceColors";
+import { whatsappNumber } from "./whatsappPhone";
 
 type Standing = "ahead" | "behind" | "tied" | "waiting" | "disputed";
 
@@ -27,6 +28,7 @@ type Station = {
   name: string;
   registeredVoters: number | null;
   assignedAgent: string | null;
+  assignedAgentPhone: string | null;
   contestants: Contestant[];
   countingStatus?: string;
   countingFinal?: boolean;
@@ -101,7 +103,7 @@ const TEXT = {
     noContestants: "No contestant votes yet.",
     stations: "All Polling Stations",
     search: "Search station number or name",
-    all: "All",
+    showAll: "Show all",
     aheadFilter: "Ahead",
     behindFilter: "Behind",
     equalFilter: "Equal",
@@ -112,6 +114,7 @@ const TEXT = {
     loading: "Loading this halqa…",
     missing: "This halqa could not be opened.",
     agent: "Assigned Polling Agent",
+    phoneMissing: "Not provided",
     unassigned: "No agent assigned",
     counting: "Counting and Reporting Status",
     countingState: "Status",
@@ -159,7 +162,7 @@ const TEXT = {
     noContestants: "ابھی ووٹ نہیں۔",
     stations: "تمام پولنگ اسٹیشن",
     search: "اسٹیشن نمبر یا نام",
-    all: "سب",
+    showAll: "سب دکھائیں",
     aheadFilter: "آگے",
     behindFilter: "پیچھے",
     equalFilter: "برابر",
@@ -170,6 +173,7 @@ const TEXT = {
     loading: "حلقہ لوڈ ہو رہا ہے…",
     missing: "یہ حلقہ نہیں کھل سکا۔",
     agent: "مقرر پولنگ ایجنٹ",
+    phoneMissing: "فراہم نہیں",
     unassigned: "ایجنٹ مقرر نہیں",
     counting: "گنتی اور رپورٹ",
     countingState: "حالت",
@@ -271,6 +275,7 @@ function asStation(row: Record<string, unknown>): Station {
     name: String(row.name || row.stationName || "Station"),
     registeredVoters: typeof row.registeredVoters === "number" ? row.registeredVoters : null,
     assignedAgent: (row.assignedAgent as string | null) || (row.agentName as string | null) || null,
+    assignedAgentPhone: typeof row.assignedAgentPhone === "string" && row.assignedAgentPhone.trim() ? row.assignedAgentPhone.trim() : null,
     contestants: contestants.map((item) => ({
       contestantId: item.contestantId,
       name: item.name || (item as { displayName?: string }).displayName || "Contestant",
@@ -290,6 +295,49 @@ function asStation(row: Record<string, unknown>): Station {
     evidenceFiles: files,
     reportingStatus: String(row.reportingStatus || (contestants.some((item) => item.votes !== null) ? "reported" : "pending")),
   };
+}
+
+function AgentPhone({ phone, missing }: { phone: string | null; missing: string }) {
+  const numbers = (phone || "").split(",").map((value) => value.trim()).filter(Boolean);
+  if (numbers.length === 0) {
+    return <span className="halqa-agent-phone is-missing">{missing}</span>;
+  }
+  return (
+    <span className="halqa-agent-phones">
+      {numbers.map((number) => {
+        const chat = whatsappNumber(number);
+        if (!chat) {
+          return (
+            <span key={number} className="halqa-agent-phone">
+              {number}
+            </span>
+          );
+        }
+        return (
+          <span key={number} className="halqa-agent-contact">
+            <a className="halqa-agent-phone" href={`tel:+${chat}`}>
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M7 3h3l1.5 4-2 1.5a12 12 0 0 0 6 6L17 13l4 1.5V18a2 2 0 0 1-2 2A15 15 0 0 1 4 5a2 2 0 0 1 2-2Z" />
+              </svg>
+              <span>{number}</span>
+            </a>
+            <a
+              className="halqa-agent-whatsapp"
+              href={`https://wa.me/${chat}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title="Chat on WhatsApp"
+              aria-label="Chat on WhatsApp"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M12.04 2C6.58 2 2.15 6.4 2.15 11.83c0 1.74.46 3.44 1.34 4.94L2 22l5.39-1.41a10.1 10.1 0 0 0 4.65 1.14h.01c5.46 0 9.89-4.4 9.89-9.83C21.94 6.4 17.5 2 12.04 2zm5.76 13.89c-.24.68-1.4 1.3-1.94 1.38-.5.08-1.12.11-1.81-.11-.42-.14-.95-.31-1.64-.6-2.88-1.24-4.76-4.14-4.9-4.33-.14-.19-1.16-1.54-1.16-2.94s.73-2.08 1-2.37c.24-.26.64-.38 1.02-.38.12 0 .23 0 .33.01.3.01.45.03.65.5.24.58.82 2 .89 2.15.07.14.12.32.02.51-.1.19-.14.31-.28.48-.14.16-.29.36-.42.49-.14.13-.28.28-.12.54.16.26.72 1.19 1.55 1.93 1.06.95 1.96 1.24 2.24 1.38.28.14.44.12.6-.07.16-.19.7-.81.88-1.09.19-.28.37-.23.62-.14.26.1 1.62.76 1.9.9.28.14.46.21.53.32.07.12.07.68-.17 1.36z" />
+              </svg>
+            </a>
+          </span>
+        );
+      })}
+    </span>
+  );
 }
 
 export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
@@ -401,7 +449,6 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
       .sort((left, right) => stationSort(left.station.stationNumber, right.station.stationNumber));
   }, [stations]);
   const counts = {
-    all: tiles.length,
     ahead: tiles.filter((row) => row.kind === "ahead").length,
     behind: tiles.filter((row) => row.kind === "behind").length,
     tied: tiles.filter((row) => row.kind === "tied").length,
@@ -410,7 +457,6 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
   };
   const needle = query.trim().toLowerCase();
   const visibleTiles = tiles.filter((row) => {
-    if (filter && row.kind !== filter) return false;
     if (!needle) return true;
     return `${row.station.stationNumber} ${row.station.name}`.toLowerCase().includes(needle);
   });
@@ -578,22 +624,32 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
             <div className="halqa-page-split">
               <section className="halqa-page-stations" aria-label={text.stations}>
                 <header>
-                  <h2>{text.stations} ({tiles.length})</h2>
-                  <div className="halqa-page-filters">
+                  <div className="halqa-station-title">
+                    <h2>{text.stations} ({tiles.length})</h2>
+                    {filter ? (
+                      <button type="button" className="halqa-station-show-all" onClick={() => setFilter("")}>{text.showAll}</button>
+                    ) : null}
+                  </div>
+                  <section className="party-command-standings is-compact" aria-label={text.stations}>
                     {([
-                      ["", text.all, counts.all],
-                      ["ahead", text.aheadFilter, counts.ahead],
-                      ["behind", text.behindFilter, counts.behind],
-                      ["tied", text.equalFilter, counts.tied],
-                      ["waiting", text.waitingFilter, counts.waiting],
-                      ["disputed", text.disputedFilter, counts.disputed],
-                    ] as const).map(([id, label, value]) => (
-                      <button key={id || "all"} type="button" className={id ? `is-${id}` : ""} aria-pressed={filter === id} onClick={() => setFilter(id)}>
-                        {label} <strong>{value}</strong>
+                      ["ahead", "↑", text.aheadFilter, counts.ahead],
+                      ["behind", "↓", text.behindFilter, counts.behind],
+                      ["tied", "=", text.equalFilter, counts.tied],
+                      ["waiting", "○", text.waitingFilter, counts.waiting],
+                      ["disputed", "!", text.disputedFilter, counts.disputed],
+                    ] as const).map(([id, mark, label, value]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        className={`is-${id}`}
+                        aria-pressed={filter === id}
+                        onClick={() => setFilter(filter === id ? "" : id)}
+                      >
+                        <span>{mark} {label}</span>
+                        <strong>{value}</strong>
                       </button>
                     ))}
-                  </div>
-                  <p className="halqa-page-final-key"><FinalMark /> — {text.countingFinal}</p>
+                  </section>
                   <input
                     value={query}
                     placeholder={text.search}
@@ -612,7 +668,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
                     <button
                       key={row.station.pollingStationId}
                       type="button"
-                      className={`station-mini${row.rank.length > 4 ? " is-compact" : ""}${row.station.countingFinal ? " is-final" : ""}`}
+                      className={`station-mini${row.rank.length > 4 ? " is-compact" : ""}${row.station.countingFinal ? " is-final" : ""}${filter && row.kind !== filter ? " is-dimmed" : ""}`}
                       style={{ background: COLOR[row.kind], color: INK[row.kind] }}
                       aria-label={`${row.station.stationNumber} ${row.station.name}, ${row.rank}, ${formatTileMargin(row.margin, row.kind)}${row.station.countingFinal ? `, ${text.countingFinal}` : ""}`}
                       onClick={() => openStation(row.station.pollingStationId)}
@@ -634,7 +690,14 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
               <div>
                 <article>
                   <h2>{text.agent}</h2>
-                  <strong>{selected.assignedAgent && selected.assignedAgent !== "—" ? selected.assignedAgent : text.unassigned}</strong>
+                  {selected.assignedAgent && selected.assignedAgent !== "—" ? (
+                    <div className="halqa-agent-row">
+                      <strong>{selected.assignedAgent}</strong>
+                      <AgentPhone phone={selected.assignedAgentPhone} missing={text.phoneMissing} />
+                    </div>
+                  ) : (
+                    <strong>{text.unassigned}</strong>
+                  )}
                 </article>
                 <article>
                   <h2>{text.counting}</h2>

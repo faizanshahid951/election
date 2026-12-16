@@ -16,8 +16,10 @@ import { MailService } from '../mail/mail.service';
 import { TEMP_PASSWORD_HOURS } from '../auth/temp-password';
 import { hashSecret, newSetupSecret } from '../auth/token-hash';
 import { allocateUsername } from '../auth/username';
+import { normalizeAgentPhone, packInvitationDestination } from '../common/phone-number';
 import { CreateAgentDto, InviteAgentDto } from './dto/agent.dto';
 import { ContestantPublicationService } from '../party/contestant-publication.service';
+import { ResultsPublisher } from '../results/results.publisher';
 import { AccountStatus, RegistrationStatus, ResultReportKind, UserRole } from '@prisma/client';
 
 @Injectable()
@@ -29,6 +31,7 @@ export class AgentService {
     private mail: MailService,
     private config: ConfigService,
     private publication: ContestantPublicationService,
+    private publisher: ResultsPublisher,
   ) {}
 
   private isCandidateCreateAgentEnabled() {
@@ -49,7 +52,7 @@ export class AgentService {
     if (!contestId) throw new NotFoundException('Contest not found.');
 
     const email = dto.email.trim().toLowerCase();
-    const phone = dto.phone?.trim() || null;
+    const phone = this.requirePhone(dto.phone);
 
     const org = await this.prisma.organization.findUnique({ where: { id: organizationId } });
     if (!org || org.status !== AccountStatus.ACTIVE) {
@@ -159,6 +162,56 @@ export class AgentService {
     };
   }
 
+  async updateAgentContact(agentUserId: string, phoneInput: string, actor: any) {
+    if (actor.role !== UserRole.CANDIDATE) {
+      throw new ForbiddenException('Only a candidate can update a polling agent phone number.');
+    }
+    const organizationId = actor.organizationId as string | undefined;
+    if (!organizationId) throw new ForbiddenException('Organization scope is required.');
+    const contestIds = await registeredContestIds(this.prisma, actor);
+    if (!contestIds.length) throw new ForbiddenException('You can only update agents in your constituency.');
+    const agent = await this.prisma.user.findFirst({
+      where: { id: agentUserId, organizationId, role: UserRole.POLLING_AGENT },
+      select: { id: true, phone: true, role: true, status: true, organizationId: true, email: true, fullName: true },
+    });
+    if (!agent) throw new NotFoundException('Polling agent not found in this party.');
+    const inScope = await this.prisma.pollingAgentAssignment.findFirst({
+      where: { userId: agent.id, organizationId, contestId: { in: contestIds } },
+      select: { id: true },
+    });
+    if (!inScope) throw new ForbiddenException('You can only update agents in your constituency.');
+    const phone = this.requirePhone(phoneInput);
+    if (agent.phone !== phone) {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.user.update({
+          where: { id: agent.id },
+          data: { phone },
+        });
+        await tx.auditLog.create({
+          data: {
+            userId: actor.id,
+            organizationId,
+            action: 'POLLING_AGENT_CONTACT_UPDATED',
+            entityType: 'User',
+            entityId: agent.id,
+            metadata: { hadPhone: Boolean(agent.phone?.trim()) },
+          },
+        });
+      });
+      const assignments = await this.prisma.pollingAgentAssignment.findMany({
+        where: { userId: agent.id, organizationId, contestId: { in: contestIds }, status: AccountStatus.ACTIVE },
+        select: { contestId: true, pollingStationId: true },
+      });
+      const seen = new Set<string>();
+      for (const assignment of assignments) {
+        if (seen.has(assignment.contestId)) continue;
+        seen.add(assignment.contestId);
+        this.publisher.emit(organizationId, assignment.contestId, 'dashboard.refresh_required', assignment.pollingStationId);
+      }
+    }
+    return { message: 'Phone number saved.', phone };
+  }
+
   async resendAgentCredentials(agentUserId: string, inviterUser: any, contestId?: string) {
     if (!this.isCandidateCreateAgentEnabled()) {
       throw new ForbiddenException('Candidate agent creation is not enabled.');
@@ -239,6 +292,14 @@ export class AgentService {
     return { message: 'A new one-time password setup link was emailed.' };
   }
 
+  private requirePhone(input: string | null | undefined) {
+    try {
+      return normalizeAgentPhone(input);
+    } catch (error) {
+      throw new BadRequestException(error instanceof Error ? error.message : 'Enter a valid phone number.');
+    }
+  }
+
   private async deliverAgentWelcome(
     welcome: { userId: string; email: string; fullName: string; username: string; setupSecret: string },
     actorId: string,
@@ -315,6 +376,15 @@ export class AgentService {
     if (inviterUser.role !== UserRole.CANDIDATE) {
       throw new ForbiddenException('Only a candidate can invite polling agents.');
     }
+    const destination = dto.emailOrPhone.trim();
+    const email = destination.includes('@') ? destination.toLowerCase() : null;
+    const explicitPhone = dto.phone?.trim() ? this.requirePhone(dto.phone) : null;
+    const destinationPhone = email ? null : this.requirePhone(destination);
+    if (explicitPhone && destinationPhone && explicitPhone !== destinationPhone) {
+      throw new BadRequestException('Enter one phone number.');
+    }
+    const phone = explicitPhone || destinationPhone;
+    if (!phone) throw new BadRequestException('Phone number is required.');
 
     // Generate secure single-use 32-byte hex token and store SHA-256 hash in DB
     const rawInvitationToken = crypto.randomBytes(32).toString('hex');
@@ -326,7 +396,7 @@ export class AgentService {
         organizationId,
         pollingStationId: dto.pollingStationId,
         contestId: dto.contestId,
-        emailOrPhone: dto.emailOrPhone,
+        emailOrPhone: packInvitationDestination(email, phone),
         invitationToken: tokenHash,
         expiresAt,
         createdByUserId: inviterUser.id,
@@ -346,7 +416,8 @@ export class AgentService {
         entityType: 'PollingAgentInvitation',
         entityId: invitation.id,
         metadata: {
-          destination: dto.emailOrPhone,
+          destinationKind: email ? 'email' : 'phone',
+          ...(email ? { email } : {}),
           pollingStationId: dto.pollingStationId,
           contestId: dto.contestId,
           tokenHash: tokenHash.slice(0, 10) + '...',
@@ -563,6 +634,7 @@ export class AgentService {
       });
       return { message: 'Agent registration rejected.' };
     }
+    const phone = this.requirePhone(request.phone);
     const existingUser = await this.prisma.user.findFirst({ where: { email: request.email } });
     if (existingUser) throw new ConflictException('An account with this email already exists.');
     const canLoginNow = Boolean(request.passwordHash);
@@ -577,7 +649,7 @@ export class AgentService {
       const agentUser = await tx.user.create({
         data: {
           email: request.email,
-          phone: request.phone,
+          phone,
           fullName: request.fullName,
           passwordHash: placeholderHash,
           role: UserRole.POLLING_AGENT,

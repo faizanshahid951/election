@@ -1,6 +1,6 @@
-import { Controller, Post, Get, Body, Param, Query, UseGuards } from '@nestjs/common';
+import { Controller, Post, Get, Patch, Body, Param, Query, UseGuards } from '@nestjs/common';
 import { AgentService } from './agent.service';
-import { CreateAgentDto, InviteAgentDto } from './dto/agent.dto';
+import { CreateAgentDto, InviteAgentDto, UpdateAgentContactDto } from './dto/agent.dto';
 import { IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 class RejectBody {
@@ -44,6 +44,12 @@ export class AgentController {
   @Roles(UserRole.CANDIDATE)
   async inviteAgent(@Body() dto: InviteAgentDto, @CurrentUser() user: any) {
     return this.agentService.inviteAgent(dto, user);
+  }
+
+  @Patch(':id/contact')
+  @Roles(UserRole.CANDIDATE)
+  async updateAgentContact(@Param('id') id: string, @Body() dto: UpdateAgentContactDto, @CurrentUser() user: any) {
+    return this.agentService.updateAgentContact(id, dto.phone, user);
   }
 
   @Post(':id/resend-credentials')

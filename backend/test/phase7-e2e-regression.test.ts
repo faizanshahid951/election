@@ -164,7 +164,7 @@ async function main() {
     const candidateStation = await call({ method: 'post', url: `${baseURL}/polling/contests/${contest!.id}/stations`, headers: candidateHeaders, data: { stationNumber: `C7${suffix}`, name: 'Denied', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No', registeredVoters: 10000 } });
     const adminStation = await call({ method: 'post', url: `${baseURL}/polling/contests/${contest!.id}/stations`, headers: adminHeaders, data: { stationNumber: `A7${suffix}`, name: 'Denied', province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'No', registeredVoters: 10000 } });
     record('8 and 18 and 38 station creation is super admin only', candidateStation.status === 403 && adminStation.status === 403, `${candidateStation.status}/${adminStation.status}`);
-    const invited = await call({ method: 'post', url: `${baseURL}/agents`, headers: candidateHeaders, data: { fullName: `E2E Agent ${suffix}`, email: `e2ea_${suffix}@party.pk`, pollingStationId: station.data.id } });
+    const invited = await call({ method: 'post', url: `${baseURL}/agents`, headers: candidateHeaders, data: { fullName: `E2E Agent ${suffix}`, email: `e2ea_${suffix}@party.pk`, phone: '03001234567', pollingStationId: station.data.id } });
     record('19 create agent', invited.status < 300 && invited.data.agent?.assignmentId, `${invited.status} ${message(invited)}`);
     record('20 agent assigned to the existing station', invited.data.agent?.pollingStationId === station.data.id && invited.data.agent?.contestId === contest!.id, invited.data.agent?.stationNumber || '');
     if (invited.status >= 300) throw new Error(message(invited));
@@ -226,7 +226,7 @@ async function main() {
     await call({ method: 'post', url: `${baseURL}/party/contestants`, headers: otherAdmin, data: { contestId: contest!.id, displayName: `Other Independent ${suffix}`, affiliation: 'INDEPENDENT' } });
     await call({ method: 'post', url: `${baseURL}/party/contestants/roster/publish`, headers: otherAdmin, data: { contestId: contest!.id, confirmed: true, sourceKind: 'NONE', completenessAcknowledged: false } });
     const otherCandidateHeaders = { Authorization: `Bearer ${await login(baseURL, `e2eo_${suffix}@party.pk`, known)}` };
-    const otherAgent = await call({ method: 'post', url: `${baseURL}/agents`, headers: otherCandidateHeaders, data: { fullName: `Other Agent ${suffix}`, email: `e2eg_${suffix}@party.pk`, pollingStationId: station.data.id } });
+    const otherAgent = await call({ method: 'post', url: `${baseURL}/agents`, headers: otherCandidateHeaders, data: { fullName: `Other Agent ${suffix}`, email: `e2eg_${suffix}@party.pk`, phone: '03001234567', pollingStationId: station.data.id } });
     await forceActivateUser(prisma, otherAgent.data.agent.userId, known);
     const otherAgentHeaders = { Authorization: `Bearer ${await login(baseURL, `e2eg_${suffix}@party.pk`, known)}` };
     const otherLines = await prisma.contestCandidate.findMany({ where: { contestId: contest!.id, managedByOrganizationId: otherParty.data.organization.id }, orderBy: { ballotNumber: 'asc' } });

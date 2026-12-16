@@ -115,7 +115,7 @@ async function main() {
     await axios.post(`${baseURL}/party/contestants/roster/publish`, { contestId: contest.id, confirmed: true, sourceKind: 'NONE', completenessAcknowledged: false }, { headers: partyA.headers });
     await forceActivateUser(prisma, candidate.data.candidate.userId, known);
     const candidateToken = await login(baseURL, `a5c_${suffix}@party.pk`, known);
-    const invited = await axios.post(`${baseURL}/agents`, { fullName: `Access Agent ${suffix}`, email: `a5g_${suffix}@party.pk`, pollingStationId: station.data.id }, { headers: { Authorization: `Bearer ${candidateToken}` }, validateStatus: () => true });
+    const invited = await axios.post(`${baseURL}/agents`, { fullName: `Access Agent ${suffix}`, email: `a5g_${suffix}@party.pk`, phone: '03001234567', pollingStationId: station.data.id }, { headers: { Authorization: `Bearer ${candidateToken}` }, validateStatus: () => true });
     record('Candidate can assign an agent to the master station', invited.status < 300 && invited.data.agent?.pollingStationId === station.data.id, `${invited.status}`);
     await forceActivateUser(prisma, invited.data.agent.userId, known);
     const agentToken = await login(baseURL, `a5g_${suffix}@party.pk`, known);

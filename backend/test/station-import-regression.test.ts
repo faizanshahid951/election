@@ -76,7 +76,7 @@ async function main() {
     "template columns",
     template.status === 200 &&
       templateHeaders.join(",") ===
-        "stationNumber,name,province,district,tehsil,area,fullAddress,latitude,longitude,registeredVoters,agentEmail",
+        "stationNumber,name,province,district,tehsil,area,fullAddress,latitude,longitude,registeredVoters,agentEmail,agentPhone",
     templateHeaders.join(","),
   );
 

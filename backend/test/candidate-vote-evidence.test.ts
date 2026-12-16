@@ -158,14 +158,14 @@ async function main() {
     const candToken = (await login(baseURL, `evc_${suffix}@party.pk`, 'CandidatePass123!Secure')).accessToken as string;
     const agent = await axios.post(
       `${baseURL}/agents`,
-      { fullName: 'Evidence Agent', email: `eva_${suffix}@party.pk`, pollingStationId: station.id },
+      { fullName: 'Evidence Agent', email: `eva_${suffix}@party.pk`, phone: '03001234567', pollingStationId: station.id },
       { headers: { Authorization: `Bearer ${candToken}` } },
     );
     await forceActivateUser(prisma, agent.data.agent.userId, 'AgentPass123!Secure');
     const agentToken = (await login(baseURL, `eva_${suffix}@party.pk`, 'AgentPass123!Secure')).accessToken as string;
     const otherAgent = await axios.post(
       `${baseURL}/agents`,
-      { fullName: 'Other Evidence Agent', email: `evb_${suffix}@party.pk`, pollingStationId: station.id },
+      { fullName: 'Other Evidence Agent', email: `evb_${suffix}@party.pk`, phone: '03001234567', pollingStationId: station.id },
       { headers: { Authorization: `Bearer ${candToken}` } },
     );
     await forceActivateUser(prisma, otherAgent.data.agent.userId, 'AgentPass123!Secure');

@@ -35,6 +35,7 @@ export class CreateStation extends StationFields {
 export class EditStation extends PartialType(StationFields) {}
 export class ImportRow extends StationFields {
   @IsOptional() @IsEmail() @MaxLength(254) agentEmail?: string;
+  @IsOptional() @IsString() @MaxLength(32) agentPhone?: string;
 }
 export class Assignment {
   @IsString() @IsNotEmpty() stationId: string;

@@ -185,7 +185,7 @@ async function main() {
 
     const agent = await axios.post(
       `${baseURL}/agents`,
-      { fullName: 'Station Agent', email: `stg_${suffix}@party.pk`, pollingStationId: stationA.id },
+      { fullName: 'Station Agent', email: `stg_${suffix}@party.pk`, phone: '03001234567', pollingStationId: stationA.id },
       { headers: candAuth },
     );
     await forceActivateUser(prisma, agent.data.agent.userId, 'AgentPass123!Secure');

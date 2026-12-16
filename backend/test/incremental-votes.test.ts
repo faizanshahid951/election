@@ -241,7 +241,7 @@ async function main() {
 
     const agent = await axios.post(
       `${baseURL}/agents`,
-      { fullName: 'Increment Agent', email: `ina_${suffix}@party.pk`, pollingStationId: station.id },
+      { fullName: 'Increment Agent', email: `ina_${suffix}@party.pk`, phone: '03001234567', pollingStationId: station.id },
       { headers: { Authorization: `Bearer ${candToken}` } },
     );
     await forceActivateUser(prisma, agent.data.agent.userId, 'AgentPass123!Secure');
@@ -249,7 +249,7 @@ async function main() {
 
     const outsider = await axios.post(
       `${baseURL}/agents`,
-      { fullName: 'Same Party Other Station', email: `ino_${suffix}@party.pk`, pollingStationId: otherStation.id },
+      { fullName: 'Same Party Other Station', email: `ino_${suffix}@party.pk`, phone: '03001234567', pollingStationId: otherStation.id },
       { headers: { Authorization: `Bearer ${candToken}` } },
     );
     await forceActivateUser(prisma, outsider.data.agent.userId, 'AgentPass123!Secure');
@@ -257,7 +257,7 @@ async function main() {
 
     const otherAgent = await axios.post(
       `${baseURL}/agents`,
-      { fullName: 'Foreign Increment Agent', email: `ixa_${suffix}@party.pk`, pollingStationId: station.id },
+      { fullName: 'Foreign Increment Agent', email: `ixa_${suffix}@party.pk`, phone: '03001234567', pollingStationId: station.id },
       { headers: { Authorization: `Bearer ${otherCandToken}` } },
     );
     await forceActivateUser(prisma, otherAgent.data.agent.userId, 'AgentPass123!Secure');

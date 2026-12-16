@@ -140,6 +140,7 @@ async function testAuthPipeline() {
     baseURL + '/agents/invite',
     {
       emailOrPhone: 'agent_' + randomSuffix + '@polling.pk',
+      phone: '03001234567',
       pollingStationId: station.id,
       contestId: contest.id,
     },

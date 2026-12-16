@@ -145,6 +145,7 @@ async function main() {
       {
         fullName: 'Blocked Agent',
         email: `blocked_ag_${suffix}@party.pk`,
+        phone: '03001234567',
         pollingStationId: station.id,
       },
       { headers: { Authorization: `Bearer ${cand2.accessToken}` }, validateStatus: () => true },
@@ -170,6 +171,7 @@ async function main() {
       {
         fullName: 'Onboard Agent',
         email: agentEmail.toLowerCase(),
+        phone: '03001234567',
         pollingStationId: station.id,
       },
       { headers: { Authorization: `Bearer ${candTok}` } },
@@ -194,6 +196,7 @@ async function main() {
       {
         fullName: 'Onboard Agent Dup',
         email: agentEmail.toLowerCase(),
+        phone: '03009876543',
         pollingStationId: station.id,
       },
       { headers: { Authorization: `Bearer ${candTok}` }, validateStatus: () => true },

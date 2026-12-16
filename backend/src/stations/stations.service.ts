@@ -10,6 +10,7 @@ import { randomBytes, randomUUID, createHash } from "node:crypto";
 import { PrismaService } from "../prisma/prisma.service";
 import { Assignment, CreateStation, EditStation, StationFields } from "./station.dto";
 import { assignmentError, districtAllowed } from "./station-assignment";
+import { normalizeAgentPhone, packInvitationDestination } from "../common/phone-number";
 import { PreviewRow, readStations } from "./station-file";
 
 type Actor = {
@@ -169,6 +170,22 @@ export class StationsService {
         })
       : [];
     return { contest, stations, agents };
+  }
+  private checkInvitationPhone(row: PreviewRow, existingAccount: boolean) {
+    const supplied = row.data.agentPhone?.trim() || "";
+    if (!row.data.agentEmail || existingAccount) {
+      if (existingAccount && supplied) row.notices.push("Existing agent account was left unchanged.");
+      return;
+    }
+    if (!supplied) {
+      row.errors.push("Phone number is required for a new polling agent invitation.");
+      return;
+    }
+    try {
+      row.data.agentPhone = normalizeAgentPhone(supplied);
+    } catch (error) {
+      row.errors.push(error instanceof Error ? error.message : "Enter a valid phone number.");
+    }
   }
   private assertMasterManager(u: Actor) {
     if (u.role !== "SUPER_ADMIN")
@@ -393,7 +410,7 @@ export class StationsService {
     });
     const byEmail = new Map(agents.map((a) => [a.email, a]));
     for (const row of rows) {
-      const { agentEmail, ...data } = row.data,
+      const { agentEmail, agentPhone: _agentPhone, ...data } = row.data,
         existing = byNumber.get(data.stationNumber);
       if (existing && Object.entries(data).some(([k, v]) => existing[k] !== v))
         row.errors.push("Station number conflicts with existing reference details. The existing station was not changed.");
@@ -409,6 +426,7 @@ export class StationsService {
               agent.status !== "ACTIVE")))
       )
         row.errors.push("Agent is unavailable for assignment.");
+      this.checkInvitationPhone(row, Boolean(agent));
     }
     this.markVoterCap(c.constituency.registeredVoters, stations, rows);
     const batch: Batch = {
@@ -487,7 +505,7 @@ export class StationsService {
         throw new ConflictException("Import already confirmed.");
       const invitations: { email: string; token: string }[] = [];
       for (const row of batch.rows) {
-        const { agentEmail, ...data } = row.data;
+        const { agentEmail, agentPhone: _importedPhone, ...data } = row.data;
         const station = await this.storeStation(tx, u, c, data);
         if (!agentEmail) continue;
         if (u.role === "SUPER_ADMIN") throw new ForbiddenException();
@@ -501,13 +519,19 @@ export class StationsService {
             batchId,
           });
         } else {
+          let phone: string;
+          try {
+            phone = normalizeAgentPhone(row.data.agentPhone);
+          } catch (error) {
+            throw new BadRequestException(error instanceof Error ? error.message : "Enter a valid phone number.");
+          }
           const token = randomBytes(32).toString("hex");
           await tx.pollingAgentInvitation.create({
             data: {
               organizationId: u.organizationId,
               pollingStationId: station.id,
               contestId: id,
-              emailOrPhone: agentEmail,
+              emailOrPhone: packInvitationDestination(agentEmail, phone),
               invitationToken: createHash("sha256").update(token).digest("hex"),
               expiresAt: new Date(Date.now() + 48 * 3600000),
               createdByUserId: u.id,

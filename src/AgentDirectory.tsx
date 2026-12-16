@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, authStorage } from "./api";
+import { agentPhoneError } from "./phoneNumber";
 import { compareStationNumbers } from "./stationFilters";
 import { useCandidateContest } from "./candidateContest";
 import { AddAgentForm } from "./AddAgentForm";
@@ -95,6 +96,8 @@ export function AgentDirectory({
   const [resendId, setResendId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [contactEdit, setContactEdit] = useState<{ userId: string; phone: string; error: string } | null>(null);
+  const [savingContact, setSavingContact] = useState(false);
 
   const load = async (requested = "") => {
     if (user?.role === "CANDIDATE" && !selection?.ready) return;
@@ -210,6 +213,29 @@ export function AgentDirectory({
       notify(err instanceof Error ? err.message : "Could not resend credentials.");
     } finally {
       setResendId(null);
+    }
+  }
+
+  async function saveContact(event: FormEvent, userId: string) {
+    event.preventDefault();
+    if (!contactEdit || contactEdit.userId !== userId) return;
+    const problem = agentPhoneError(contactEdit.phone);
+    if (problem) {
+      setContactEdit({ ...contactEdit, error: problem });
+      return;
+    }
+    try {
+      setSavingContact(true);
+      const res = await api.patch(`/agents/${userId}/contact`, { phone: contactEdit.phone.trim() });
+      notify(res.message || "Phone number saved.");
+      setContactEdit(null);
+      await load(user?.role === "CANDIDATE" && halqaId !== "all" ? halqaId : "");
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : "Could not save the phone number.";
+      setContactEdit((current) => (current && current.userId === userId ? { ...current, error: message } : current));
+      notify(message);
+    } finally {
+      setSavingContact(false);
     }
   }
 
@@ -392,7 +418,9 @@ export function AgentDirectory({
             const halqa = row.halqa || "—";
             const showResend = canCreate && row.user?.status === "INVITED";
             const showRemove = canCreate && Boolean(row.pollingStation) && !row.id.startsWith("unassigned:");
-            const showAside = Boolean(row.user?.status) || !canCreate || showResend || showRemove;
+            const showEdit = canCreate && Boolean(row.user?.id);
+            const showAside = Boolean(row.user?.status) || !canCreate || showResend || showRemove || showEdit;
+            const editingContact = showEdit && contactEdit?.userId === row.user.id;
             return (
               <li key={row.id} className={`agent-directory-card${showAside ? " has-aside" : ""}${selected?.id === row.id ? " is-selected" : ""}`}>
                 <div className="agent-directory-person">
@@ -406,7 +434,34 @@ export function AgentDirectory({
                       <strong className="agent-directory-name">{row.user?.fullName}</strong>
                     )}
                     <span className="agent-directory-email" title={row.user?.email || undefined}>{row.user?.email}</span>
-                    {!canCreate && row.user?.phone ? <span className="agent-directory-phone" title={row.user.phone}>{row.user.phone}</span> : null}
+                    <span className={`agent-directory-phone${row.user?.phone ? "" : " is-missing"}`} title={row.user?.phone || "Not provided"}>
+                      {row.user?.phone || "Not provided"}
+                    </span>
+                    {editingContact ? (
+                      <form className="agent-directory-contact-edit" onSubmit={(event) => saveContact(event, row.user.id)}>
+                        <label>
+                          <span>Phone</span>
+                          <input
+                            type="tel"
+                            value={contactEdit?.phone || ""}
+                            onChange={(event) => setContactEdit({ userId: row.user.id, phone: event.target.value, error: "" })}
+                            placeholder="03XX XXXXXXX"
+                            autoComplete="tel"
+                            inputMode="tel"
+                          />
+                        </label>
+                        <small className="agent-phone-hint">Pakistan (+92). International numbers start with + and a country code.</small>
+                        {contactEdit?.error ? <p className="form-note" role="alert">{contactEdit.error}</p> : null}
+                        <div className="agent-directory-contact-actions">
+                          <button type="submit" className="button primary small" disabled={savingContact}>
+                            {savingContact ? "Saving…" : "Save"}
+                          </button>
+                          <button type="button" className="agent-directory-text" disabled={savingContact} onClick={() => setContactEdit(null)}>
+                            Cancel
+                          </button>
+                        </div>
+                      </form>
+                    ) : null}
                   </div>
                 </div>
                 <div className="agent-directory-station">
@@ -460,7 +515,7 @@ export function AgentDirectory({
                         <span>{formatTime(row.lastSubmittedAt)}</span>
                       </div>
                     )}
-                    {showResend || showRemove || !canCreate ? (
+                    {showResend || showRemove || showEdit || !canCreate ? (
                       <div className="agent-directory-row-actions">
                         {showResend ? (
                           <button
@@ -475,6 +530,15 @@ export function AgentDirectory({
                         {showRemove ? (
                           <button type="button" className="agent-directory-text is-danger" disabled={busy} onClick={() => removeStation(row)}>
                             Remove
+                          </button>
+                        ) : null}
+                        {showEdit ? (
+                          <button
+                            type="button"
+                            className="agent-directory-text"
+                            onClick={() => setContactEdit({ userId: row.user.id, phone: row.user.phone || "", error: "" })}
+                          >
+                            Edit contact
                           </button>
                         ) : null}
                         {canCreate ? null : (
@@ -555,7 +619,7 @@ export function AgentDirectory({
               <dt>Email / Contact</dt>
               <dd>
                 {selected.user?.email}
-                {selected.user?.phone ? ` · ${selected.user.phone}` : ""}
+                {` · ${selected.user?.phone || "Not provided"}`}
               </dd>
             </div>
             <div>

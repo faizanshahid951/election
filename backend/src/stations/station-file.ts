@@ -17,6 +17,7 @@ export const columns = [
   "longitude",
   "registeredVoters",
   "agentEmail",
+  "agentPhone",
 ];
 const required = ["stationNumber", "name", "province", "district", "area", "fullAddress"];
 const numeric = new Set(["latitude", "longitude", "registeredVoters"]);

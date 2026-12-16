@@ -23,6 +23,6 @@ import { ResultsPublisher } from './results.publisher';
     ResultsGateway,
     ResultsPublisher,
   ],
-  exports: [ResultsAggregationService, PartyReportedAggregationService],
+  exports: [ResultsAggregationService, PartyReportedAggregationService, ResultsPublisher],
 })
 export class ResultsModule {}
