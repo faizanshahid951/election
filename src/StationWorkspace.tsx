@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { watchContests } from "./liveResults";
 import { Link } from "react-router-dom";
 import { AddStationForm } from "./AddStationForm";
 import { api, authStorage } from "./api";
@@ -326,52 +327,59 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
 
   useEffect(() => {
     let live = true;
-    if (!contexts.length) {
-      setRows([]);
-      setLoading(false);
-      return undefined;
-    }
-    setLoading(true);
-    void Promise.all(
-      contexts.map(async (contest) => {
-        const [roster, reported] = await Promise.all([
-          api.get(`/polling/contests/${contest.id}`),
-          api.get(`/results/party-reported/contests/${contest.id}/stations`).catch(() => ({ stations: [] })),
-        ]);
-        const reports = new Map(
-          ((reported.stations || []) as { pollingStationId: string; votes?: number | null; reportingStatus?: string; form45EvidenceStatus?: string; photoStatus?: string }[]).map(
-            (row) => [row.pollingStationId, row],
-          ),
-        );
-        return ((roster.stations || []) as Station[]).map((station) => {
-          const report = reports.get(station.id);
-          return {
-            ...station,
-            contestId: contest.id,
-            electionId: contest.constituency.election.id,
-            electionTitle: contest.constituency.election.title,
-            halqa: halqaLabel(contest),
-            reportingStatus: report?.reportingStatus === "reported" ? ("reported" as const) : ("pending" as const),
-            votes: report && report.votes !== undefined ? report.votes : null,
-            photoStatus: report?.form45EvidenceStatus || report?.photoStatus || "Photo Pending",
-          };
-        });
-      }),
-    )
-      .then((groups) => {
-        if (live) {
+    let epoch = 0;
+    const load = (silent = false) => {
+      const token = ++epoch;
+      if (!contexts.length) {
+        setRows([]);
+        setLoading(false);
+        return undefined;
+      }
+      if (!silent) setLoading(true);
+      return Promise.all(
+        contexts.map(async (contest) => {
+          const [roster, reported] = await Promise.all([
+            api.get(`/polling/contests/${contest.id}`),
+            api.get(`/results/party-reported/contests/${contest.id}/stations`).catch(() => ({ stations: [] })),
+          ]);
+          const reports = new Map(
+            ((reported.stations || []) as { pollingStationId: string; votes?: number | null; reportingStatus?: string; form45EvidenceStatus?: string; photoStatus?: string }[]).map(
+              (row) => [row.pollingStationId, row],
+            ),
+          );
+          return ((roster.stations || []) as Station[]).map((station) => {
+            const report = reports.get(station.id);
+            return {
+              ...station,
+              contestId: contest.id,
+              electionId: contest.constituency.election.id,
+              electionTitle: contest.constituency.election.title,
+              halqa: halqaLabel(contest),
+              reportingStatus: report?.reportingStatus === "reported" ? ("reported" as const) : ("pending" as const),
+              votes: report && report.votes !== undefined ? report.votes : null,
+              photoStatus: report?.form45EvidenceStatus || report?.photoStatus || "Photo Pending",
+            };
+          });
+        }),
+      )
+        .then((groups) => {
+          if (!live || token !== epoch) return;
           setRows(groups.flat());
           setError("");
-        }
-      })
-      .catch((err: unknown) => {
-        if (live) setError(err instanceof Error ? err.message : "Polling stations could not be loaded.");
-      })
-      .finally(() => {
-        if (live) setLoading(false);
-      });
+        })
+        .catch((err: unknown) => {
+          if (!live || token !== epoch || silent) return;
+          setError(err instanceof Error ? err.message : "Polling stations could not be loaded.");
+        })
+        .finally(() => {
+          if (live && token === epoch) setLoading(false);
+        });
+    };
+    void load();
+    const stop = watchContests(() => contexts.map((row) => row.id), () => load(true));
     return () => {
       live = false;
+      stop();
     };
   }, [contestKey, contexts]);
 

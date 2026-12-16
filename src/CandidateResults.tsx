@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "./api";
 import { useCandidateContest } from "./candidateContest";
@@ -162,17 +162,19 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
   const [evidenceUrl, setEvidenceUrl] = useState<string | null>(null);
   const [evidenceError, setEvidenceError] = useState("");
 
+  const epoch = useRef(0);
   useEffect(() => {
     if (!selection?.ready) return undefined;
     let live = true;
     setParty(null);
     setComparison(null);
     setLines([]);
-    const load = async () => {
-      setLoading(true);
+    const load = async (silent = false) => {
+      const token = ++epoch.current;
+      if (!silent) setLoading(true);
       try {
         if (!contests.length) {
-          if (!live) return;
+          if (!live || token !== epoch.current) return;
           setStations([]);
           setParty(null);
           setError("");
@@ -184,7 +186,7 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
             reported: (await api.get(`/results/party-reported/contests/${contest.id}/stations`)) as PartyPayload,
           })),
         );
-        if (!live) return;
+        if (!live || token !== epoch.current) return;
         const merged = payloads.flatMap(({ contest, reported }) =>
           (reported.stations || []).map((row) => ({
             ...row,
@@ -202,12 +204,12 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
           const reported = payloads.find((row) => row.contest.id === contest.id)?.reported || null;
           setParty(reported);
           const detail = (await api.get(`/results/comparison/contests/${contest.id}/stations/${stationId}`)) as ComparisonStation;
-          if (!live) return;
+          if (!live || token !== epoch.current) return;
           setComparison(detail);
           const submissionId = detail.submissionId || match.submissionId;
           if (submissionId) {
             const receipt = await api.get(`/agents/results/${submissionId}`);
-            if (!live) return;
+            if (!live || token !== epoch.current) return;
             setLines(Array.isArray(receipt.voteEntries) ? receipt.voteEntries : []);
           } else {
             setLines([]);
@@ -217,20 +219,20 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
           setComparison(null);
           setLines([]);
         }
-        if (live) setError("");
+        if (live && token === epoch.current) setError("");
       } catch (err) {
-        if (!live) return;
+        if (!live || token !== epoch.current || silent) return;
         setStations([]);
         setParty(null);
         setComparison(null);
         setLines([]);
         setError(err instanceof Error ? err.message : "Results could not be loaded.");
       } finally {
-        if (live) setLoading(false);
+        if (live && token === epoch.current) setLoading(false);
       }
     };
     void load();
-    const stop = contests.length ? watchContests(contests.map((row) => row.id), () => { void load(); }) : () => undefined;
+    const stop = watchContests(() => contests.map((row) => row.id), () => load(true));
     return () => {
       live = false;
       stop();

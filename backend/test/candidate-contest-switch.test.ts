@@ -195,13 +195,13 @@ async function main() {
     const access = candidate.Authorization.replace('Bearer ', '');
     const socket = io(baseURL, { auth: { token: access }, reconnection: false });
     await once(socket, 'connect');
-    const first = once(socket, 'dashboard.refresh_required');
+    const first = once(socket, 'subscription.ready');
     socket.emit('subscribe', { contestId: nationalId });
     const firstPayload = await first as { contestId?: string };
     socket.disconnect();
     const next = io(baseURL, { auth: { token: access }, reconnection: false });
     await once(next, 'connect');
-    const second = once(next, 'dashboard.refresh_required');
+    const second = once(next, 'subscription.ready');
     const denied = once(next, 'subscription.denied');
     next.emit('subscribe', { contestId: provincialId });
     const secondPayload = await second as { contestId?: string };

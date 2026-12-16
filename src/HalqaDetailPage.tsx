@@ -322,14 +322,16 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
   useEffect(() => {
     if (!contestId) return undefined;
     let live = true;
+    let epoch = 0;
     const load = async () => {
+      const token = ++epoch;
       try {
         const listPath = portal === "party" ? "/results/party-reported/party" : "/results/party-reported/candidate/overview";
         const [listResult, stationResult] = await Promise.all([
           api.get(listPath),
           api.get(`/results/party-reported/contests/${contestId}/stations`),
         ]);
-        if (!live) return;
+        if (!live || token !== epoch) return;
         const rows = Array.isArray(listResult?.rows) ? listResult.rows : [];
         const row = rows.find((item: { contestId?: string }) => item.contestId === contestId) || {};
         const loaded = (Array.isArray(stationResult?.stations) ? stationResult.stations : []).map((item: Record<string, unknown>) => asStation(item));
@@ -350,12 +352,12 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
         setStations(loaded);
         setError("");
       } catch (err) {
-        if (!live) return;
+        if (!live || token !== epoch) return;
         setError(err instanceof Error ? err.message : text.missing);
       }
     };
     void load();
-    const stop = watchContests([contestId], () => { void load(); });
+    const stop = watchContests([contestId], () => load());
     return () => {
       live = false;
       stop();

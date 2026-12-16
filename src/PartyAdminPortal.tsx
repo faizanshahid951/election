@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, authStorage } from "./api";
 import { AddCandidateForm } from "./AddCandidateForm";
 import { AgentDirectory } from "./AgentDirectory";
-import { watchContests } from "./liveResults";
+import { alignLiveSubscriptions, watchContests } from "./liveResults";
 import { PartyHalqaMap, type ComparisonRow, type PartyRow } from "./PartyHalqaMap";
 
 interface PartyAdminPortalProps {
@@ -19,6 +19,10 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
   const [dashboardError, setDashboardError] = useState("");
   const [activationLink, setActivationLink] = useState("");
   const user = authStorage.getUser();
+  const comparisonRef = useRef(comparisonRows);
+  const partyRef = useRef(partyRows);
+  comparisonRef.current = comparisonRows;
+  partyRef.current = partyRows;
   const contestKey = [...new Set([...(comparisonRows || []).map((row) => row.contestId), ...(partyRows || []).map((row) => row.contestId)])].sort().join(",");
 
   const fetchPending = async () => {
@@ -39,33 +43,42 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
   }, [mode]);
 
   useEffect(() => {
-    if (mode !== "dashboard") return;
+    if (mode !== "dashboard") return undefined;
     let cancelled = false;
+    let epoch = 0;
     const load = () => {
-      Promise.all([
+      const token = ++epoch;
+      return Promise.all([
         api.get("/results/comparison/constituencies"),
         api.get("/results/party-reported/party"),
       ])
         .then(([comparison, party]) => {
-          if (cancelled) return;
+          if (cancelled || token !== epoch) return;
           setComparisonRows(Array.isArray(comparison?.rows) ? comparison.rows : []);
           setPartyRows(Array.isArray(party?.rows) ? party.rows : []);
           setDashboardError("");
         })
         .catch((err: unknown) => {
-          if (cancelled) return;
+          if (cancelled || token !== epoch) return;
           setDashboardError(err instanceof Error ? err.message : "Results could not be loaded.");
         });
     };
-    load();
-    const ids = contestKey ? contestKey.split(",") : [];
-    const stopWatch = ids.length ? watchContests(ids, load) : undefined;
-    const interval = window.setInterval(load, 20000);
+    void load();
+    const stopWatch = watchContests(() => {
+      const ids = new Set<string>();
+      for (const row of comparisonRef.current || []) ids.add(row.contestId);
+      for (const row of partyRef.current || []) ids.add(row.contestId);
+      return [...ids];
+    }, load);
     return () => {
       cancelled = true;
-      stopWatch?.();
-      window.clearInterval(interval);
+      stopWatch();
     };
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== "dashboard") return;
+    alignLiveSubscriptions();
   }, [mode, contestKey]);
 
   const handleApprove = async (requestId: string, contestId: string) => {

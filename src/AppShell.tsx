@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import { Icon } from "./Icon";
 import { API_BASE, api } from "./api";
-import { watchContests } from "./liveResults";
+import { holdResultsConnection } from "./liveResults";
 import { ConnectionStatus, type LinkState } from "./ConnectionStatus";
 import { CandidateShell } from "./CandidateShell";
 import { NAV_BY_ROLE, ROLE_HOME, profilePath } from "./routing";
@@ -110,40 +110,40 @@ export function AppShell() {
   }, [user]);
 
   useEffect(() => {
-    if (!user || user.role === "POLLING_AGENT" || user.role === "CANDIDATE") {
+    if (!user || user.role !== "SUPER_ADMIN") {
       setLive(null);
       setLiveError("");
       return;
     }
-    let stop = () => {};
+    let cancelled = false;
     const load = async () => {
       setLink((current) => (current === "down" ? "reconnecting" : current));
       try {
         const data = await api.get("/results/command-overview");
+        if (cancelled) return;
         setLive(data);
         setLiveError("");
         setLink("up");
-        const contests = (data.contests || []) as { contestId?: string }[];
-        const ids = contests.map((row) => row.contestId).filter(Boolean) as string[];
-        stop();
-        if (user.role !== "SUPER_ADMIN" && ids.length) {
-          stop = watchContests(ids, () =>
-            api.get("/results/command-overview").then(setLive).catch(() => undefined),
-            setLink,
-          );
-        }
       } catch (err: unknown) {
+        if (cancelled) return;
         setLive(null);
-        setLiveError(err instanceof Error ? err.message : user.role === "SUPER_ADMIN" ? "Setup status could not be loaded." : "Authorized results could not be loaded.");
+        setLiveError(err instanceof Error ? err.message : "Setup status could not be loaded.");
         setLink("down");
       }
     };
-    load();
-    return () => stop();
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || user.role !== "PARTY_ADMIN") return undefined;
+    return holdResultsConnection(setLink);
   }, [user]);
 
   const reloadLive = useCallback(() => {
-    if (!user || user.role === "POLLING_AGENT" || user.role === "CANDIDATE") return;
+    if (!user || user.role !== "SUPER_ADMIN") return;
     if (linkRef.current === "down") setLink("reconnecting");
     api
       .get("/results/command-overview")

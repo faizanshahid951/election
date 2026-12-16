@@ -50,12 +50,13 @@ function connect(token) {
       setTimeout(() => reject(new Error("admin socket timeout")), 4000);
     });
     sock.on("subscription.denied", (p) => events.push({ type: "denied", p }));
+    sock.on("subscription.ready", (p) => events.push({ type: "ready", p }));
     sock.on("result.accepted", (p) => events.push({ type: "accepted", p }));
     sock.on("result.corrected", (p) => events.push({ type: "corrected", p }));
     sock.on("dashboard.refresh_required", (p) => events.push({ type: "refresh", p }));
     sock.emit("subscribe", { contestId });
     await new Promise((r) => setTimeout(r, 400));
-    log("admin-subscribe-own", events.some((e) => e.type === "refresh"), JSON.stringify(events.slice(0, 3)));
+    log("admin-subscribe-own", events.some((e) => e.type === "ready") && !events.some((e) => e.type === "refresh"), JSON.stringify(events.slice(0, 3)));
 
     const outsider = io(base, { transports: ["websocket"], auth: { token: "" }, reconnection: false });
     const outsiderDenied = await new Promise((resolve) => {

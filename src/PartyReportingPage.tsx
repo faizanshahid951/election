@@ -1,8 +1,8 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "./api";
 import { useShell } from "./AppShell";
-import { watchContests } from "./liveResults";
+import { alignLiveSubscriptions, watchContests } from "./liveResults";
 import { readOverviewMemory } from "./overviewMemory";
 import { resolvePartyOverviewElection } from "./partyElectionDefault";
 import {
@@ -207,6 +207,10 @@ export function PartyReportingPage() {
   const requestedElection = params.get("election") ?? memory.electionId ?? "";
   const requestedAssembly = params.get("assembly") ?? memory.typeId ?? "all";
   const requestedProvince = params.get("province") ?? memory.province ?? "all";
+  const partyRef = useRef(partyRows);
+  const comparisonRef = useRef(comparisonRows);
+  partyRef.current = partyRows;
+  comparisonRef.current = comparisonRows;
   const contestKey = useMemo(() => {
     const ids = new Set<string>();
     for (const row of partyRows || []) ids.add(row.contestId);
@@ -216,32 +220,40 @@ export function PartyReportingPage() {
 
   useEffect(() => {
     let cancelled = false;
+    let epoch = 0;
     const load = () => {
-      Promise.all([
+      const token = ++epoch;
+      return Promise.all([
         api.get("/results/comparison/constituencies"),
         api.get("/results/party-reported/party"),
       ])
         .then(([comparison, party]) => {
-          if (cancelled) return;
+          if (cancelled || token !== epoch) return;
           setComparisonRows(Array.isArray(comparison?.rows) ? comparison.rows : []);
           setPartyRows(Array.isArray(party?.rows) ? party.rows : []);
           setError("");
         })
         .catch((err: unknown) => {
-          if (cancelled) return;
+          if (cancelled || token !== epoch) return;
           setError(err instanceof Error ? err.message : text.loadError);
         });
     };
-    load();
-    const ids = contestKey ? contestKey.split(",") : [];
-    const stopWatch = ids.length ? watchContests(ids, load) : undefined;
-    const interval = window.setInterval(load, 20000);
+    void load();
+    const stopWatch = watchContests(() => {
+      const ids = new Set<string>();
+      for (const row of partyRef.current || []) ids.add(row.contestId);
+      for (const row of comparisonRef.current || []) ids.add(row.contestId);
+      return [...ids];
+    }, load);
     return () => {
       cancelled = true;
-      stopWatch?.();
-      window.clearInterval(interval);
+      stopWatch();
     };
-  }, [contestKey, text.loadError]);
+  }, [text.loadError]);
+
+  useEffect(() => {
+    alignLiveSubscriptions();
+  }, [contestKey]);
 
   const tiles = useMemo(
     () => partyReportingTiles(partyRows || [], comparisonRows || []),

@@ -67,7 +67,7 @@ export class ResultsGateway implements OnGatewayConnection, OnGatewayDisconnect,
         return;
       }
       await client.join(`contest:${body.contestId}:platform`);
-      client.emit('dashboard.refresh_required', { contestId: body.contestId });
+      client.emit('subscription.ready', { contestId: body.contestId });
       return;
     }
     const allowed = await this.aggregation.canAccess(user, body.contestId);
@@ -76,7 +76,19 @@ export class ResultsGateway implements OnGatewayConnection, OnGatewayDisconnect,
       return;
     }
     await client.join(`org:${user.organizationId}:contest:${body.contestId}`);
-    client.emit('dashboard.refresh_required', { contestId: body.contestId });
+    client.emit('subscription.ready', { contestId: body.contestId });
+  }
+
+  @SubscribeMessage('unsubscribe')
+  async unsubscribe(@ConnectedSocket() client: Socket, @MessageBody() body: { contestId?: string }) {
+    const user = client.data.user || await this.userFrom(client);
+    if (!user || !body?.contestId) return;
+    if (user.role === UserRole.SUPER_ADMIN) {
+      await client.leave(`contest:${body.contestId}:platform`);
+      return;
+    }
+    if (!user.organizationId) return;
+    await client.leave(`org:${user.organizationId}:contest:${body.contestId}`);
   }
 
   private async userFrom(client: Socket) {

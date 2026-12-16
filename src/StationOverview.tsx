@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
+import { alignLiveSubscriptions, watchContests } from "./liveResults";
 import { useShell } from "./AppShell";
 import { formatTileMargin } from "./candidateOverviewMath";
 import { FinalMark } from "./FinalMark";
@@ -185,6 +186,7 @@ export function StationOverview({
   const { language } = useShell();
   const text = COPY[language];
   const cache = useRef(new Map<string, LoadedStation[]>());
+  const contestEpoch = useRef(new Map<string, number>());
   const [tick, setTick] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
@@ -215,14 +217,16 @@ export function StationOverview({
         const contest = queue.shift();
         if (!contest) break;
         active += 1;
+        const token = (contestEpoch.current.get(contest.contestId) || 0) + 1;
+        contestEpoch.current.set(contest.contestId, token);
         loadContest(contest)
           .then((stations) => {
-            if (cancelled) return;
+            if (cancelled || contestEpoch.current.get(contest.contestId) !== token) return;
             cache.current.set(contest.contestId, stations);
             setTick((value) => value + 1);
           })
           .catch(() => {
-            if (cancelled) return;
+            if (cancelled || contestEpoch.current.get(contest.contestId) !== token) return;
             cache.current.set(contest.contestId, []);
             setError(text.unavailable);
             setTick((value) => value + 1);
@@ -240,6 +244,37 @@ export function StationOverview({
       cancelled = true;
     };
   }, [contestKey, text.unavailable]);
+
+  useEffect(() => {
+    let cancelled = false;
+    const refresh = (contestIds?: string[]) => {
+      const wanted = new Set(contestIds || []);
+      const list = contestsRef.current.filter((row) => !wanted.size || wanted.has(row.contestId));
+      if (!list.length) return undefined;
+      return Promise.all(list.map(async (contest) => {
+        const token = (contestEpoch.current.get(contest.contestId) || 0) + 1;
+        contestEpoch.current.set(contest.contestId, token);
+        try {
+          const stations = await loadContest(contest);
+          if (cancelled || contestEpoch.current.get(contest.contestId) !== token) return;
+          cache.current.set(contest.contestId, stations);
+        } catch {
+          if (!cancelled && contestEpoch.current.get(contest.contestId) === token) setError(text.unavailable);
+        }
+      })).then(() => {
+        if (!cancelled) setTick((value) => value + 1);
+      });
+    };
+    const stop = watchContests(() => contestsRef.current.map((row) => row.contestId), refresh);
+    return () => {
+      cancelled = true;
+      stop();
+    };
+  }, [text.unavailable]);
+
+  useEffect(() => {
+    alignLiveSubscriptions();
+  }, [contestKey]);
 
   useEffect(() => {
     const node = scrollRef.current;

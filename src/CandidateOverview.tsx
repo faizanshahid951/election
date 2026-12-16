@@ -6,7 +6,7 @@ import { formatTileMargin, groupHalqas, liveVoteTotals, overviewTotals, shareOfR
 import { constituencyCountingIsFinal } from "./countingFinal";
 import { FinalMark } from "./FinalMark";
 import { Icon } from "./Icon";
-import { watchContests } from "./liveResults";
+import { alignLiveSubscriptions, watchContests } from "./liveResults";
 import { StationOverview } from "./StationOverview";
 import { readOverviewMemory, writeOverviewMemory } from "./overviewMemory";
 import { CountUpStrong } from "./overviewCountUp";
@@ -269,13 +269,20 @@ export function CandidateOverview() {
     navigate(path);
   }
 
+  const rows = overview?.rows || [];
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const contestKey = rows.map((row) => row.contestId).sort().join(",");
+
   useEffect(() => {
     let active = true;
+    let epoch = 0;
     const load = () => {
-      api
+      const token = ++epoch;
+      return api
         .get("/results/party-reported/candidate/overview")
         .then((data: Overview) => {
-          if (!active) return;
+          if (!active || token !== epoch) return;
           hasData.current = true;
           setOverview({
             candidateName: data?.candidateName || "",
@@ -287,37 +294,22 @@ export function CandidateOverview() {
           setStale("");
         })
         .catch((err: unknown) => {
-          if (!active) return;
+          if (!active || token !== epoch) return;
           const message = err instanceof Error ? err.message : "Authorized results could not be loaded.";
           if (hasData.current) setStale(message);
           else setError(message);
         });
     };
-    load();
-    const interval = window.setInterval(load, 20000);
+    void load();
+    const stop = watchContests(() => rowsRef.current.map((row) => row.contestId), load);
     return () => {
       active = false;
-      window.clearInterval(interval);
+      stop();
     };
   }, []);
 
-  const rows = overview?.rows || [];
-  const contestKey = rows.map((row) => row.contestId).sort().join(",");
-
   useEffect(() => {
-    if (!contestKey) return undefined;
-    const load = () => {
-      void api.get("/results/party-reported/candidate/overview").then((data: Overview) => {
-        hasData.current = true;
-        setOverview({
-          candidateName: data.candidateName || "",
-          politicalParty: data.politicalParty || "",
-          uniqueAgents: data.uniqueAgents || 0,
-          rows: Array.isArray(data.rows) ? data.rows : [],
-        });
-      }).catch(() => undefined);
-    };
-    return watchContests(contestKey.split(","), load);
+    alignLiveSubscriptions();
   }, [contestKey]);
 
   const elections = useMemo(() => {

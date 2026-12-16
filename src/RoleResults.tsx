@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { BulkImportButton } from "./BulkImportDialog";
-import { watchContests } from "./liveResults";
+import { alignLiveSubscriptions, watchContests } from "./liveResults";
 import { EmptyState } from "./ui";
 
 type ContestRow = {
@@ -56,9 +56,14 @@ export function RoleResults() {
   const [page, setPage] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [form49, setForm49] = useState<{ id: string; candidateName: string; validVotes: number; position: number | null; status: string; election: { title: string }; constituency: { code: string; name: string }; organization: { code: string } }[]>([]);
+  const rowsRef = useRef(rows);
+  rowsRef.current = rows;
+  const epoch = useRef(0);
+  const contestKey = rows.map((row) => row.contestId).join(",");
 
   useEffect(() => {
     let live = true;
+    const token = ++epoch.current;
     const load = async () => {
       setLoading(true);
       try {
@@ -66,16 +71,16 @@ export function RoleResults() {
           api.get("/results/comparison/constituencies"),
           api.get("/imports/results"),
         ]);
-        if (!live) return;
+        if (!live || token !== epoch.current) return;
         setRows(data.rows || []);
         setForm49(imported || []);
         setContext({ label: data.label });
         setError("");
       } catch (err) {
-        if (!live) return;
+        if (!live || token !== epoch.current) return;
         setError(err instanceof Error ? err.message : "Results could not be loaded.");
       } finally {
-        if (live) setLoading(false);
+        if (live && token === epoch.current) setLoading(false);
       }
     };
     void load();
@@ -85,11 +90,19 @@ export function RoleResults() {
   }, [reloadKey]);
 
   useEffect(() => {
-    if (!rows.length) return undefined;
-    return watchContests(rows.map((row) => row.contestId), () => {
-      api.get("/results/comparison/constituencies").then((data) => setRows(data.rows || [])).catch(() => undefined);
+    return watchContests(() => rowsRef.current.map((row) => row.contestId), () => {
+      const token = ++epoch.current;
+      return api.get("/results/comparison/constituencies").then((data) => {
+        if (token !== epoch.current) return;
+        setRows(data.rows || []);
+        setContext({ label: data.label });
+      }).catch(() => undefined);
     });
-  }, [rows.map((row) => row.contestId).join(",")]);
+  }, []);
+
+  useEffect(() => {
+    alignLiveSubscriptions();
+  }, [contestKey]);
 
   useEffect(() => {
     setPage(0);
