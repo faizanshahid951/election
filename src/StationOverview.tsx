@@ -5,6 +5,7 @@ import { useShell } from "./AppShell";
 import { formatTileMargin } from "./candidateOverviewMath";
 import { FinalMark } from "./FinalMark";
 import { stationCandidatePlace, stationSort, type TileKind } from "./stationTiles";
+import { STATION_PERFORMANCE_TILE } from "./performanceColors";
 
 export type StationContest = {
   contestId: string;
@@ -47,13 +48,7 @@ const HEAD = 22;
 const VIEW = 420;
 const OVERSCAN = 2;
 
-const COLOR: Record<"leading" | "trailing" | "tied" | "waiting" | "disputed", { color: string; ink: string }> = {
-  leading: { color: "#16816D", ink: "#fff" },
-  trailing: { color: "#C75158", ink: "#fff" },
-  tied: { color: "#D5A13B", ink: "#17313b" },
-  waiting: { color: "#DDE3E6", ink: "#17313b" },
-  disputed: { color: "#79618E", ink: "#fff" },
-};
+const COLOR = STATION_PERFORMANCE_TILE;
 
 const COPY = {
   EN: {

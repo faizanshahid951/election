@@ -9,7 +9,9 @@ import { defaultPartyElectionId, resolvePartyOverviewElection } from "./partyEle
 import { readOverviewMemory, writeOverviewMemory } from "./overviewMemory";
 import { CountUpStrong } from "./overviewCountUp";
 import { stationSort } from "./stationTiles";
+import { PERFORMANCE_TILE } from "./performanceColors";
 import { constituencyCountingIsFinal } from "./countingFinal";
+import { ConstituencyTile } from "./ConstituencyTile";
 import { FinalMark } from "./FinalMark";
 
 export type ComparisonRow = {
@@ -171,11 +173,11 @@ type ComparisonStation = {
 };
 
 const TILE: Record<StandingState, { mark: string; color: string; ink: string }> = {
-  ahead: { mark: "↑", color: "#16816D", ink: "#fff" },
-  behind: { mark: "↓", color: "#C75158", ink: "#fff" },
-  tied: { mark: "=", color: "#D5A13B", ink: "#17313b" },
-  waiting: { mark: "○", color: "#DDE3E6", ink: "#17313b" },
-  disputed: { mark: "!", color: "#79618E", ink: "#fff" },
+  ahead: { mark: "↑", ...PERFORMANCE_TILE.ahead },
+  behind: { mark: "↓", ...PERFORMANCE_TILE.behind },
+  tied: { mark: "=", ...PERFORMANCE_TILE.tied },
+  waiting: { mark: "○", ...PERFORMANCE_TILE.waiting },
+  disputed: { mark: "!", ...PERFORMANCE_TILE.disputed },
 };
 
 function asNumber(value: unknown) {
@@ -852,23 +854,26 @@ export function PartyHalqaMap({
                       <h3>{group.heading} <span>{group.rows.length}</span></h3>
                       <div className="party-command-tiles">
                         {group.rows.map((row) => {
-                          const countingFinal = constituencyCountingIsFinal(row.countingFinalizedStations, row.party?.totalStations ?? row.totalStations ?? 0);
+                          const totalStations = row.party?.totalStations ?? row.totalStations ?? 0;
+                          const countingFinal = constituencyCountingIsFinal(row.countingFinalizedStations, totalStations);
+                          const reportedStations = row.party?.stationsReported ?? row.reportedStations;
+                          const appearance = TILE[performanceStanding(row.state, row.position)];
                           return (
-                          <div key={row.contestId} className="party-command-seat">
-                            <button
-                              type="button"
-                              className={`party-command-tile ${standingFilter && row.state !== standingFilter ? "is-dimmed" : ""} ${countingFinal ? "is-final" : ""}`}
-                              style={{ background: TILE[performanceStanding(row.state, row.position)].color, color: TILE[performanceStanding(row.state, row.position)].ink }}
-                              aria-label={`${row.code}, ${row.candidateName || text.candidate}, ${row.position}, ${formatTileMargin(row.margin, row.state)}, ${countLabel(row.ownVotes)} ${text.votesCount}${countingFinal ? `, ${text.countingFinal}` : ""}`}
+                            <ConstituencyTile
+                              key={row.contestId}
+                              code={row.code}
+                              rank={row.position}
+                              margin={formatTileMargin(row.margin, row.state)}
+                              reportedStations={reportedStations}
+                              totalStations={row.party?.totalStations ?? row.totalStations}
+                              countingFinal={countingFinal}
+                              candidateName={row.candidateName}
+                              dimmed={Boolean(standingFilter && row.state !== standingFilter)}
+                              background={appearance.color}
+                              color={appearance.ink}
+                              ariaLabel={`${row.code}, ${row.candidateName || text.candidate}, ${row.position}, ${formatTileMargin(row.margin, row.state)}, ${countLabel(row.ownVotes)} ${text.votesCount}${countingFinal ? `, ${text.countingFinal}` : ""}`}
                               onClick={() => openHalqa(`/party-admin/dashboard/contests/${row.contestId}`)}
-                            >
-                              <span>{row.code}</span>
-                              <strong>{row.position}</strong>
-                              <small>{formatTileMargin(row.margin, row.state)}</small>
-                              {countingFinal ? <FinalMark /> : null}
-                            </button>
-                            <p className="party-command-candidate" title={row.candidateName || undefined}>{row.candidateName || "—"}</p>
-                          </div>
+                            />
                           );
                         })}
                       </div>

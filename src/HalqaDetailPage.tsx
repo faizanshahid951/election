@@ -8,6 +8,7 @@ import { watchContests } from "./liveResults";
 import { readHalqaScroll, writeHalqaScroll } from "./overviewMemory";
 import { stationCandidatePlace, stationSort } from "./stationTiles";
 import { FinalMark } from "./FinalMark";
+import { PERFORMANCE_TILE } from "./performanceColors";
 
 type Standing = "ahead" | "behind" | "tied" | "waiting" | "disputed";
 
@@ -52,19 +53,19 @@ type Context = {
 };
 
 const COLOR: Record<Standing, string> = {
-  ahead: "#16816D",
-  behind: "#C75158",
-  tied: "#D5A13B",
-  waiting: "#DDE3E6",
-  disputed: "#79618E",
+  ahead: PERFORMANCE_TILE.ahead.color,
+  behind: PERFORMANCE_TILE.behind.color,
+  tied: PERFORMANCE_TILE.tied.color,
+  waiting: PERFORMANCE_TILE.waiting.color,
+  disputed: PERFORMANCE_TILE.disputed.color,
 };
 
 const INK: Record<Standing, string> = {
-  ahead: "#fff",
-  behind: "#fff",
-  tied: "#17313b",
-  waiting: "#17313b",
-  disputed: "#fff",
+  ahead: PERFORMANCE_TILE.ahead.ink,
+  behind: PERFORMANCE_TILE.behind.ink,
+  tied: PERFORMANCE_TILE.tied.ink,
+  waiting: PERFORMANCE_TILE.waiting.ink,
+  disputed: PERFORMANCE_TILE.disputed.ink,
 };
 
 const TEXT = {

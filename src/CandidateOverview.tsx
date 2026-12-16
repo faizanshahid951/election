@@ -4,12 +4,14 @@ import { api } from "./api";
 import { useShell } from "./AppShell";
 import { formatTileMargin, groupHalqas, liveVoteTotals, overviewTotals, shareOfRegisteredVoters, type HalqaStanding } from "./candidateOverviewMath";
 import { constituencyCountingIsFinal } from "./countingFinal";
+import { ConstituencyTile } from "./ConstituencyTile";
 import { FinalMark } from "./FinalMark";
 import { Icon } from "./Icon";
 import { alignLiveSubscriptions, watchContests } from "./liveResults";
 import { StationOverview } from "./StationOverview";
 import { readOverviewMemory, writeOverviewMemory } from "./overviewMemory";
 import { CountUpStrong } from "./overviewCountUp";
+import { PERFORMANCE_TILE } from "./performanceColors";
 import { stationSort } from "./stationTiles";
 
 type StandingState = HalqaStanding;
@@ -109,11 +111,11 @@ type ComparisonStation = {
 };
 
 const TILE: Record<StandingState, { mark: string; color: string; ink: string }> = {
-  ahead: { mark: "↑", color: "#16816D", ink: "#fff" },
-  behind: { mark: "↓", color: "#C75158", ink: "#fff" },
-  tied: { mark: "=", color: "#D5A13B", ink: "#17313b" },
-  waiting: { mark: "○", color: "#DDE3E6", ink: "#17313b" },
-  disputed: { mark: "!", color: "#79618E", ink: "#fff" },
+  ahead: { mark: "↑", ...PERFORMANCE_TILE.ahead },
+  behind: { mark: "↓", ...PERFORMANCE_TILE.behind },
+  tied: { mark: "=", ...PERFORMANCE_TILE.tied },
+  waiting: { mark: "○", ...PERFORMANCE_TILE.waiting },
+  disputed: { mark: "!", ...PERFORMANCE_TILE.disputed },
 };
 
 const TEXT = {
@@ -411,19 +413,21 @@ export function CandidateOverview() {
                       const votes = row.ownVotes === null || row.ownVotes === undefined ? "—" : row.ownVotes.toLocaleString("en-US");
                       const countingFinal = constituencyCountingIsFinal(row.countingFinalizedStations ?? 0, row.totalStations);
                       return (
-                        <button
+                        <ConstituencyTile
                           key={row.contestId}
-                          type="button"
-                          className={`cand-halqa-tile ${rank.length > 4 ? "is-compact" : ""} ${standingFilter && state !== standingFilter ? "is-dimmed" : ""} ${countingFinal ? "is-final" : ""}`}
-                          style={{ background: TILE[state].color, color: TILE[state].ink }}
-                          aria-label={`${row.constituencyCode}, ${rank}, ${margin}, ${votes} ${text.votesCount}${countingFinal ? `, ${text.countingFinal}` : ""}`}
+                          code={row.constituencyCode}
+                          rank={rank}
+                          margin={margin}
+                          reportedStations={row.stationsReported}
+                          totalStations={row.totalStations}
+                          countingFinal={countingFinal}
+                          candidateName={row.candidateName}
+                          dimmed={Boolean(standingFilter && state !== standingFilter)}
+                          background={TILE[state].color}
+                          color={TILE[state].ink}
+                          ariaLabel={`${row.constituencyCode}, ${rank}, ${margin}, ${votes} ${text.votesCount}${countingFinal ? `, ${text.countingFinal}` : ""}`}
                           onClick={() => openHalqa(`/candidate/dashboard/contests/${row.contestId}`)}
-                        >
-                          <span>{row.constituencyCode}</span>
-                          <strong>{rank}</strong>
-                          <small>{margin}</small>
-                          {countingFinal ? <FinalMark /> : null}
-                        </button>
+                        />
                       );
                     })}
                   </div>
