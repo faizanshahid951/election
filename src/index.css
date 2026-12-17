@@ -14613,6 +14613,29 @@ tbody tr:hover {
   font-size: 16px;
   font-weight: 750;
 }
+.party-command-map.is-inline-legend header {
+  flex-wrap: wrap;
+  align-items: center;
+}
+.party-command-map-heading {
+  display: flex;
+  flex: 1 1 280px;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+}
+.party-command-map.is-inline-legend .party-command-legend {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 6px 14px;
+  padding-top: 0;
+}
+.party-command-map.is-inline-legend .party-command-map-body {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+}
 .party-command-map-tools {
   display: flex;
   align-items: center;

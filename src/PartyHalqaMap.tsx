@@ -829,9 +829,17 @@ export function PartyHalqaMap({
             ))}
           </section>
 
-          <section className="party-command-map" aria-label={text.constituencies}>
+          <section className="party-command-map is-inline-legend" aria-label={text.constituencies}>
             <header>
-              <h2>{text.constituencies}</h2>
+              <div className="party-command-map-heading">
+                <h2>{text.constituencies}</h2>
+                <div className="party-command-legend" aria-label={text.legend}>
+                  {(["ahead", "behind", "tied", "waiting", "disputed"] as StandingState[]).map((state) => (
+                    <p key={state}><i style={{ background: TILE[state].color }} />{TILE[state].mark} {text[state]}</p>
+                  ))}
+                  <p><FinalMark /> — {text.countingFinal}</p>
+                </div>
+              </div>
               <div className="party-command-map-tools">
                 <select
                   aria-label={text.candidate}
@@ -872,12 +880,6 @@ export function PartyHalqaMap({
                     </section>
                   ))}
                 </div>
-              </div>
-              <div className="party-command-legend" aria-label={text.legend}>
-                {(["ahead", "behind", "tied", "waiting", "disputed"] as StandingState[]).map((state) => (
-                  <p key={state}><i style={{ background: TILE[state].color }} />{TILE[state].mark} {text[state]}</p>
-                ))}
-                <p><FinalMark /> — {text.countingFinal}</p>
               </div>
             </div>
           </section>
