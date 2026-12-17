@@ -12,6 +12,7 @@ import { stationSort } from "./stationTiles";
 import { PERFORMANCE_TILE } from "./performanceColors";
 import { constituencyCountingIsFinal } from "./countingFinal";
 import { ConstituencyTile } from "./ConstituencyTile";
+import { constituencySections } from "./constituencyGroups";
 import { FinalMark } from "./FinalMark";
 
 export type ComparisonRow = {
@@ -259,16 +260,6 @@ function buildTile(party?: PartyRow, comparison?: ComparisonRow): HalqaTile | nu
   };
 }
 
-function codePrefix(code: string) {
-  return (code.match(/^[A-Za-z]+/) || [""])[0].toUpperCase();
-}
-
-function groupHeading(typeName: string, codes: string[]) {
-  const prefixes = [...new Set(codes.map(codePrefix).filter(Boolean))];
-  if (prefixes.length === 1) return `${prefixes[0]} — ${typeName}`;
-  return typeName;
-}
-
 function showCount(value: number | null) {
   return value === null ? "—" : String(value);
 }
@@ -372,6 +363,7 @@ const TEXT = {
     disputed: "Disputed",
     countingFinal: "Counting completed",
     constituencies: "Constituencies",
+    provincialAssemblies: "Provincial Assemblies",
     search: "Search halqa",
     candidate: "Candidate",
     allCandidates: "All candidates",
@@ -475,6 +467,7 @@ const TEXT = {
     disputed: "متنازع",
     countingFinal: "گنتی مکمل",
     constituencies: "حلقے",
+    provincialAssemblies: "صوبائی اسمبلیاں",
     search: "حلقہ تلاش کریں",
     candidate: "امیدوار",
     allCandidates: "تمام امیدوار",
@@ -681,25 +674,10 @@ export function PartyHalqaMap({
       .toLowerCase()
       .includes(needle);
   });
-  const groups = useMemo(() => {
-    const map = new Map<string, HalqaTile[]>();
-    for (const row of visible) {
-      const list = map.get(row.electionTypeId) || [];
-      list.push(row);
-      map.set(row.electionTypeId, list);
-    }
-    return [...map.entries()]
-      .map(([id, rows]) => {
-        const ordered = [...rows].sort((left, right) => stationSort(left.code, right.code));
-        return {
-          id,
-          heading: groupHeading(ordered[0]?.electionTypeName || "Assembly", ordered.map((row) => row.code)),
-          rows: ordered,
-        };
-      })
-      .filter((group) => group.rows.length > 0)
-      .sort((left, right) => left.heading.localeCompare(right.heading));
-  }, [visible]);
+  const groups = useMemo(
+    () => constituencySections(visible, text.provincialAssemblies),
+    [visible, text.provincialAssemblies],
+  );
 
   const { reportedStations, totalStations, awaitingStations: pendingStations, percent: progress } = partyReportingCoverage(scoped);
   const assignedStations = scoped.reduce((total, row) => total + row.assignedStations, 0);
@@ -745,6 +723,34 @@ export function PartyHalqaMap({
     assembly: typeActive,
     province: provinceActive,
   }).toString()}`;
+
+  const renderConstituencyTiles = (rows: HalqaTile[]) => (
+    <div className="party-command-tiles">
+      {rows.map((row) => {
+        const totalStations = row.party?.totalStations ?? row.totalStations ?? 0;
+        const countingFinal = constituencyCountingIsFinal(row.countingFinalizedStations, totalStations);
+        const reportedStations = row.party?.stationsReported ?? row.reportedStations;
+        const appearance = TILE[performanceStanding(row.state, row.position)];
+        return (
+          <ConstituencyTile
+            key={row.contestId}
+            code={row.code}
+            rank={row.position}
+            margin={formatTileMargin(row.margin, row.state)}
+            reportedStations={reportedStations}
+            totalStations={row.party?.totalStations ?? row.totalStations}
+            countingFinal={countingFinal}
+            candidateName={row.candidateName}
+            dimmed={Boolean(standingFilter && row.state !== standingFilter)}
+            background={appearance.color}
+            color={appearance.ink}
+            ariaLabel={`${row.code}, ${row.candidateName || text.candidate}, ${row.position}, ${formatTileMargin(row.margin, row.state)}, ${countLabel(row.ownVotes)} ${text.votesCount}${countingFinal ? `, ${text.countingFinal}` : ""}`}
+            onClick={() => openHalqa(`/party-admin/dashboard/contests/${row.contestId}`)}
+          />
+        );
+      })}
+    </div>
+  );
 
   return (
     <div className="party-command" dir={language === "UR" ? "rtl" : "ltr"}>
@@ -849,34 +855,20 @@ export function PartyHalqaMap({
               <div className="party-command-scroll">
                 {groups.length === 0 ? <p className="party-command-note">{text.noMatch}</p> : null}
                 <div className="party-command-groups">
-                  {groups.map((group) => (
+                  {groups.map((group) => group.kind === "provincial" ? (
+                    <section key={group.id} className="party-command-provinces">
+                      <h3>{group.heading}</h3>
+                      {group.provinces.map((provinceGroup) => (
+                        <section key={provinceGroup.id} className="party-command-province">
+                          <h4>{provinceGroup.heading} <span>{provinceGroup.rows.length}</span></h4>
+                          {renderConstituencyTiles(provinceGroup.rows)}
+                        </section>
+                      ))}
+                    </section>
+                  ) : (
                     <section key={group.id}>
                       <h3>{group.heading} <span>{group.rows.length}</span></h3>
-                      <div className="party-command-tiles">
-                        {group.rows.map((row) => {
-                          const totalStations = row.party?.totalStations ?? row.totalStations ?? 0;
-                          const countingFinal = constituencyCountingIsFinal(row.countingFinalizedStations, totalStations);
-                          const reportedStations = row.party?.stationsReported ?? row.reportedStations;
-                          const appearance = TILE[performanceStanding(row.state, row.position)];
-                          return (
-                            <ConstituencyTile
-                              key={row.contestId}
-                              code={row.code}
-                              rank={row.position}
-                              margin={formatTileMargin(row.margin, row.state)}
-                              reportedStations={reportedStations}
-                              totalStations={row.party?.totalStations ?? row.totalStations}
-                              countingFinal={countingFinal}
-                              candidateName={row.candidateName}
-                              dimmed={Boolean(standingFilter && row.state !== standingFilter)}
-                              background={appearance.color}
-                              color={appearance.ink}
-                              ariaLabel={`${row.code}, ${row.candidateName || text.candidate}, ${row.position}, ${formatTileMargin(row.margin, row.state)}, ${countLabel(row.ownVotes)} ${text.votesCount}${countingFinal ? `, ${text.countingFinal}` : ""}`}
-                              onClick={() => openHalqa(`/party-admin/dashboard/contests/${row.contestId}`)}
-                            />
-                          );
-                        })}
-                      </div>
+                      {renderConstituencyTiles(group.rows)}
                     </section>
                   ))}
                 </div>
