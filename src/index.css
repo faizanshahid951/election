@@ -9364,6 +9364,67 @@ tbody tr:hover {
 .candidate-detail-agents .setup-badge + .setup-badge {
   margin-left: 6px;
 }
+.candidate-halqa-heading {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.candidate-halqa-heading span {
+  color: #657d89;
+  font-size: 13px;
+  font-weight: 650;
+}
+.candidate-halqa-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.candidate-halqa-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #e3e8ea;
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  text-align: start;
+  text-decoration: none;
+}
+.candidate-halqa-link:hover,
+.candidate-halqa-link:focus-visible {
+  border-color: var(--teal);
+  background: #f3fbf8;
+  outline: 2px solid var(--teal);
+  outline-offset: 2px;
+}
+.candidate-halqa-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+.candidate-halqa-copy strong,
+.candidate-halqa-copy small {
+  overflow-wrap: anywhere;
+}
+.candidate-halqa-copy strong {
+  color: #123944;
+  font-size: 15px;
+}
+.candidate-halqa-copy small {
+  color: #445960;
+  font-size: 13px;
+}
+.candidate-halqa-link svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  color: #5d727a;
+}
 .party-candidate-board {
   display: grid;
   gap: 16px;

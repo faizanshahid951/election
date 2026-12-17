@@ -67,6 +67,20 @@ function byCode<T extends ConstituencyGroupRow>(rows: T[]) {
   return [...rows].sort((left, right) => stationSort(left.code, right.code) || left.contestId.localeCompare(right.contestId));
 }
 
+export function assemblyLabel(typeName: string, province: string) {
+  const type = typeName.trim().toLowerCase();
+  if (type.includes("national")) return "National Assembly";
+  if (type.includes("provincial")) {
+    const provinceId = canonicalProvince(province);
+    if (provinceId === "punjab") return "Punjab Assembly";
+    if (provinceId === "sindh") return "Sindh Assembly";
+    if (provinceId === "kp") return "Khyber Pakhtunkhwa Assembly";
+    if (provinceId === "balochistan") return "Balochistan Assembly";
+    return "Provincial Assembly";
+  }
+  return typeName.trim() || "Assembly";
+}
+
 export function constituencySections<T extends ConstituencyGroupRow>(rows: T[], provincialHeading = "Provincial Assemblies") {
   const national = new Map<string, T[]>();
   const other = new Map<string, T[]>();

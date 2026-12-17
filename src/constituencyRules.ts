@@ -42,8 +42,12 @@ function assemblyFamily(assembly: string) {
   return null;
 }
 
+export function normalizeConstituencyCode(code: string) {
+  return code.trim().toUpperCase();
+}
+
 function codePrefix(code: string) {
-  const normalized = code.trim().toUpperCase();
+  const normalized = normalizeConstituencyCode(code);
   return PREFIXES.find((rule) => normalized.startsWith(`${rule.prefix}-`) || new RegExp(`^${rule.prefix}\\d`).test(normalized)) || null;
 }
 

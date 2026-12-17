@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams, useLocation } from "react-router-dom";
 import { api, authStorage } from "./api";
 import { useShell } from "./AppShell";
 import { Icon } from "./Icon";
@@ -73,6 +73,7 @@ const INK: Record<Standing, string> = {
 const TEXT = {
   EN: {
     backOverview: "Back to Overview",
+    backCandidates: "Back to Candidates",
     backConstituency: "Back to Constituency",
     provisional: "Provisional result",
     notCertified: "Reported results. Not officially certified.",
@@ -132,6 +133,7 @@ const TEXT = {
   },
   UR: {
     backOverview: "جائزے پر واپس",
+    backCandidates: "امیدواروں پر واپس",
     backConstituency: "حلقے پر واپس",
     provisional: "عارضی نتیجہ",
     notCertified: "رپورٹ شدہ نتائج۔ سرکاری تصدیق نہیں۔",
@@ -343,6 +345,8 @@ function AgentPhone({ phone, missing }: { phone: string | null; missing: string 
 export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
   const { contestId = "", stationId = "" } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const backTo = (location.state as { backTo?: string } | null)?.backTo || "";
   const [params, setParams] = useSearchParams();
   const { language } = useShell();
   const text = TEXT[language];
@@ -470,7 +474,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
 
   function openStation(id: string) {
     writeHalqaScroll(contestId, window.scrollY);
-    navigate(`${contestPath}/stations/${id}${params.toString() ? `?${params.toString()}` : ""}`);
+    navigate(`${contestPath}/stations/${id}${params.toString() ? `?${params.toString()}` : ""}`, { state: location.state });
   }
 
   async function viewPhoto(file: { id: string; submissionId: string }) {
@@ -553,11 +557,18 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
           <h1>{stationId ? selected?.name || text.loading : [context?.code, context?.name].filter(Boolean).join(" ")}</h1>
           <p>{stationId ? [context?.code, context?.name, meta].filter(Boolean).join(" · ") : meta}</p>
         </div>
-        <button type="button" className="halqa-page-back" onClick={() => navigate(stationId ? `${contestPath}${params.toString() ? `?${params.toString()}` : ""}` : home)}>
+        <button
+          type="button"
+          className="halqa-page-back"
+          onClick={() => navigate(
+            stationId ? `${contestPath}${params.toString() ? `?${params.toString()}` : ""}` : (backTo || home),
+            stationId ? { state: location.state } : undefined,
+          )}
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M15 6 9 12l6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          {stationId ? text.backConstituency : text.backOverview}
+          {stationId ? text.backConstituency : backTo ? text.backCandidates : text.backOverview}
         </button>
       </header>
 

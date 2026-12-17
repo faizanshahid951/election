@@ -4,7 +4,7 @@ import { api, authStorage } from "./api";
 import { EmptyState, SetupBadge, SetupPager } from "./ui";
 import { useShell } from "./AppShell";
 import { BulkImportButton } from "./BulkImportDialog";
-import { constituencyPrefixProblem, optionalVoterCount } from "./constituencyRules";
+import { constituencyPrefixProblem, normalizeConstituencyCode, optionalVoterCount } from "./constituencyRules";
 import { rolePrefix } from "./routing";
 import { writeOverviewMemory } from "./overviewMemory";
 
@@ -550,7 +550,7 @@ function ConstituencyCreateDrawer({
     setError("");
     if (Object.keys(problems).length) return;
     setBusy(true);
-    const storedCode = code.trim().toUpperCase();
+    const storedCode = normalizeConstituencyCode(code);
     try {
       await api.post("/constituencies", {
         electionId,
@@ -1690,7 +1690,7 @@ function ConstituencyDetail({
     setBusy(true);
     try {
       await api.patch("/constituencies/" + seat.id, {
-        code: code.trim().toUpperCase(),
+        code: normalizeConstituencyCode(code),
         name: seatName.trim(),
         province,
         district: district.trim(),

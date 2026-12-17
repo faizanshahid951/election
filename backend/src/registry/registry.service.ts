@@ -7,7 +7,7 @@ import {
 } from "@nestjs/common";
 import { ElectionStatus, Prisma, UserRole } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
-import { canonicalProvince, constituencyPrefixProblem, constituencyVoterProblem } from "./constituency-rules";
+import { canonicalProvince, constituencyPrefixProblem, constituencyVoterProblem, normalizeConstituencyCode } from "./constituency-rules";
 import { assemblyCodeOf, categoryCodeOf } from "./election-structure";
 import {
   AssignmentInput,
@@ -1079,15 +1079,17 @@ export class RegistryService {
     const election = await tx.election.findUniqueOrThrow({ where: { id: input.electionId } });
     this.editable(election.status);
     const province = this.seatProvince(input.province);
+    const code = this.seatCode(input.code);
     const resolved = await this.resolveSeatAssembly(tx, election.id, input);
-    this.assertSeat(input.code, province, resolved.catalog.name, input.registeredVoters, input.maleRegisteredVoters, input.femaleRegisteredVoters);
+    this.assertSeat(code, province, resolved.catalog.name, input.registeredVoters, input.maleRegisteredVoters, input.femaleRegisteredVoters);
+    await this.assertSeatCodeFree(tx, election.id, code);
     const { electionTypeId: _electionTypeId, assemblyCode: _assemblyCode, electionId: _electionId, extentOfConstituency, ...fields } = input;
     try {
       return await tx.constituency.create({
         data: {
           ...fields,
           province,
-          code: input.code.trim().toUpperCase(),
+          code,
           extentOfConstituency: extentOfConstituency?.trim() || null,
           electionType: { connect: { id: resolved.catalog.id } },
           ...(resolved.body ? { assemblyBody: { connect: { id: resolved.body.id } } } : {}),
@@ -1118,20 +1120,19 @@ export class RegistryService {
       const type = await tx.electionTypeCatalog.findUnique({ where: { id: current.electionTypeId }, select: { name: true } });
       assembly = type?.name || "";
     }
-    const code = input.code !== undefined ? input.code : current.code;
+    const code = this.seatCode(input.code !== undefined ? input.code : current.code);
     const province = input.province !== undefined ? this.seatProvince(input.province) : current.province;
     const registeredVoters = input.registeredVoters !== undefined ? input.registeredVoters : current.registeredVoters;
     const male = input.maleRegisteredVoters !== undefined ? input.maleRegisteredVoters : current.maleRegisteredVoters;
     const female = input.femaleRegisteredVoters !== undefined ? input.femaleRegisteredVoters : current.femaleRegisteredVoters;
-    if (input.code !== undefined || input.province !== undefined || input.electionTypeId) {
-      const prefix = constituencyPrefixProblem(code, province, String(assembly));
-      if (prefix) throw new BadRequestException(prefix);
-    }
+    const prefix = constituencyPrefixProblem(code, province, String(assembly));
+    if (prefix) throw new BadRequestException(prefix);
+    await this.assertSeatCodeFree(tx, current.electionId, code, id);
     if (input.registeredVoters !== undefined || input.maleRegisteredVoters !== undefined || input.femaleRegisteredVoters !== undefined) {
       const voters = constituencyVoterProblem(registeredVoters, male, female);
       if (voters) throw new BadRequestException(voters);
     }
-    if (input.code !== undefined) data.code = input.code.trim().toUpperCase();
+    if (input.code !== undefined) data.code = code;
     if (input.name !== undefined) data.name = input.name.trim();
     if (input.province !== undefined) data.province = province;
     if (input.district !== undefined) data.district = input.district.trim();
@@ -1156,6 +1157,18 @@ export class RegistryService {
       this.duplicateSeat(error);
       throw error;
     }
+  }
+  private seatCode(value: string) {
+    const code = normalizeConstituencyCode(value || "");
+    if (!code) throw new BadRequestException("Constituency code is required.");
+    return code;
+  }
+  private async assertSeatCodeFree(tx: Tx, electionId: string, code: string, id?: string) {
+    const taken = await tx.constituency.findFirst({
+      where: { electionId, id: id ? { not: id } : undefined, code: { equals: code, mode: "insensitive" } },
+      select: { id: true },
+    });
+    if (taken) throw new ConflictException("This constituency code already exists in this election.");
   }
   private seatProvince(value: string) {
     const province = canonicalProvince(value);

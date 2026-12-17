@@ -3,7 +3,7 @@ import { ElectionStatus, Prisma } from "@prisma/client";
 import { parse } from "csv-parse/sync";
 import { Workbook } from "exceljs";
 import { PrismaService } from "../prisma/prisma.service";
-import { canonicalProvince, constituencyPrefixProblem, constituencyVoterProblem } from "./constituency-rules";
+import { canonicalProvince, constituencyPrefixProblem, constituencyVoterProblem, normalizeConstituencyCode } from "./constituency-rules";
 import { assemblyFromCell, CATEGORIES, ASSEMBLIES } from "./election-structure";
 import * as XLSX from "xlsx";
 import { readOfficialPdf } from "./official-pdf";
@@ -559,6 +559,7 @@ export class BulkImportService {
     seats: { code: string; electionId: string }[],
     seen: Set<string>,
   ) {
+    if ("constituency_code" in values) values.constituency_code = normalizeConstituencyCode(values.constituency_code || "");
     const errors = this.required(values, ["constituency_code", "constituency_name", "province", "district", "registered_voters"]);
     const assemblyCell = values.assembly_code || values.assembly || "";
     if (!assemblyCell) errors.push("assembly_code is required.");
@@ -828,13 +829,14 @@ export class BulkImportService {
         ...(female !== undefined ? { femaleRegisteredVoters: female } : {}),
         ...("extent_of_constituency" in row.values ? { extentOfConstituency: row.values.extent_of_constituency || null } : {}),
       };
+      const code = normalizeConstituencyCode(row.values.constituency_code);
       if (current) {
-        await tx.constituency.update({ where: { id: current.id }, data });
+        await tx.constituency.update({ where: { id: current.id }, data: { ...data, code } });
         updated += 1;
       } else {
-        const created = await tx.constituency.create({ data: { ...data, electionId: target.id, code: row.values.constituency_code } });
-        await tx.electionContest.create({ data: { constituencyId: created.id, contestTitle: `${target.title} - ${row.values.constituency_code}` } });
-        seats.push({ id: created.id, code: row.values.constituency_code, electionId: target.id });
+        const created = await tx.constituency.create({ data: { ...data, electionId: target.id, code } });
+        await tx.electionContest.create({ data: { constituencyId: created.id, contestTitle: `${target.title} - ${code}` } });
+        seats.push({ id: created.id, code, electionId: target.id });
         inserted += 1;
       }
       if (checked.key) seen.add(checked.key);

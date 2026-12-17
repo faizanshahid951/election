@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { api, authStorage } from "./api";
+import { assemblyLabel } from "./constituencyGroups";
 import { AddCandidateForm, type CandidateEditTarget } from "./AddCandidateForm";
 import { CandidateImport } from "./CandidateImport";
 import { EmptyState, SetupBadge, SetupPager } from "./ui";
@@ -25,6 +26,7 @@ type PartyCandidate = {
       name: string;
       election: { id: string; title: string; status: string };
       electionType?: { id: string; name: string } | null;
+      province?: string | null;
     };
   } | null;
   contestRegistrations?: {
@@ -42,6 +44,7 @@ type CandidateSeat = {
   electionTitle: string;
   electionTypeId: string;
   electionTypeName: string;
+  province: string;
   lockedReason?: string | null;
 };
 
@@ -85,6 +88,7 @@ function seatsOf(row: PartyCandidate): CandidateSeat[] {
     electionTitle: contest.constituency.election.title,
     electionTypeId: contest.constituency.electionType?.id || "",
     electionTypeName: contest.constituency.electionType?.name || "",
+    province: contest.constituency.province?.trim() || "",
     lockedReason: row.contestRegistrations?.find((item) => item.contest?.id === contest.id)?.lockedReason || null,
   }));
 }
@@ -113,6 +117,29 @@ function editTarget(row: PartyCandidate): CandidateEditTarget {
     phone: row.user.phone,
     seats: seatsOf(row),
   };
+}
+
+const DIRECTORY_MEMORY_KEY = "ec-candidate-directory";
+
+type DirectoryMemory = {
+  search: string;
+  electionId: string;
+  electionTypeId: string;
+  statusFilter: string;
+  page: number;
+  scroll: number;
+  restore: boolean;
+};
+
+function readDirectoryMemory() {
+  try {
+    const raw = sessionStorage.getItem(DIRECTORY_MEMORY_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as DirectoryMemory;
+    return parsed.restore ? parsed : null;
+  } catch {
+    return null;
+  }
 }
 
 function halqaText(seat: CandidateSeat) {
@@ -197,14 +224,15 @@ export function PartyCandidateDirectory({
 }) {
   const navigate = useNavigate();
   const partyName = authStorage.getUser()?.organizationName || "your party";
+  const savedDirectory = useRef(readDirectoryMemory());
   const [rows, setRows] = useState<PartyCandidate[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [search, setSearch] = useState("");
-  const [electionId, setElectionId] = useState("");
-  const [electionTypeId, setElectionTypeId] = useState("");
-  const [statusFilter, setStatusFilter] = useState("");
-  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState(savedDirectory.current?.search || "");
+  const [electionId, setElectionId] = useState(savedDirectory.current?.electionId || "");
+  const [electionTypeId, setElectionTypeId] = useState(savedDirectory.current?.electionTypeId || "");
+  const [statusFilter, setStatusFilter] = useState(savedDirectory.current?.statusFilter || "");
+  const [page, setPage] = useState(savedDirectory.current?.page || 1);
   const [selected, setSelected] = useState<PartyCandidate | null>(null);
   const [adding, setAdding] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -215,6 +243,27 @@ export function PartyCandidateDirectory({
   const [agentsError, setAgentsError] = useState("");
   const [agentsLoading, setAgentsLoading] = useState(false);
   const routeSelection = useRef(selectedId);
+
+  useEffect(() => {
+    const memory = savedDirectory.current;
+    if (!memory) return;
+    sessionStorage.setItem(DIRECTORY_MEMORY_KEY, JSON.stringify({ ...memory, restore: false }));
+    const frame = window.requestAnimationFrame(() => window.scrollTo(0, memory.scroll || 0));
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
+
+  function rememberDirectory() {
+    const memory: DirectoryMemory = {
+      search,
+      electionId,
+      electionTypeId,
+      statusFilter,
+      page,
+      scroll: window.scrollY,
+      restore: true,
+    };
+    sessionStorage.setItem(DIRECTORY_MEMORY_KEY, JSON.stringify(memory));
+  }
 
   const load = async () => {
     try {
@@ -692,16 +741,35 @@ export function PartyCandidateDirectory({
                       {resendId === selected.user.id ? "Sending…" : "Resend credentials"}
                     </button>
                   ) : null}
-                  <h3>Assigned Halqas</h3>
+                  <h3 className="candidate-halqa-heading">Assigned Halqas <span>{selectedSeats.length}</span></h3>
                   {selectedSeats.length === 0 ? <p className="candidate-detail-empty">No halqa is assigned.</p> : null}
                   {selectedSeats.length ? (
-                    <ul className="candidate-detail-agents">
-                      {selectedSeats.map((seat) => (
-                        <li key={seat.contestId}>
-                          <strong>{halqaText(seat)}</strong>
-                          <p>{[seat.electionTitle, seat.electionTypeName].filter(Boolean).join(" · ")}</p>
-                        </li>
-                      ))}
+                    <ul className="candidate-halqa-list">
+                      {selectedSeats.map((seat) => {
+                        const assembly = assemblyLabel(seat.electionTypeName, seat.province);
+                        const label = [halqaText(seat), assembly, seat.electionTitle].filter(Boolean).join(", ");
+                        return (
+                          <li key={seat.contestId}>
+                            <Link
+                              className="candidate-halqa-link"
+                              to={`/party-admin/dashboard/contests/${seat.contestId}`}
+                              state={{ backTo: "/party-admin/candidates" }}
+                              aria-label={label}
+                              title={label}
+                              onClick={rememberDirectory}
+                            >
+                              <span className="candidate-halqa-copy">
+                                <strong>{halqaText(seat)}</strong>
+                                <small>{assembly}</small>
+                                {seat.electionTitle ? <small>{seat.electionTitle}</small> : null}
+                              </span>
+                              <svg viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            </Link>
+                          </li>
+                        );
+                      })}
                     </ul>
                   ) : null}
                   <h3>Assigned agents</h3>
