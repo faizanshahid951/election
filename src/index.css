@@ -14636,6 +14636,52 @@ tbody tr:hover {
   grid-template-columns: minmax(0, 1fr);
   gap: 0;
 }
+.party-command-assembly {
+  display: grid;
+  grid-template-columns: minmax(0, 76fr) minmax(176px, 24fr);
+  gap: 12px;
+  align-items: center;
+}
+.party-command-assembly-main,
+.party-command-result {
+  min-width: 0;
+}
+.party-command-standings.is-result {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  flex: none;
+  width: 100%;
+}
+.party-command-standings.is-result article {
+  min-width: 0;
+  min-height: 52px;
+  padding: 6px 8px 7px;
+  border: 1px solid #e3e8ea;
+  border-inline-start-width: 4px;
+  border-radius: 8px;
+}
+.party-command-standings.is-result .is-ahead {
+  background: var(--standing-card-ahead);
+  border-inline-start-color: var(--standing-ahead);
+}
+.party-command-standings.is-result .is-behind {
+  background: var(--standing-card-behind);
+  border-inline-start-color: var(--standing-behind);
+}
+.party-command-standings.is-result .is-tied {
+  background: var(--standing-card-equal);
+  border-inline-start-color: var(--standing-card-equal-ink);
+}
+.party-command-standings.is-result .is-incomplete {
+  background: var(--standing-waiting);
+  border-inline-start-color: var(--standing-card-waiting-ink);
+}
+.party-command-standings.is-result .is-incomplete strong {
+  color: var(--standing-card-waiting-ink);
+}
+.party-command-standings.is-result .is-disputed {
+  background: var(--standing-card-disputed);
+  border-inline-start-color: var(--standing-disputed);
+}
 .party-command-map-tools {
   display: flex;
   align-items: center;
@@ -16360,6 +16406,9 @@ main:has(> .party-report-page) {
   }
   .party-command-scroll {
     grid-row: 2;
+  }
+  .party-command-assembly {
+    grid-template-columns: minmax(0, 1fr);
   }
   .party-command-filters {
     justify-content: flex-start;

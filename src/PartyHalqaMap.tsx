@@ -13,6 +13,7 @@ import { PERFORMANCE_TILE } from "./performanceColors";
 import { constituencyCountingIsFinal } from "./countingFinal";
 import { ConstituencyTile } from "./ConstituencyTile";
 import { constituencySections } from "./constituencyGroups";
+import { AssemblyResultCards } from "./AssemblyResultCards";
 import { FinalMark } from "./FinalMark";
 
 export type ComparisonRow = {
@@ -362,6 +363,12 @@ const TEXT = {
     waiting: "Waiting",
     disputed: "Disputed",
     countingFinal: "Counting completed",
+    resultSummary: "Result summary",
+    finalAhead: "Final Ahead",
+    finalBehind: "Final Behind",
+    finalEqual: "Final Equal",
+    incomplete: "Incomplete",
+    finalDisputed: "Final Disputed",
     constituencies: "Constituencies",
     provincialAssemblies: "Provincial Assemblies",
     search: "Search halqa",
@@ -466,6 +473,12 @@ const TEXT = {
     waiting: "انتظار",
     disputed: "متنازع",
     countingFinal: "گنتی مکمل",
+    resultSummary: "نتائج کا خلاصہ",
+    finalAhead: "حتمی آگے",
+    finalBehind: "حتمی پیچھے",
+    finalEqual: "حتمی برابر",
+    incomplete: "نامکمل",
+    finalDisputed: "حتمی متنازع",
     constituencies: "حلقے",
     provincialAssemblies: "صوبائی اسمبلیاں",
     search: "حلقہ تلاش کریں",
@@ -724,6 +737,10 @@ export function PartyHalqaMap({
     province: provinceActive,
   }).toString()}`;
 
+  const resultRows = (rows: HalqaTile[]) => rows.map((row) => ({
+    state: performanceStanding(row.state, row.position),
+  }));
+
   const renderConstituencyTiles = (rows: HalqaTile[]) => (
     <div className="party-command-tiles">
       {rows.map((row) => {
@@ -868,15 +885,23 @@ export function PartyHalqaMap({
                       <h3>{group.heading}</h3>
                       {group.provinces.map((provinceGroup) => (
                         <section key={provinceGroup.id} className="party-command-province">
-                          <h4>{provinceGroup.heading} <span>{provinceGroup.rows.length}</span></h4>
-                          {renderConstituencyTiles(provinceGroup.rows)}
+                          <div className="party-command-assembly">
+                            <div className="party-command-assembly-main">
+                              <h4>{provinceGroup.heading} <span>{provinceGroup.rows.length}</span></h4>
+                              {renderConstituencyTiles(provinceGroup.rows)}
+                            </div>
+                            <AssemblyResultCards rows={resultRows(provinceGroup.rows)} text={text} />
+                          </div>
                         </section>
                       ))}
                     </section>
                   ) : (
-                    <section key={group.id}>
-                      <h3>{group.heading} <span>{group.rows.length}</span></h3>
-                      {renderConstituencyTiles(group.rows)}
+                    <section key={group.id} className="party-command-assembly">
+                      <div className="party-command-assembly-main">
+                        <h3>{group.heading} <span>{group.rows.length}</span></h3>
+                        {renderConstituencyTiles(group.rows)}
+                      </div>
+                      <AssemblyResultCards rows={resultRows(group.rows)} text={text} />
                     </section>
                   ))}
                 </div>
