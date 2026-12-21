@@ -15868,6 +15868,26 @@ main:has(> .party-report-page) {
   font-weight: 700;
   line-height: 1.3;
 }
+@media (max-width: 360px) {
+  .party-geo-table-wrap {
+    overflow-x: clip;
+  }
+  .party-geo-table col.is-region {
+    width: 28%;
+  }
+  .party-geo-table col.is-num {
+    width: 17%;
+  }
+  .party-geo-table col.is-pct {
+    width: 21%;
+  }
+  .party-geo-table thead th {
+    padding-inline: 0;
+    white-space: normal;
+    overflow-wrap: normal;
+    word-break: normal;
+  }
+}
 .party-geo-table thead th:first-child,
 .party-geo-table tbody th {
   text-align: start;

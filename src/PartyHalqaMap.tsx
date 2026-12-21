@@ -4,7 +4,8 @@ import { useShell } from "./AppShell";
 import { Icon } from "./Icon";
 import { formatTileMargin, liveVoteTotals, performanceStanding, shareOfRegisteredVoters } from "./candidateOverviewMath";
 import { GeographicReporting } from "./GeographicReporting";
-import { StationOverview } from "./StationOverview";
+// Temporary preview: overview section is commented out below.
+// import { StationOverview } from "./StationOverview";
 import { defaultPartyElectionId, resolvePartyOverviewElection } from "./partyElectionDefault";
 import { readOverviewMemory, writeOverviewMemory } from "./overviewMemory";
 import { CountUpStrong } from "./overviewCountUp";
@@ -262,7 +263,13 @@ function buildTile(party?: PartyRow, comparison?: ComparisonRow): HalqaTile | nu
 }
 
 function showCount(value: number | null) {
-  return value === null ? "—" : String(value);
+  return value === null ? "—" : value.toLocaleString("en-US");
+}
+
+/** One decimal only when the tenth is not zero, so 60.5 stays 60.5 and 61 stays 61. */
+function reportingProgressLabel(reported: number, total: number) {
+  const tenths = Math.round(((reported * 100) / total) * 10) / 10;
+  return Number.isInteger(tenths) ? String(tenths) : tenths.toFixed(1);
 }
 
 export type PartyReportingTile = {
@@ -692,7 +699,7 @@ export function PartyHalqaMap({
     [visible, text.provincialAssemblies],
   );
 
-  const { reportedStations, totalStations, awaitingStations: pendingStations, percent: progress } = partyReportingCoverage(scoped);
+  const { reportedStations, totalStations, awaitingStations: pendingStations } = partyReportingCoverage(scoped);
   const assignedStations = scoped.reduce((total, row) => total + row.assignedStations, 0);
   const countingCompleted = scoped.reduce((total, row) => total + row.countingCompletedStations, 0);
   const form45Stations = scoped.reduce((total, row) => total + row.form45Stations, 0);
@@ -727,7 +734,9 @@ export function PartyHalqaMap({
   };
   const ringRadius = 46;
   const ringLength = 2 * Math.PI * ringRadius;
-  const ringOffset = ringLength - ((totalStations ? progress : 0) / 100) * ringLength;
+  const progressRatio = reportedStations !== null && totalStations ? reportedStations / totalStations : 0;
+  const progressLabel = reportedStations !== null && totalStations ? reportingProgressLabel(reportedStations, totalStations) : null;
+  const ringOffset = ringLength - progressRatio * ringLength;
   const reportingFraction = totalStations
     ? `${showCount(reportedStations)} ${text.of} ${showCount(totalStations)} ${text.stationsWord}`
     : "—";
@@ -817,9 +826,9 @@ export function PartyHalqaMap({
       {tiles.length > 0 ? (
         <>
           <section className="party-command-stats" aria-label={text.summary}>
-            <article><Icon name="map" size={18} /><span>{text.halqas}</span><CountUpStrong text={String(scoped.length)} /></article>
+            <article><Icon name="map" size={18} /><span>{text.halqas}</span><CountUpStrong text={showCount(scoped.length)} /></article>
             <article><Icon name="stations" size={18} /><span>{text.stations}</span><CountUpStrong text={showCount(totalStations)} /></article>
-            <article><Icon name="people" size={18} /><span>{text.assignedStations}</span><CountUpStrong text={String(assignedStations)} /></article>
+            <article><Icon name="people" size={18} /><span>{text.assignedStations}</span><CountUpStrong text={showCount(assignedStations)} /></article>
             <article><Icon name="clipboard" size={18} /><span>{text.reported}</span><CountUpStrong text={showCount(reportedStations)} /></article>
             <article><Icon name="alert" size={18} /><span>{text.pending}</span><CountUpStrong text={showCount(pendingStations)} /></article>
           </section>
@@ -841,7 +850,7 @@ export function PartyHalqaMap({
                 onClick={() => setStandingFilter((current) => current === state ? "" : state)}
               >
                 <span>{TILE[state].mark} {text[state]}</span>
-                <CountUpStrong text={String(standing[state])} />
+                <CountUpStrong text={showCount(standing[state])} />
               </button>
             ))}
           </section>
@@ -887,7 +896,7 @@ export function PartyHalqaMap({
                         <section key={provinceGroup.id} className="party-command-province">
                           <div className="party-command-assembly">
                             <div className="party-command-assembly-main">
-                              <h4>{provinceGroup.heading} <span>{provinceGroup.rows.length}</span></h4>
+                              <h4>{provinceGroup.heading} <span>{showCount(provinceGroup.rows.length)}</span></h4>
                               {renderConstituencyTiles(provinceGroup.rows)}
                             </div>
                             <AssemblyResultCards rows={resultRows(provinceGroup.rows)} text={text} />
@@ -898,7 +907,7 @@ export function PartyHalqaMap({
                   ) : (
                     <section key={group.id} className="party-command-assembly">
                       <div className="party-command-assembly-main">
-                        <h3>{group.heading} <span>{group.rows.length}</span></h3>
+                        <h3>{group.heading} <span>{showCount(group.rows.length)}</span></h3>
                         {renderConstituencyTiles(group.rows)}
                       </div>
                       <AssemblyResultCards rows={resultRows(group.rows)} text={text} />
@@ -909,12 +918,14 @@ export function PartyHalqaMap({
             </div>
           </section>
 
+          {/* Temporary preview: Polling Stations section hidden on the Party Admin overview.
           <StationOverview
             contests={scoped
               .filter((row) => candidateActive === "all" || (row.candidateProfileId || row.candidateName) === candidateActive)
               .map((row) => ({ contestId: row.contestId, code: row.code, name: row.halqaName }))}
             onOpen={(contestId, stationId) => openHalqa(`/party-admin/dashboard/contests/${contestId}/stations/${stationId}`)}
           />
+          */}
 
           <section className="party-command-panels">
             <Link
@@ -937,11 +948,11 @@ export function PartyHalqaMap({
                       r={ringRadius}
                       strokeDasharray={ringLength}
                       strokeDashoffset={ringOffset}
-                      strokeLinecap={totalStations && progress > 0 && progress < 100 ? "round" : "butt"}
+                      strokeLinecap={progressRatio > 0 && progressRatio < 1 ? "round" : "butt"}
                     />
                   </svg>
                   <strong className="party-reporting-percent">
-                    {totalStations ? <>{progress}<span>%</span></> : "—"}
+                    {progressLabel !== null ? <>{progressLabel}<span>%</span></> : "—"}
                   </strong>
                 </div>
                 <dl className="party-reporting-stats">
@@ -978,10 +989,10 @@ export function PartyHalqaMap({
             <article className="party-command-panel party-counting-panel" aria-label={text.counting}>
               <h2>{text.counting}</h2>
               <dl className="party-command-checks">
-                <div className="is-done"><dt><Icon name="check" size={16} /><span>{text.countingDone}</span></dt><dd>{countingCompleted}</dd></div>
-                <div className="is-form"><dt><Icon name="clipboard" size={16} /><span>{text.form45}</span></dt><dd>{form45Stations}</dd></div>
-                <div className="is-verified"><dt><Icon name="verification" size={16} /><span>{text.verified}</span></dt><dd>{verifiedStations}</dd></div>
-                <div className="is-disputed"><dt><Icon name="alert" size={16} /><span>{text.disputedHalqas}</span></dt><dd>{standing.disputed}</dd></div>
+                <div className="is-done"><dt><Icon name="check" size={16} /><span>{text.countingDone}</span></dt><dd>{showCount(countingCompleted)}</dd></div>
+                <div className="is-form"><dt><Icon name="clipboard" size={16} /><span>{text.form45}</span></dt><dd>{showCount(form45Stations)}</dd></div>
+                <div className="is-verified"><dt><Icon name="verification" size={16} /><span>{text.verified}</span></dt><dd>{showCount(verifiedStations)}</dd></div>
+                <div className="is-disputed"><dt><Icon name="alert" size={16} /><span>{text.disputedHalqas}</span></dt><dd>{showCount(standing.disputed)}</dd></div>
               </dl>
             </article>
           </section>

@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaClient } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
+import { assertIsolatedDatabase } from './helpers/isolated-env';
 
 const envFile = path.join(__dirname, '../.env');
 if (fs.existsSync(envFile)) {
@@ -54,6 +55,7 @@ function stopServer(child: ChildProcess) {
 }
 
 async function main() {
+  assertIsolatedDatabase();
   const before = JSON.stringify(await prisma.resultSubmission.findUnique({
     where: { id: 'd5b8ba4e-d92d-46d6-bee5-7a9f6d480de5' },
     select: { validBallots: true },

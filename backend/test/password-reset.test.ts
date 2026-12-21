@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaClient } from '@prisma/client';
 import * as argon2 from 'argon2';
+import { isolatedApiBase } from './helpers/isolated-env';
 
 const envFile = path.join(__dirname, '../.env');
 if (fs.existsSync(envFile)) {
@@ -21,7 +22,7 @@ if (fs.existsSync(envFile)) {
   }
 }
 
-const baseURL = process.env.API_BASE || 'http://localhost:3000';
+const baseURL = isolatedApiBase();
 const prisma = new PrismaClient();
 const generic =
   'If an account exists for this email, password reset instructions will be sent.';

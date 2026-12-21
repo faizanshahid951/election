@@ -3,9 +3,10 @@ import { readSetCookies, sessionHeaders } from './helpers/session-cookie';
 import { PrismaClient, AccountStatus } from '@prisma/client';
 import * as fs from 'fs';
 import { forceActivateUser } from './helpers/force-activate';
+import { isolatedApiBase } from './helpers/isolated-env';
 
 async function runSecurityAudit() {
-  const baseURL = 'http://localhost:3000';
+  const baseURL = isolatedApiBase();
   const prisma = new PrismaClient();
 
   // Read current Super Admin password from backend/.env

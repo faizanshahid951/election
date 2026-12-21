@@ -29,13 +29,13 @@ export function AssemblyResultCards({ rows, text }: AssemblyResultCardsProps) {
         {cards.map((card) => (
           <article key={card.id} className={card.className}>
             <span>{card.label}</span>
-            <strong>{card.count}</strong>
+            <strong>{card.count.toLocaleString("en-US")}</strong>
           </article>
         ))}
         {counts.disputed > 0 ? (
           <article className="is-disputed">
             <span>{text.finalDisputed}</span>
-            <strong>{counts.disputed}</strong>
+            <strong>{counts.disputed.toLocaleString("en-US")}</strong>
           </article>
         ) : null}
       </div>

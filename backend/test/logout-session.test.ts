@@ -2,8 +2,9 @@ import axios from 'axios';
 import { PrismaClient, UserRole } from '@prisma/client';
 import * as argon2 from 'argon2';
 import { readSetCookies, sessionHeaders } from './helpers/session-cookie';
+import { isolatedApiBase } from './helpers/isolated-env';
 
-const baseURL = 'http://localhost:3000';
+const baseURL = isolatedApiBase();
 const roles: UserRole[] = ['SUPER_ADMIN', 'PARTY_ADMIN', 'CANDIDATE', 'POLLING_AGENT'];
 
 async function main() {

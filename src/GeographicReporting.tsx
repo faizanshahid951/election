@@ -44,6 +44,10 @@ function percentLabel(value: number | null) {
   return value === null ? "—" : `${value}%`;
 }
 
+function formatCount(value: number) {
+  return value.toLocaleString("en-US");
+}
+
 export function GeographicReporting({
   reports,
   language,
@@ -133,7 +137,7 @@ export function GeographicReporting({
                   {percentLabel(selectedReport?.percent ?? null)}
                   {" · "}
                   {selectedReport && selectedReport.total > 0
-                    ? `${summaryReported} ${text.reportedOf} ${summaryTotal} ${text.stationsWord}`
+                    ? `${formatCount(summaryReported)} ${text.reportedOf} ${formatCount(summaryTotal)} ${text.stationsWord}`
                     : text.noStations}
                 </span>
               ) : null}
@@ -153,7 +157,7 @@ export function GeographicReporting({
                     >
                       <span>{labelFor(row.name)}</span>
                       <strong>{percentLabel(row.percent)}</strong>
-                      <small>{row.reported} / {row.total}</small>
+                      <small>{formatCount(row.reported)} / {formatCount(row.total)}</small>
                       <i><b style={{ width: `${row.percent ?? 0}%` }} /></i>
                     </button>
                   </li>
@@ -197,9 +201,9 @@ export function GeographicReporting({
                       onKeyDown={(event) => onRegionKey(event, key)}
                     >
                       <th scope="row">{labelFor(row.name)}</th>
-                      <td>{row.total}</td>
-                      <td>{row.reported}</td>
-                      <td>{row.awaiting}</td>
+                      <td>{formatCount(row.total)}</td>
+                      <td>{formatCount(row.reported)}</td>
+                      <td>{formatCount(row.awaiting)}</td>
                       <td>
                         <span className="party-geo-pct">
                           <strong>{percentLabel(row.percent)}</strong>

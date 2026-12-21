@@ -2,9 +2,10 @@ import axios from 'axios';
 import { PrismaClient } from '@prisma/client';
 import * as fs from 'fs';
 import { readSetCookies, sessionHeaders } from './helpers/session-cookie';
+import { isolatedApiBase } from './helpers/isolated-env';
 
 async function main() {
-  const baseURL = 'http://localhost:3000';
+  const baseURL = isolatedApiBase();
   const prisma = new PrismaClient();
   const envContent = fs.readFileSync('.env', 'utf8');
   const match = envContent.match(/SUPER_ADMIN_PASSWORD="([^"]+)"/);

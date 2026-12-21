@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaClient, ResultReportKind } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
+import { assertIsolatedDatabase } from './helpers/isolated-env';
 
 const envFile = path.join(__dirname, '../.env');
 if (fs.existsSync(envFile)) {
@@ -103,6 +104,7 @@ function fingerprint(row: {
 }
 
 async function main() {
+  assertIsolatedDatabase();
   const saEmail = process.env.SUPER_ADMIN_EMAIL || 'superadmin@electioncommand.internal';
   const saPassword = process.env.SUPER_ADMIN_PASSWORD;
   if (!saPassword) throw new Error('SUPER_ADMIN_PASSWORD required');

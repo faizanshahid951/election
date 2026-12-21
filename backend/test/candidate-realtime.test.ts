@@ -5,6 +5,7 @@ import * as path from 'path';
 import { io } from 'socket.io-client';
 import { PrismaClient } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
+import { assertIsolatedDatabase } from './helpers/isolated-env';
 
 const envFile = path.join(__dirname, '../.env');
 if (fs.existsSync(envFile)) {
@@ -113,6 +114,7 @@ function waitForAccepted(baseURL: string, token: string, contestId: string, afte
 }
 
 async function main() {
+  assertIsolatedDatabase();
   const saEmail = process.env.SUPER_ADMIN_EMAIL || 'superadmin@electioncommand.internal';
   const saPassword = process.env.SUPER_ADMIN_PASSWORD;
   if (!saPassword) throw new Error('SUPER_ADMIN_PASSWORD required');
