@@ -1,8 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import { createReadStream, existsSync } from 'fs';
-import { mkdir, writeFile } from 'fs/promises';
+import { chmod, mkdir, writeFile } from 'fs/promises';
 import { join, resolve } from 'path';
+
+const DIRECTORY_MODE = 0o700;
+const FILE_MODE = 0o600;
 
 @Injectable()
 export class EvidenceStore {
@@ -12,9 +15,13 @@ export class EvidenceStore {
 
   async save(bytes: Buffer, extension: string) {
     const dir = this.root();
-    await mkdir(dir, { recursive: true });
+    const created = !existsSync(dir);
+    await mkdir(dir, { recursive: true, mode: DIRECTORY_MODE });
+    if (created) await chmod(dir, DIRECTORY_MODE);
     const fileKey = `${randomUUID()}${extension}`;
-    await writeFile(join(dir, fileKey), bytes);
+    const path = join(dir, fileKey);
+    await writeFile(path, bytes, { mode: FILE_MODE });
+    await chmod(path, FILE_MODE);
     return fileKey;
   }
 

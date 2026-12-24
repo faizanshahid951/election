@@ -8,6 +8,14 @@ import { assemblyFromCell, CATEGORIES, ASSEMBLIES } from "./election-structure";
 import * as XLSX from "xlsx";
 import { readOfficialPdf } from "./official-pdf";
 import { RegistryService } from "./registry.service";
+import {
+  assertCsvContent,
+  assertPdfContent,
+  assertSheetShape,
+  assertXlsContent,
+  assertXlsxContent,
+  checkXlsxArchive,
+} from "../common/import-file";
 
 export const IMPORT_MODULES = [
   "election-types",
@@ -127,6 +135,10 @@ export class BulkImportService {
     if (failed.length || !planned.length) {
       throw new BadRequestException(failed.slice(0, 20).map((row) => `Row ${row.line}: ${row.errors.join(" ")}`).join(" ") || "The file has no data rows.");
     }
+    const unresolved = planned.filter((row) => row.uncertain.some((field) => String(row.values[field] || "").trim()));
+    if (unresolved.length) {
+      throw new BadRequestException(unresolved.slice(0, 20).map((row) => `Row ${row.line}: Review the uncertain ${row.uncertain.join(", ")} before confirming.`).join(" "));
+    }
     const ready = planned;
     let inserted = 0;
     let updated = 0;
@@ -206,8 +218,10 @@ export class BulkImportService {
 
   private async read(file: { originalname: string; buffer: Buffer } | undefined, module: ImportModule): Promise<ReadSheet> {
     if (!file?.buffer?.length) throw new BadRequestException("Choose a CSV, Excel, or PDF file.");
+    if (file.buffer.length > 30 * 1024 * 1024) throw new BadRequestException("Upload a nonempty file up to 30 MB.");
     const name = file.originalname.toLowerCase();
     if (name.endsWith(".pdf")) {
+      assertPdfContent(file.buffer);
       const official = await readOfficialPdf(file.buffer, module);
       return {
         rows: official.rows.map((row) => row.values),
@@ -221,7 +235,13 @@ export class BulkImportService {
         ? await this.readWorkbook(file.buffer, module)
         : name.endsWith(".xls")
           ? this.readXls(file.buffer)
-          : await this.readWorkbook(file.buffer, module);
+          : null;
+    if (!grid) throw new BadRequestException("Choose a CSV, Excel, or PDF file.");
+    try {
+      assertSheetShape(grid, 20001, 50);
+    } catch {
+      throw new BadRequestException("This spreadsheet is larger than the import limit.");
+    }
     if (grid.length < 2) throw new BadRequestException("The file needs a header row and at least one data row.");
     const headers = grid[0].map((cell) => cell.trim().toLowerCase().replace(/\s+/g, "_"));
     const rows = grid.slice(1).map((cells) => {
@@ -237,26 +257,37 @@ export class BulkImportService {
   private readXls(buffer: Buffer) {
     let grid: unknown[][];
     try {
-      const book = XLSX.read(buffer, { type: "buffer" });
+      assertXlsContent(buffer);
+      const book = XLSX.read(buffer, { type: "buffer", sheetRows: 20001 });
       const sheet = book.Sheets[book.SheetNames[0]];
       if (!sheet) throw new Error("empty");
       grid = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: "" }) as unknown[][];
-    } catch {
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
       throw new BadRequestException("This Excel file could not be read. Save the sheet again as a clean .xlsx or .csv file.");
     }
     return grid.map((row) => (Array.isArray(row) ? row : []).map((cell) => String(cell ?? "")));
   }
 
   private readCsv(buffer: Buffer) {
-    const parsed = parse(buffer, { bom: true, relax_column_count: true, skip_empty_lines: true }) as string[][];
-    return parsed.map((row) => row.map((cell) => String(cell ?? "")));
+    try {
+      assertCsvContent(buffer);
+      const parsed = parse(buffer, { bom: true, relax_column_count: true, skip_empty_lines: true, max_record_size: 65536 }) as string[][];
+      return parsed.map((row) => row.map((cell) => String(cell ?? "")));
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      throw new BadRequestException("This CSV file could not be read. Upload a valid UTF-8 CSV file.");
+    }
   }
 
   private async readWorkbook(buffer: Buffer, module: ImportModule) {
     const workbook = new Workbook();
     try {
+      assertXlsxContent(buffer);
+      checkXlsxArchive(buffer, 500, 40 * 1024 * 1024);
       await workbook.xlsx.load(buffer as unknown as Parameters<Workbook["xlsx"]["load"]>[0]);
-    } catch {
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
       throw new BadRequestException("This Excel file could not be read. Save the sheet again as a clean .xlsx or .csv file.");
     }
     const sheets = workbook.worksheets.map((sheet) => this.sheetRows(sheet)).filter((rows) => rows.length);
@@ -469,8 +500,7 @@ export class BulkImportService {
             used.add(code.toLowerCase());
             values.party_code = code;
             if (!values.short_name?.trim()) {
-              values.short_name = this.suggestPartyToken(values.full_name);
-              uncertain.push("short_name");
+              values.short_name = "";
             }
           }
         }

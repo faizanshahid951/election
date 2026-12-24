@@ -5,11 +5,13 @@ import { ValidationPipe } from '@nestjs/common';
 import helmet from 'helmet';
 import { json, urlencoded } from 'express';
 import { AppModule } from './app.module';
-import { corsOrigin } from './config/env';
+import { corsOrigin, trustProxySetting } from './config/env';
 import { PrismaService } from './prisma/prisma.service';
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule);
+  const proxy = trustProxySetting();
+  if (proxy) app.getHttpAdapter().getInstance().set('trust proxy', proxy);
   app.useWebSocketAdapter(new IoAdapter(app));
   app.use(helmet({ contentSecurityPolicy: false }));
   app.use(json({ limit: '1mb' }));
@@ -30,8 +32,13 @@ async function bootstrap() {
     SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, spec));
   }
 
-  const port = process.env.PORT || 3000;
-  await app.listen(port);
+  const port = Number(process.env.PORT || 3000);
+  await app.init();
+  await new Promise<void>((resolve, reject) => {
+    const server = app.getHttpServer();
+    server.once('error', reject);
+    server.listen(port, 1024, () => resolve());
+  });
   console.log(`[Election Command Backend] Running on http://localhost:${port}`);
 }
 

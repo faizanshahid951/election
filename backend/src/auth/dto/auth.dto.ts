@@ -25,7 +25,7 @@ export class RegisterCandidateDto {
 
   @IsString()
   @IsNotEmpty()
-  @MinLength(8)
+  @MinLength(12)
   password: string;
 
   @IsString()
@@ -63,7 +63,7 @@ export class RegisterPartyAdminDto {
 
   @IsString()
   @IsNotEmpty()
-  @MinLength(8)
+  @MinLength(12)
   password: string;
 
   @IsString()
@@ -97,7 +97,7 @@ export class RegisterAgentDto {
 
   @IsString()
   @IsNotEmpty()
-  @MinLength(8)
+  @MinLength(12)
   password: string;
 
   @IsString()
@@ -116,7 +116,7 @@ export class ActivateInvitationDto {
 
   @IsString()
   @IsNotEmpty()
-  @MinLength(8)
+  @MinLength(12)
   password: string;
 }
 
@@ -127,7 +127,7 @@ export class ActivateAgentDto {
 
   @IsString()
   @IsNotEmpty()
-  @MinLength(8)
+  @MinLength(12)
   password: string;
 }
 
@@ -137,11 +137,11 @@ export class SetupAccountDto {
   token: string;
 
   @IsString()
-  @MinLength(8)
+  @MinLength(12)
   password: string;
 
   @IsString()
-  @MinLength(8)
+  @MinLength(12)
   confirmPassword: string;
 }
 
@@ -163,12 +163,12 @@ export class ResetPasswordDto {
 
   @IsString()
   @IsNotEmpty()
-  @MinLength(8)
+  @MinLength(12)
   password: string;
 
   @IsString()
   @IsNotEmpty()
-  @MinLength(8)
+  @MinLength(12)
   confirmPassword: string;
 }
 

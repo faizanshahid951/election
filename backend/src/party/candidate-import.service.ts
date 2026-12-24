@@ -10,6 +10,7 @@ import { TEMP_PASSWORD_HOURS } from '../auth/temp-password';
 import { PartyService } from './party.service';
 import { RawCandidateRow, candidateTemplate, readCandidateFile } from './candidate-import-file';
 import { CONSTITUENCY_TAKEN, lockPartyConstituencies, partyConstituencyOccupant, releaseProfileConstituencies, reservePartyConstituency } from './constituency-seat';
+import { agentPhoneError, normalizeAgentPhone } from '../common/phone-number';
 
 const OPEN_ELECTION = ['SCHEDULED', 'POLLING_ACTIVE'] as const;
 
@@ -568,6 +569,16 @@ export class CandidateImportService {
         base.detail = 'Enter a valid email address.';
         rows.push(base);
         continue;
+      }
+      if (base.phone) {
+        const phoneProblem = agentPhoneError(base.phone);
+        if (phoneProblem) {
+          base.decision = 'error';
+          base.detail = phoneProblem;
+          rows.push(base);
+          continue;
+        }
+        base.phone = normalizeAgentPhone(base.phone);
       }
       const unclear = (raw.uncertain || []).flatMap((field) => {
         if (field === 'fullName') return ['The name is unclear. Correct it before confirming.'];

@@ -17,6 +17,9 @@ export interface JwtPayload {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
+  private readonly principalCache = new Map<string, { expires: number; value: unknown }>();
+  private static readonly PRINCIPAL_CACHE_MS = 2000;
+
   constructor(
     configService: ConfigService,
     private prisma: PrismaService,
@@ -29,6 +32,15 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
+    const cacheKey = `${payload.sub}:${payload.sid || ''}:${payload.purpose || ''}`;
+    const cached = this.principalCache.get(cacheKey);
+    if (cached && cached.expires > Date.now()) return cached.value;
+    const value = await this.loadPrincipal(payload);
+    this.principalCache.set(cacheKey, { expires: Date.now() + JwtStrategy.PRINCIPAL_CACHE_MS, value });
+    return value;
+  }
+
+  private async loadPrincipal(payload: JwtPayload) {
     // Authoritative Server-side Revalidation:
     // Re-query PostgreSQL to ensure the user still exists and status is ACTIVE
     const user = await this.prisma.user.findUnique({

@@ -165,7 +165,7 @@ export function AddAgentForm({
       {success && variant === "page" ? (
         <p className="form-note" role="status">
           {success.message} Username: <strong>{success.username || "—"}</strong>. Account setup:{" "}
-          <strong>{success.status === "INVITED" ? "Pending setup" : success.status}</strong>. The temporary password
+          <strong>{success.status === "INVITED" ? "Pending setup" : success.status}</strong>. A one-time setup link
           was emailed to the agent and is not displayed.
         </p>
       ) : null}

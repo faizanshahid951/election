@@ -2,6 +2,7 @@ import { BadRequestException } from "@nestjs/common";
 import { execFileSync } from "child_process";
 import * as fs from "fs";
 import * as path from "path";
+import { assertPdfContent } from "../common/import-file";
 
 const MAX_PAGES = 100;
 
@@ -48,9 +49,16 @@ function textOf(words: Word[]) {
 }
 
 async function textPages(file: Buffer): Promise<Word[][]> {
+  assertPdfContent(file);
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const standardFontDataUrl = path.join(path.dirname(require.resolve("pdfjs-dist/package.json")), "standard_fonts/");
-  const doc = await pdfjs.getDocument({ data: new Uint8Array(file), disableWorker: true, isEvalSupported: false, standardFontDataUrl } as never).promise;
+  let doc;
+  try {
+    doc = await pdfjs.getDocument({ data: new Uint8Array(file), disableWorker: true, isEvalSupported: false, standardFontDataUrl } as never).promise;
+  } catch (error) {
+    if (error instanceof BadRequestException) throw error;
+    throw new BadRequestException("This PDF could not be read. Upload a valid official PDF.");
+  }
   if (doc.numPages > MAX_PAGES) {
     throw new BadRequestException(`This document has ${doc.numPages} pages. The limit is ${MAX_PAGES} pages, so nothing was imported.`);
   }
@@ -348,15 +356,21 @@ function matchLength(match: RegExpMatchArray) {
   return match[0].length;
 }
 
+function isTotalLine(line: Word[]) {
+  const text = line.map((word) => word.text).join(" ");
+  return /^\s*(grand\s+)?total\b/i.test(text) || line.some((word) => /^(grand|total)$/i.test(word.text));
+}
+
 function readVoters(words: Word[]): OfficialRow[] {
   const lines = linesOf(words, 4);
   const document = textOf(words);
   const rows: OfficialRow[] = [];
   for (const line of lines) {
+    if (isTotalLine(line)) continue;
     const codeWord = line.find((word) => cleanCode(word.text));
     if (!codeWord) continue;
     const code = cleanCode(codeWord.text);
-    const nearby = lines.filter((item) => item[0].y >= line[0].y - 2 && item[0].y <= line[0].y + 36);
+    const nearby = lines.filter((item) => item[0].y >= line[0].y - 2 && item[0].y <= line[0].y + 36 && !isTotalLine(item));
     const numbers = nearby
       .flatMap((item) => item)
       .filter((word) => word.x > codeWord.x && digits(word.text) && !word.text.includes("%") && Number(digits(word.text)) >= 100)
@@ -367,7 +381,7 @@ function readVoters(words: Word[]): OfficialRow[] {
     const name = nearby
       .filter((item) => item !== line)
       .flatMap((item) => item)
-      .filter((word) => word.x < 280 && /[A-Za-z]/.test(word.text) && !cleanCode(word.text) && !digits(word.text))
+      .filter((word) => word.x < 280 && /[A-Za-z]/.test(word.text) && !cleanCode(word.text) && !digits(word.text) && !/^(grand|total)$/i.test(word.text))
       .map((word) => word.text)
       .join(" ")
       .replace(/\s+/g, " ")
@@ -591,17 +605,21 @@ export async function readOfficialPdf(file: Buffer, moduleName: string): Promise
     rows = stations.rows;
     officialTotal = stations.officialTotal;
   } else if (/election symbol|name of symbol/i.test(text)) {
-    kind = "symbols";
-    rows = readSymbols(words);
-  } else if (/political part/i.test(text) && /party head|party leader|enlisted political/i.test(text)) {
+    const symbols = readSymbols(words);
+    if (symbols.length) {
+      kind = "symbols";
+      rows = symbols;
+    }
+  }
+  if (!kind && /political part/i.test(text) && /party head|party leader|enlisted political/i.test(text)) {
     kind = "parties";
     rows = readParties(pages);
-  } else if (/registered men and women voters|disaggregated data of registered/i.test(text) && hasSeat) {
+  } else if (!kind && /registered men and women voters|disaggregated data of registered/i.test(text) && hasSeat) {
     kind = "voters";
     rows = readVoters(words);
-  } else if (/district/i.test(text) && /voter/i.test(text) && !hasSeat) {
+  } else if (!kind && /district/i.test(text) && /voter/i.test(text) && !hasSeat) {
     throw new BadRequestException("This voter file is arranged by district. A constituency code is required, so nothing was imported.");
-  } else if (/poll date|election programme|election program|general election/i.test(text)) {
+  } else if (!kind && /poll date|election programme|election program|general election/i.test(text)) {
     kind = "elections";
     rows = readElection(text);
   }

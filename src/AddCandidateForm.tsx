@@ -454,7 +454,7 @@ export function AddCandidateForm({
           <p>
             {editing
               ? `Update ${partyName}'s candidate. Email, username, and login credentials stay the same.`
-              : `Create a candidate for ${partyName}. Party is taken from your signed-in account. A welcome email with a one-time temporary password is sent to the candidate — credentials are not shown here.`}
+              : `Create a candidate for ${partyName}. Party is taken from your signed-in account. The candidate receives an email with a one-time setup link — credentials are not shown here.`}
           </p>
         </div>
         <div className="sa-head-actions">

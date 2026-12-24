@@ -39,13 +39,49 @@ function sameIds(left: string[], right: string[]) {
 
 @Injectable()
 export class StationComparisonService {
+  private readonly constituenciesCache = new Map<string, { expires: number; generation: number; value: unknown }>();
+  private readonly constituenciesInflight = new Map<string, Promise<unknown>>();
+  private readonly constituenciesGeneration = new Map<string, number>();
+  private static readonly CONSTITUENCIES_CACHE_MS = 250;
+
   constructor(private prisma: PrismaService) {}
+
+  invalidateConstituencies(organizationId: string) {
+    this.constituenciesCache.delete(organizationId);
+    this.constituenciesGeneration.set(organizationId, (this.constituenciesGeneration.get(organizationId) || 0) + 1);
+  }
 
   async constituencies(user: { id: string; role: UserRole; organizationId: string | null; candidateProfile?: { assignedContestId?: string | null } | null }) {
     this.assertParty(user);
-    const contests = await this.authorizedContests(user.organizationId as string);
+    const organizationId = user.organizationId as string;
+    const generation = this.constituenciesGeneration.get(organizationId) || 0;
+    const cached = this.constituenciesCache.get(organizationId);
+    if (cached && cached.expires > Date.now() && cached.generation === generation) return cached.value;
+    const pending = this.constituenciesInflight.get(organizationId);
+    if (pending) return pending;
+    const work = this.buildConstituencies(organizationId)
+      .then((value) => {
+        if ((this.constituenciesGeneration.get(organizationId) || 0) === generation) {
+          this.constituenciesCache.set(organizationId, {
+            expires: Date.now() + StationComparisonService.CONSTITUENCIES_CACHE_MS,
+            generation,
+            value,
+          });
+        }
+        return value;
+      })
+      .finally(() => {
+        if (this.constituenciesInflight.get(organizationId) === work) this.constituenciesInflight.delete(organizationId);
+      });
+    this.constituenciesInflight.set(organizationId, work);
+    return work;
+  }
+
+  private async buildConstituencies(organizationId: string) {
+    const contests = await this.authorizedContests(organizationId);
+    const loaded = await this.loadContestBatch(organizationId, contests.map((contest) => contest.id));
     const rows = [];
-    for (const contest of contests) rows.push(await this.contestRow(user.organizationId as string, contest));
+    for (const contest of contests) rows.push(this.contestRowFromBuilt(contest, this.buildContestFromLoaded(contest, loaded)));
     return { label: SOURCE, officialCertification: false, rows };
   }
 
@@ -139,6 +175,13 @@ export class StationComparisonService {
 
   private async contestRow(organizationId: string, contest: Awaited<ReturnType<StationComparisonService['authorizedContests']>>[number]) {
     const built = await this.buildContest(organizationId, contest);
+    return this.contestRowFromBuilt(contest, built);
+  }
+
+  private contestRowFromBuilt(
+    contest: Awaited<ReturnType<StationComparisonService['authorizedContests']>>[number],
+    built: Awaited<ReturnType<StationComparisonService['buildContest']>>,
+  ) {
     return {
       contestId: contest.id,
       election: contest.constituency.election.title,
@@ -167,6 +210,70 @@ export class StationComparisonService {
     };
   }
 
+  private async loadContestBatch(organizationId: string, contestIds: string[]) {
+    const empty = {
+      rosterByContest: new Map<string, { status: string; versions: { id: string; snapshot: unknown }[] }>(),
+      finalsByContest: new Map<string, any[]>(),
+      assignmentsByContest: new Map<string, { pollingStationId: string; user: { fullName: string } }[]>(),
+    };
+    if (!contestIds.length) return empty;
+    const [rosters, finals, assignments] = await Promise.all([
+      this.prisma.contestantRoster.findMany({
+        where: { organizationId, contestId: { in: contestIds } },
+        include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
+      }),
+      this.prisma.resultSubmission.findMany({
+        where: {
+          organizationId,
+          contestId: { in: contestIds },
+          reportKind: ResultReportKind.STATION_COMPLETE_RESULT,
+          isLatestAccepted: true,
+        },
+        include: {
+          voteEntries: true,
+          evidenceFiles: { select: { id: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+          submittingUser: { select: { id: true, fullName: true } },
+        },
+      }),
+      this.prisma.pollingAgentAssignment.findMany({
+        where: { organizationId, contestId: { in: contestIds }, status: 'ACTIVE' },
+        include: { user: { select: { fullName: true } } },
+        orderBy: { createdAt: 'asc' },
+      }),
+    ]);
+    const rosterByContest = new Map(rosters.map((row) => [row.contestId, row]));
+    const finalsByContest = new Map<string, typeof finals>();
+    for (const row of finals) {
+      const list = finalsByContest.get(row.contestId) || [];
+      list.push(row);
+      finalsByContest.set(row.contestId, list);
+    }
+    const assignmentsByContest = new Map<string, typeof assignments>();
+    for (const row of assignments) {
+      const list = assignmentsByContest.get(row.contestId) || [];
+      list.push(row);
+      assignmentsByContest.set(row.contestId, list);
+    }
+    return { rosterByContest, finalsByContest, assignmentsByContest };
+  }
+
+  private buildContestFromLoaded(
+    contest: {
+      id: string;
+      stationLinks: { pollingStationId: string; pollingStation: { id: string; stationNumber: string; name: string } }[];
+    },
+    loaded: Awaited<ReturnType<StationComparisonService['loadContestBatch']>>,
+    candidateProfileId?: string | null,
+  ) {
+    return this.assembleContest(
+      contest,
+      loaded.rosterByContest.get(contest.id) || null,
+      loaded.finalsByContest.get(contest.id) || [],
+      loaded.assignmentsByContest.get(contest.id) || [],
+      candidateProfileId,
+    );
+  }
+
   private async buildContest(
     organizationId: string,
     contest: {
@@ -179,8 +286,6 @@ export class StationComparisonService {
       where: { organizationId_contestId: { organizationId, contestId: contest.id } },
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
     });
-    const snapshot = (roster?.versions[0]?.snapshot || []) as SnapshotRow[];
-    const rosterReady = roster?.status === 'PUBLISHED' || roster?.status === 'LOCKED';
     const finals = await this.prisma.resultSubmission.findMany({
       where: {
         organizationId,
@@ -199,6 +304,34 @@ export class StationComparisonService {
       include: { user: { select: { fullName: true } } },
       orderBy: { createdAt: 'asc' },
     });
+    return this.assembleContest(contest, roster, finals, assignments, candidateProfileId);
+  }
+
+  private assembleContest(
+    contest: {
+      id: string;
+      stationLinks: { pollingStationId: string; pollingStation: { id: string; stationNumber: string; name: string } }[];
+    },
+    roster: { status: string; versions: { id: string; snapshot: unknown }[] } | null,
+    finals: Array<{
+      id: string;
+      pollingStationId: string;
+      submissionTime: Date;
+      evidenceStatus: EvidenceStatus;
+      evidenceFiles: { id: string; createdAt?: Date }[];
+      evidenceAttachedAt?: Date | null;
+      verificationStatus?: string | null;
+      form45ValidVotes?: number | null;
+      submittingUser: { id: string; fullName: string };
+      stationDiscrepancy?: boolean | null;
+      contestantRosterVersionId?: string | null;
+      voteEntries: { contestCandidateId: string; votesReceived: number }[];
+    }>,
+    assignments: { pollingStationId: string; user: { fullName: string } }[],
+    candidateProfileId?: string | null,
+  ) {
+    const snapshot = (roster?.versions[0]?.snapshot || []) as SnapshotRow[];
+    const rosterReady = roster?.status === 'PUBLISHED' || roster?.status === 'LOCKED';
     const agentByStation = new Map<string, string>();
     for (const assignment of assignments) {
       if (!agentByStation.has(assignment.pollingStationId)) agentByStation.set(assignment.pollingStationId, assignment.user.fullName);

@@ -3,6 +3,22 @@ import { randomUUID } from 'crypto';
 import { Observable, tap } from 'rxjs';
 
 const SENSITIVE = /authorization|cookie|password|token|refresh|secret/i;
+const pendingLogs: string[] = [];
+let flushScheduled = false;
+
+function flushLogs() {
+  flushScheduled = false;
+  if (!pendingLogs.length) return;
+  const chunk = pendingLogs.splice(0, pendingLogs.length).join('');
+  if (!process.stdout.write(chunk)) {
+    process.stdout.once('drain', () => {
+      if (pendingLogs.length && !flushScheduled) {
+        flushScheduled = true;
+        setImmediate(flushLogs);
+      }
+    });
+  }
+}
 
 @Injectable()
 export class LoggingInterceptor implements NestInterceptor {
@@ -26,17 +42,22 @@ export class LoggingInterceptor implements NestInterceptor {
     const headers = Object.fromEntries(
       Object.entries(req.headers || {}).filter(([key]) => !SENSITIVE.test(key)),
     );
-    const line = JSON.stringify({
-      msg: 'http',
-      requestId,
-      method: req.method,
-      path: req.originalUrl || req.url,
-      status,
-      ms: Date.now() - started,
-      userId: req.user?.id || null,
-      headers: undefined,
-    });
+    pendingLogs.push(
+      JSON.stringify({
+        msg: 'http',
+        requestId,
+        method: req.method,
+        path: req.originalUrl || req.url,
+        status,
+        ms: Date.now() - started,
+        userId: req.user?.id || null,
+        headers: undefined,
+      }) + '\n',
+    );
     void headers;
-    process.stdout.write(line + '\n');
+    if (!flushScheduled) {
+      flushScheduled = true;
+      setImmediate(flushLogs);
+    }
   }
 }

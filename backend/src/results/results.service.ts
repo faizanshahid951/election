@@ -80,6 +80,9 @@ const receiptInclude = {
 
 @Injectable()
 export class ResultsService {
+  private readonly assignmentCache = new Map<string, { expires: number; value: Awaited<ReturnType<ResultsService['loadPartyAssignment']>> }>();
+  private static readonly ASSIGNMENT_CACHE_MS = 2000;
+
   constructor(
     private prisma: PrismaService,
     private store: EvidenceStore,
@@ -550,11 +553,16 @@ export class ResultsService {
   async addContestantVotes(user: any, dto: AddContestantVotesDto, meta: { ip?: string; ua?: string }) {
     this.assertAgent(user);
     const additions = this.normalizeAdditions(dto.additions);
-    const existing = await this.prisma.resultSubmission.findUnique({
+    const existingKey = await this.prisma.resultSubmission.findUnique({
       where: { idempotencyKey: dto.idempotencyKey },
-      include: receiptInclude,
+      select: { id: true },
     });
-    if (existing) {
+    if (existingKey) {
+      const existing = await this.prisma.resultSubmission.findUnique({
+        where: { id: existingKey.id },
+        include: receiptInclude,
+      });
+      if (!existing) throw new ConflictException('Idempotency key already used.');
       if (existing.organizationId !== user.organizationId) throw new ConflictException('Idempotency key already used.');
       const assignmentForKey = await this.prisma.pollingAgentAssignment.findFirst({
         where: { id: dto.assignmentId, userId: user.id, organizationId: user.organizationId },
@@ -668,7 +676,6 @@ export class ResultsService {
               create: snapshot.map((line) => ({ contestCandidateId: line.contestantId, votesReceived: line.resulting })),
             },
           },
-          include: receiptInclude,
         });
         await tx.auditLog.create({
           data: {
@@ -705,13 +712,44 @@ export class ResultsService {
           },
         });
         await this.ensureCountingInProgress(tx, user.organizationId, assignment.contestId, assignment.pollingStationId);
-        return { row, replayed: false as const, additions: lines };
+        return { row, replayed: false as const, additions: lines, snapshot };
       });
       if (!created.replayed) {
         this.publisher.emit(user.organizationId, assignment.contestId, 'result.accepted', assignment.pollingStationId);
       }
+      const receiptRow = created.replayed
+        ? created.row
+        : {
+            ...created.row,
+            pollingStation: {
+              id: assignment.pollingStation.id,
+              name: assignment.pollingStation.name,
+              stationNumber: assignment.pollingStation.stationNumber,
+              area: assignment.pollingStation.area,
+              fullAddress: assignment.pollingStation.fullAddress,
+            },
+            contest: {
+              id: assignment.contest.id,
+              contestTitle: assignment.contest.contestTitle,
+              constituency: {
+                code: assignment.contest.constituency.code,
+                name: assignment.contest.constituency.name,
+                election: {
+                  title: assignment.contest.constituency.election.title,
+                  status: assignment.contest.constituency.election.status,
+                },
+              },
+            },
+            voteEntries: (created.snapshot || []).map((line) => ({
+              contestCandidateId: line.contestantId,
+              votesReceived: line.resulting,
+              contestCandidate: contestants.find((row) => row.id === line.contestantId) || { id: line.contestantId },
+            })),
+            evidenceFiles: [],
+            submittingUser: { id: user.id, fullName: user.fullName },
+          };
       return {
-        ...this.receipt(created.row, created.replayed),
+        ...this.receipt(receiptRow, created.replayed),
         additions: created.additions,
         message: created.replayed
           ? 'This submission was already accepted. Provisional totals were not changed again.'
@@ -2830,6 +2868,15 @@ export class ResultsService {
   }
 
   private async resolvePartyAssignment(user: any, assignmentId: string) {
+    const cacheKey = `${user.id}:${user.organizationId}:${assignmentId}`;
+    const cached = this.assignmentCache.get(cacheKey);
+    if (cached && cached.expires > Date.now()) return cached.value;
+    const value = await this.loadPartyAssignment(user, assignmentId);
+    this.assignmentCache.set(cacheKey, { expires: Date.now() + ResultsService.ASSIGNMENT_CACHE_MS, value });
+    return value;
+  }
+
+  private async loadPartyAssignment(user: any, assignmentId: string) {
     const assignment = await this.prisma.pollingAgentAssignment.findFirst({
       where: {
         id: assignmentId,

@@ -10,12 +10,65 @@ interface PartyAdminPortalProps {
   mode?: "dashboard" | "candidate-requests" | "create-candidate" | "agents";
 }
 
+type DashboardPayload = { comparison: ComparisonRow[]; party: PartyRow[] };
+
+const pendingInflight = new Map<string, Promise<any>>();
+const dashboardInflight = new Map<string, Promise<DashboardPayload>>();
+const dashboardCache = new Map<string, DashboardPayload>();
+
+function partyScopeKey() {
+  return authStorage.getUser()?.id || "anonymous";
+}
+
+function loadPending(scope: string) {
+  const existing = pendingInflight.get(scope);
+  if (existing) return existing;
+  const request = api.get("/party/candidates/pending").finally(() => {
+    if (pendingInflight.get(scope) === request) pendingInflight.delete(scope);
+  });
+  pendingInflight.set(scope, request);
+  return request;
+}
+
+function loadDashboard(scope: string, fresh: boolean) {
+  if (!fresh) {
+    const cached = dashboardCache.get(scope);
+    if (cached) return Promise.resolve(cached);
+  }
+  const existing = dashboardInflight.get(scope);
+  if (existing) return existing;
+  const request = Promise.all([
+    api.get("/results/comparison/constituencies"),
+    api.get("/results/party-reported/party"),
+  ]).then(([comparison, party]) => {
+    const payload = {
+      comparison: Array.isArray(comparison?.rows) ? comparison.rows : [],
+      party: Array.isArray(party?.rows) ? party.rows : [],
+    };
+    dashboardCache.set(scope, payload);
+    return payload;
+  }).finally(() => {
+    if (dashboardInflight.get(scope) === request) dashboardInflight.delete(scope);
+  });
+  dashboardInflight.set(scope, request);
+  return request;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("ec-session-ended", () => {
+    pendingInflight.clear();
+    dashboardInflight.clear();
+    dashboardCache.clear();
+  });
+}
+
 export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPortalProps) {
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [contestSelection, setContestSelection] = useState<Record<string,string>>({});
   const [loading, setLoading] = useState(false);
-  const [comparisonRows, setComparisonRows] = useState<ComparisonRow[] | null>(null);
-  const [partyRows, setPartyRows] = useState<PartyRow[] | null>(null);
+  const cachedDashboard = dashboardCache.get(partyScopeKey());
+  const [comparisonRows, setComparisonRows] = useState<ComparisonRow[] | null>(cachedDashboard?.comparison || null);
+  const [partyRows, setPartyRows] = useState<PartyRow[] | null>(cachedDashboard?.party || null);
   const [dashboardError, setDashboardError] = useState("");
   const [activationLink, setActivationLink] = useState("");
   const user = authStorage.getUser();
@@ -26,9 +79,11 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
   const contestKey = [...new Set([...(comparisonRows || []).map((row) => row.contestId), ...(partyRows || []).map((row) => row.contestId)])].sort().join(",");
 
   const fetchPending = async () => {
+    const scope = partyScopeKey();
     try {
       setLoading(true);
-      const res = await api.get("/party/candidates/pending");
+      const res = await loadPending(scope);
+      if (partyScopeKey() !== scope) return;
       setPendingRequests(res);
     } catch (err: any) {
       notify(err.message || "Failed to load pending candidates");
@@ -46,30 +101,28 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
     if (mode !== "dashboard") return undefined;
     let cancelled = false;
     let epoch = 0;
-    const load = () => {
+    const scope = partyScopeKey();
+    const load = (fresh = false) => {
       const token = ++epoch;
-      return Promise.all([
-        api.get("/results/comparison/constituencies"),
-        api.get("/results/party-reported/party"),
-      ])
-        .then(([comparison, party]) => {
-          if (cancelled || token !== epoch) return;
-          setComparisonRows(Array.isArray(comparison?.rows) ? comparison.rows : []);
-          setPartyRows(Array.isArray(party?.rows) ? party.rows : []);
+      return loadDashboard(scope, fresh)
+        .then((payload) => {
+          if (cancelled || token !== epoch || partyScopeKey() !== scope) return;
+          setComparisonRows(payload.comparison);
+          setPartyRows(payload.party);
           setDashboardError("");
         })
         .catch((err: unknown) => {
-          if (cancelled || token !== epoch) return;
+          if (cancelled || token !== epoch || partyScopeKey() !== scope) return;
           setDashboardError(err instanceof Error ? err.message : "Results could not be loaded.");
         });
     };
-    void load();
+    void load(false);
     const stopWatch = watchContests(() => {
       const ids = new Set<string>();
       for (const row of comparisonRef.current || []) ids.add(row.contestId);
       for (const row of partyRef.current || []) ids.add(row.contestId);
       return [...ids];
-    }, load);
+    }, () => load(true));
     return () => {
       cancelled = true;
       stopWatch();

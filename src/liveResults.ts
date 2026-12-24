@@ -111,7 +111,7 @@ function scheduleEvent(contestId?: string) {
     if (!pendingScope) pendingScope = new Set();
     pendingScope.add(contestId);
   }
-  if (debounceTimer !== undefined) window.clearTimeout(debounceTimer);
+  if (debounceTimer !== undefined) return;
   debounceTimer = window.setTimeout(flushEvents, RESULT_DEBOUNCE_MS);
 }
 

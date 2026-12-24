@@ -26,6 +26,9 @@ assert.equal(resolvePartyOverviewElection("", numbered, now), "e4");
 assert.equal(resolvePartyOverviewElection(undefined, numbered, now), "e4");
 assert.equal(resolvePartyOverviewElection("all", numbered, now), "all");
 assert.equal(resolvePartyOverviewElection("e9", numbered, now), "e9");
+assert.equal(resolvePartyOverviewElection("missing", numbered, now), "e4");
+assert.equal(resolvePartyOverviewElection("missing", [], now), "all");
+assert.equal(resolvePartyOverviewElection("e9", [], now), "all");
 
 const severalPolling = byTitle([
   { id: "e4", title: "Election 4", status: "POLLING_ACTIVE", date: "2026-12-01T00:00:00.000Z" },

@@ -21,6 +21,9 @@ const TYPES = [
 
 @Injectable()
 export class ReportsService {
+  private readonly overviewCache = new Map<string, { expires: number; value: unknown }>();
+  private static readonly OVERVIEW_CACHE_MS = 1000;
+
   constructor(
     private prisma: PrismaService,
     private aggregation: ResultsAggregationService,
@@ -105,6 +108,15 @@ export class ReportsService {
   }
 
   private async electionOverview(organizationId: string | null, electionId?: string, contestId?: string) {
+    const cacheKey = `${organizationId || ''}:${electionId || ''}:${contestId || ''}`;
+    const cached = this.overviewCache.get(cacheKey);
+    if (cached && cached.expires > Date.now()) return cached.value;
+    const value = await this.buildElectionOverview(organizationId, electionId, contestId);
+    this.overviewCache.set(cacheKey, { expires: Date.now() + ReportsService.OVERVIEW_CACHE_MS, value });
+    return value;
+  }
+
+  private async buildElectionOverview(organizationId: string | null, electionId?: string, contestId?: string) {
     const election = electionId
       ? await this.prisma.election.findUnique({ where: { id: electionId } })
       : await this.prisma.election.findFirst({ orderBy: { date: 'desc' } });

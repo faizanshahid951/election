@@ -4,6 +4,7 @@ import { parse } from 'csv-parse/sync';
 import * as XLSX from 'xlsx';
 import { symbolName } from './contestant-import-file';
 import { readForm33Pdf, uploadBytes } from './form33-pdf';
+import { assertCsvContent, assertSheetShape, assertXlsContent, assertXlsxContent, checkXlsxArchive } from '../common/import-file';
 
 export const templateColumns = ['candidate_name', 'email', 'phone', 'election_code', 'constituency_code'] as const;
 
@@ -59,18 +60,8 @@ const headerFields: Record<string, keyof RawCandidateRow | 'ignore'> = {
 };
 
 function checkArchive(file: Buffer) {
-  const end = file.lastIndexOf(Buffer.from([80, 75, 5, 6]));
-  if (end < 0 || end + 22 > file.length) throw new Error();
-  const entries = file.readUInt16LE(end + 10);
-  let pos = file.readUInt32LE(end + 16);
-  let size = 0;
-  if (entries > 20) throw new Error();
-  for (let i = 0; i < entries; i++) {
-    if (pos + 46 > file.length || file.readUInt32LE(pos) !== 0x02014b50) throw new Error();
-    size += file.readUInt32LE(pos + 24);
-    if (size > 8 * 1024 * 1024) throw new Error();
-    pos += 46 + file.readUInt16LE(pos + 28) + file.readUInt16LE(pos + 30) + file.readUInt16LE(pos + 32);
-  }
+  assertXlsxContent(file);
+  checkXlsxArchive(file, 20, 8 * 1024 * 1024);
 }
 
 export async function candidateTemplate() {
@@ -112,12 +103,14 @@ export async function readCandidateFile(file: { originalname: string; buffer: Bu
         (sheet.getRow(index + 1).values as unknown[]).slice(1),
       );
     } else if (/\.xls$/i.test(file.originalname)) {
-      const book = XLSX.read(file.buffer, { type: 'buffer' });
+      assertXlsContent(file.buffer);
+      const book = XLSX.read(file.buffer, { type: 'buffer', sheetRows: 509 });
       const sheet = book.Sheets[book.SheetNames[0]];
       if (!sheet) throw new Error();
       table = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: false, defval: '' }) as unknown[][];
-      if (table.length > 508 || table.some((row) => row.length > 20)) throw new Error();
+      assertSheetShape(table, 508, 20);
     } else if (/\.csv$/i.test(file.originalname)) {
+      assertCsvContent(file.buffer);
       table = parse(new TextDecoder('utf-8', { fatal: true }).decode(file.buffer), {
         bom: true,
         relax_column_count: true,

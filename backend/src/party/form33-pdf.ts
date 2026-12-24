@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { execFileSync } from 'child_process';
 import * as fs from 'fs';
 import * as path from 'path';
+import { assertPdfContent } from '../common/import-file';
 
 export const uploadBytes = 8 * 1024 * 1024;
 const maxPages = 15;
@@ -358,6 +359,7 @@ function ocrPage(pdf: Buffer, pageNumber: number): Word[] {
 
 export async function readForm33Pdf(file: Buffer): Promise<Form33ExtractedRow[]> {
   if (file.length > uploadBytes) throw new BadRequestException('Upload a Form-33 PDF up to 8 MB.');
+  assertPdfContent(file);
   const pages = await textWords(new Uint8Array(file));
   let carried = '';
   let sawForm = false;

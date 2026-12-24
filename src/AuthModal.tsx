@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, authStorage, AuthUser } from "./api";
 import { AuthLayout, AuthPasswordToggle } from "./AuthLayout";
+import { PASSWORD_MIN_LENGTH, passwordPolicyError } from "./passwordPolicy";
 
 interface AuthModalProps {
   onSuccess: (user: AuthUser) => void;
@@ -49,6 +50,11 @@ export function AuthModal({ onSuccess, notify, screen }: AuthModalProps) {
 
   const handleActivate = async (e: React.FormEvent) => {
     e.preventDefault();
+    const policyError = passwordPolicyError(activatePassword);
+    if (policyError) {
+      setError(policyError);
+      return;
+    }
     setLoading(true);
     setError(null);
     try {
@@ -68,7 +74,7 @@ export function AuthModal({ onSuccess, notify, screen }: AuthModalProps) {
     return (
       <AuthLayout
         title="Activate your account"
-        subtitle="Use the single-use activation link from your approver, then create a password."
+        subtitle="Use the single-use activation link from your approver, then create a password of at least 12 characters with a letter and a number."
       >
         {error ? (
           <div role="alert" className="ec-auth-alert">
@@ -91,7 +97,7 @@ export function AuthModal({ onSuccess, notify, screen }: AuthModalProps) {
                 <input
                   type={showActivatePassword ? "text" : "password"}
                   required
-                  minLength={8}
+                  minLength={PASSWORD_MIN_LENGTH}
                   autoComplete="new-password"
                   value={activatePassword}
                   onChange={(e) => setActivatePassword(e.target.value)}

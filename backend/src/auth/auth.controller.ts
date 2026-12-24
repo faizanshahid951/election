@@ -32,7 +32,7 @@ export class AuthController {
   constructor(private authService: AuthService) {}
 
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   @Post('login')
   @HttpCode(HttpStatus.OK)
   async login(@Req() req: Request, @Body() loginDto: LoginDto, @Res({ passthrough: true }) res: Response) {
@@ -40,7 +40,7 @@ export class AuthController {
   }
 
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 20, ttl: 60000 } })
+  @Throttle({ default: { limit: 120, ttl: 60000 } })
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
@@ -83,6 +83,8 @@ export class AuthController {
     return this.authService.registrationContests();
   }
 
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { limit: 40, ttl: 60000 } })
   @Post('activate')
   @HttpCode(HttpStatus.OK)
   async activate(@Body() dto: ActivateInvitationDto) {
@@ -111,7 +113,7 @@ export class AuthController {
   }
 
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: 40, ttl: 60000 } })
   @Post('activate-party-admin')
   @HttpCode(HttpStatus.OK)
   async activatePartyAdmin(@Body() dto: ActivateInvitationDto) {
@@ -119,7 +121,7 @@ export class AuthController {
   }
 
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: 40, ttl: 60000 } })
   @Post('activate-candidate')
   @HttpCode(HttpStatus.OK)
   async activateCandidate(@Body() dto: ActivateInvitationDto) {
@@ -127,7 +129,7 @@ export class AuthController {
   }
 
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: 40, ttl: 60000 } })
   @Post('activate-agent')
   @HttpCode(HttpStatus.OK)
   async activateAgent(@Body() dto: ActivateAgentDto) {
@@ -135,7 +137,7 @@ export class AuthController {
   }
 
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   @Post('validate-setup-token')
   @HttpCode(HttpStatus.OK)
   validateSetupToken(@Body() dto: ValidateResetTokenDto) {
@@ -143,7 +145,7 @@ export class AuthController {
   }
 
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: 40, ttl: 60000 } })
   @Post('account-setup')
   @HttpCode(HttpStatus.OK)
   completeAccountSetup(@Body() dto: SetupAccountDto) {
@@ -151,7 +153,7 @@ export class AuthController {
   }
 
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 5, ttl: 60000 } })
+  @Throttle({ default: { limit: 20, ttl: 60000 } })
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
   async forgotPassword(@Body() dto: ForgotPasswordDto) {
@@ -159,7 +161,7 @@ export class AuthController {
   }
 
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 30, ttl: 60000 } })
+  @Throttle({ default: { limit: 60, ttl: 60000 } })
   @Post('validate-reset-token')
   @HttpCode(HttpStatus.OK)
   async validateResetToken(@Body() dto: ValidateResetTokenDto) {
@@ -167,7 +169,7 @@ export class AuthController {
   }
 
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: 40, ttl: 60000 } })
   @Post('reset-password')
   @HttpCode(HttpStatus.OK)
   async resetPassword(@Body() dto: ResetPasswordDto) {
@@ -175,7 +177,7 @@ export class AuthController {
   }
 
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { limit: 10, ttl: 60000 } })
+  @Throttle({ default: { limit: 40, ttl: 60000 } })
   @Post('change-password')
   @HttpCode(HttpStatus.OK)
   @UseGuards(JwtAuthGuard)

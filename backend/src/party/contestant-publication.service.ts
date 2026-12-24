@@ -19,6 +19,10 @@ const OPEN_STATUSES = ['ACTIVE', 'INVITED'] as const;
 
 @Injectable()
 export class ContestantPublicationService {
+  private readonly rosterCache = new Map<string, { expires: number; value: { roster: { status: string; version: number }; version: { id: string }; snapshot: Array<Record<string, unknown>> } | null }>();
+  private readonly rosterAssignmentCache = new Map<string, { expires: number }>();
+  private readonly lockedRosterVersionCache = new Map<string, { expires: number; versionId: string }>();
+
   constructor(private prisma: PrismaService) {}
 
   async review(organizationId: string, contestId: string, actorId: string) {
@@ -116,6 +120,8 @@ export class ContestantPublicationService {
       });
       return { saved, version, snapshotId: versionRow.id, status };
     });
+    this.rosterCache.delete(`${organizationId}:${contest.id}`);
+    this.lockedRosterVersionCache.delete(`${organizationId}:${contest.id}`);
     const publishedReport = await this.inspect(organizationId, contest);
     return {
       ...publishedReport,
@@ -142,6 +148,8 @@ export class ContestantPublicationService {
       where: { id: roster.id },
       data: { status: RosterPublicationStatus.DRAFT },
     });
+    this.rosterCache.delete(`${organizationId}:${contest.id}`);
+    this.lockedRosterVersionCache.delete(`${organizationId}:${contest.id}`);
     await this.prisma.auditLog.create({
       data: {
         userId: actorId,
@@ -247,17 +255,29 @@ export class ContestantPublicationService {
 
   private async loadAgentRoster(user: { id: string; organizationId: string | null }, contestId: string) {
     if (!user.organizationId) throw new ForbiddenException('You are not authorized for this roster.');
-    const assignment = await this.prisma.pollingAgentAssignment.findFirst({
-      where: { userId: user.id, organizationId: user.organizationId, contestId, status: 'ACTIVE' },
-    });
-    if (!assignment) throw new ForbiddenException('You are not assigned to this contest.');
+    const assignmentKey = `${user.id}:${user.organizationId}:${contestId}`;
+    const assignmentCached = this.rosterAssignmentCache.get(assignmentKey);
+    if (!assignmentCached || assignmentCached.expires <= Date.now()) {
+      const assignment = await this.prisma.pollingAgentAssignment.findFirst({
+        where: { userId: user.id, organizationId: user.organizationId, contestId, status: 'ACTIVE' },
+      });
+      if (!assignment) throw new ForbiddenException('You are not assigned to this contest.');
+      this.rosterAssignmentCache.set(assignmentKey, { expires: Date.now() + 2000 });
+    }
+    const cacheKey = `${user.organizationId}:${contestId}`;
+    const cached = this.rosterCache.get(cacheKey);
+    if (cached && cached.expires > Date.now()) return cached.value;
     const roster = await this.prisma.contestantRoster.findUnique({
       where: { organizationId_contestId: { organizationId: user.organizationId, contestId } },
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
     });
     const version = roster?.versions[0];
-    if (!roster || roster.status === RosterPublicationStatus.DRAFT || !version) return null;
-    return { roster, version, snapshot: version.snapshot as Array<Record<string, unknown>> };
+    const value =
+      !roster || roster.status === RosterPublicationStatus.DRAFT || !version
+        ? null
+        : { roster, version, snapshot: version.snapshot as Array<Record<string, unknown>> };
+    this.rosterCache.set(cacheKey, { expires: Date.now() + 2000, value });
+    return value;
   }
 
   private portalContestants(snapshot: Array<Record<string, unknown>>) {
@@ -285,6 +305,9 @@ export class ContestantPublicationService {
   }
 
   async stampNewSubmission(tx: Prisma.TransactionClient, actorId: string, organizationId: string, contestId: string) {
+    const cacheKey = `${organizationId}:${contestId}`;
+    const cached = this.lockedRosterVersionCache.get(cacheKey);
+    if (cached && cached.expires > Date.now()) return cached.versionId;
     const roster = await tx.contestantRoster.findUnique({
       where: { organizationId_contestId: { organizationId, contestId } },
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
@@ -310,6 +333,7 @@ export class ContestantPublicationService {
         },
       });
     }
+    this.lockedRosterVersionCache.set(cacheKey, { expires: Date.now() + 5000, versionId: version.id });
     return version.id;
   }
 

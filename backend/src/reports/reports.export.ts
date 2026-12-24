@@ -7,7 +7,7 @@ import { DISCLAIMER } from './reports.service';
 export class ReportsExport {
   cell(value: unknown) {
     const text = value === null || value === undefined ? '' : String(value);
-    return /^[=+\-@]/.test(text) ? `'${text}` : text;
+    return /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
   }
 
   filename(type: string, format: string) {

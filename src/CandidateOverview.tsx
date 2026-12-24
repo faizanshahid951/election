@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api } from "./api";
+import { api, authStorage } from "./api";
 import { useShell } from "./AppShell";
 import { formatTileMargin, groupHalqas, liveVoteTotals, overviewTotals, shareOfRegisteredVoters, type HalqaStanding } from "./candidateOverviewMath";
 import { constituencyCountingIsFinal } from "./countingFinal";
@@ -241,18 +241,56 @@ const TEXT = {
   },
 } as const;
 
+const overviewInflight = new Map<string, Promise<Overview>>();
+const overviewCache = new Map<string, Overview>();
+
+function candidateScopeKey() {
+  return authStorage.getUser()?.id || "anonymous";
+}
+
+function loadCandidateOverview(scope: string, fresh: boolean) {
+  if (!fresh) {
+    const cached = overviewCache.get(scope);
+    if (cached) return Promise.resolve(cached);
+  }
+  const existing = overviewInflight.get(scope);
+  if (existing) return existing;
+  const request = api.get("/results/party-reported/candidate/overview").then((data: Overview) => {
+    const payload = {
+      candidateName: data?.candidateName || "",
+      politicalParty: data?.politicalParty || "",
+      uniqueAgents: data?.uniqueAgents || 0,
+      rows: Array.isArray(data?.rows) ? data.rows : [],
+    };
+    overviewCache.set(scope, payload);
+    return payload;
+  }).finally(() => {
+    if (overviewInflight.get(scope) === request) overviewInflight.delete(scope);
+  });
+  overviewInflight.set(scope, request);
+  return request;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("ec-session-ended", () => {
+    overviewInflight.clear();
+    overviewCache.clear();
+  });
+}
+
 export function CandidateOverview() {
   const { language } = useShell();
   const text = TEXT[language];
   const navigate = useNavigate();
   const memory = readOverviewMemory("candidate");
-  const [overview, setOverview] = useState<Overview | null>(null);
+  const cachedOverview = overviewCache.get(candidateScopeKey()) || null;
+  const [overview, setOverview] = useState<Overview | null>(cachedOverview);
   const [error, setError] = useState("");
   const [stale, setStale] = useState("");
   const [query, setQuery] = useState(memory.query || "");
   const [standingFilter, setStandingFilter] = useState<StandingState | "">((memory.standing as StandingState | "") || "");
   const [electionId, setElectionId] = useState(memory.electionId || "");
-  const hasData = useRef(false);
+  const hasData = useRef(Boolean(cachedOverview));
 
   useEffect(() => {
     writeOverviewMemory("candidate", { electionId, query, standing: standingFilter });
@@ -279,31 +317,26 @@ export function CandidateOverview() {
   useEffect(() => {
     let active = true;
     let epoch = 0;
-    const load = () => {
+    const scope = candidateScopeKey();
+    const load = (fresh = false) => {
       const token = ++epoch;
-      return api
-        .get("/results/party-reported/candidate/overview")
+      return loadCandidateOverview(scope, fresh)
         .then((data: Overview) => {
-          if (!active || token !== epoch) return;
+          if (!active || token !== epoch || candidateScopeKey() !== scope) return;
           hasData.current = true;
-          setOverview({
-            candidateName: data?.candidateName || "",
-            politicalParty: data?.politicalParty || "",
-            uniqueAgents: data?.uniqueAgents || 0,
-            rows: Array.isArray(data?.rows) ? data.rows : [],
-          });
+          setOverview(data);
           setError("");
           setStale("");
         })
         .catch((err: unknown) => {
-          if (!active || token !== epoch) return;
+          if (!active || token !== epoch || candidateScopeKey() !== scope) return;
           const message = err instanceof Error ? err.message : "Authorized results could not be loaded.";
           if (hasData.current) setStale(message);
           else setError(message);
         });
     };
-    void load();
-    const stop = watchContests(() => rowsRef.current.map((row) => row.contestId), load);
+    void load(false);
+    const stop = watchContests(() => rowsRef.current.map((row) => row.contestId), () => load(true));
     return () => {
       active = false;
       stop();

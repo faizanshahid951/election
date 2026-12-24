@@ -4,6 +4,7 @@ import { parse } from "csv-parse/sync";
 import { plainToInstance } from "class-transformer";
 import { validateSync } from "class-validator";
 import { ImportRow } from "./station.dto";
+import { assertCsvContent, assertXlsxContent, checkXlsxArchive } from "../common/import-file";
 
 export const columns = [
   "stationNumber",
@@ -29,19 +30,8 @@ export async function template() {
 }
 // Reject oversized expanded workbooks before ExcelJS allocates their XML documents.
 function checkArchive(file: Buffer) {
-  const end = file.lastIndexOf(Buffer.from([80, 75, 5, 6]));
-  if (end < 0 || end + 22 > file.length) throw new Error();
-  const entries = file.readUInt16LE(end + 10);
-  let pos = file.readUInt32LE(end + 16),
-    size = 0;
-  if (entries > 500) throw new Error();
-  for (let i = 0; i < entries; i++) {
-    if (pos + 46 > file.length || file.readUInt32LE(pos) !== 0x02014b50) throw new Error();
-    size += file.readUInt32LE(pos + 24);
-    if (size > 12 * 1024 * 1024) throw new Error();
-    pos +=
-      46 + file.readUInt16LE(pos + 28) + file.readUInt16LE(pos + 30) + file.readUInt16LE(pos + 32);
-  }
+  assertXlsxContent(file);
+  checkXlsxArchive(file, 500, 12 * 1024 * 1024);
 }
 export async function readStations(file: {
   originalname: string;
@@ -67,6 +57,7 @@ export async function readStations(file: {
         (sheet.getRow(i + 1).values as unknown[]).slice(1),
       );
     } else if (/\.csv$/i.test(file.originalname)) {
+      assertCsvContent(file.buffer);
       table = parse(new TextDecoder("utf-8", { fatal: true }).decode(file.buffer), {
         bom: true,
         relax_column_count: true,

@@ -4,6 +4,7 @@ import { api, authStorage } from "./api";
 import { useAuth } from "./AuthContext";
 import { AuthLayout, AuthPasswordToggle } from "./AuthLayout";
 import { ROLE_HOME, type Role } from "./routing";
+import { PASSWORD_MIN_LENGTH, passwordPolicyError } from "./passwordPolicy";
 
 const GENERIC_SENT =
   "If an account exists for this email, password reset instructions will be sent.";
@@ -105,8 +106,9 @@ export function ResetPasswordPage() {
       setError("Passwords do not match.");
       return;
     }
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+    const policyError = passwordPolicyError(password);
+    if (policyError) {
+      setError(policyError);
       return;
     }
     setLoading(true);
@@ -145,7 +147,7 @@ export function ResetPasswordPage() {
   }
 
   return (
-    <AuthLayout title="Choose a new password" subtitle="Use at least 8 characters. After reset, sign in with this password for your existing role.">
+    <AuthLayout title="Choose a new password" subtitle="Use at least 12 characters, including a letter and a number. After reset, sign in with this password for your existing role.">
       <form onSubmit={submit} className="ec-auth-form">
         {error ? (
           <div role="alert" className="ec-auth-alert">
@@ -158,7 +160,7 @@ export function ResetPasswordPage() {
             <input
               type={show ? "text" : "password"}
               required
-              minLength={8}
+              minLength={PASSWORD_MIN_LENGTH}
               autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -172,7 +174,7 @@ export function ResetPasswordPage() {
             <input
               type={show ? "text" : "password"}
               required
-              minLength={8}
+              minLength={PASSWORD_MIN_LENGTH}
               autoComplete="new-password"
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
@@ -213,8 +215,9 @@ export function ChangePasswordPage() {
       setError("Passwords do not match.");
       return;
     }
-    if (password.length < 12 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
-      setError("Use at least 12 characters including letters and numbers.");
+    const policyError = passwordPolicyError(password);
+    if (policyError) {
+      setError(policyError);
       return;
     }
     setLoading(true);
@@ -310,6 +313,11 @@ export function AccountSetupPage() {
     event.preventDefault();
     if (password !== confirm) {
       setError("Passwords do not match.");
+      return;
+    }
+    const policyError = passwordPolicyError(password);
+    if (policyError) {
+      setError(policyError);
       return;
     }
     setLoading(true);

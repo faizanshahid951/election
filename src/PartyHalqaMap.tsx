@@ -6,7 +6,7 @@ import { formatTileMargin, liveVoteTotals, performanceStanding, shareOfRegistere
 import { GeographicReporting } from "./GeographicReporting";
 // Temporary preview: overview section is commented out below.
 // import { StationOverview } from "./StationOverview";
-import { defaultPartyElectionId, resolvePartyOverviewElection } from "./partyElectionDefault";
+import { resolvePartyOverviewElection } from "./partyElectionDefault";
 import { readOverviewMemory, writeOverviewMemory } from "./overviewMemory";
 import { CountUpStrong } from "./overviewCountUp";
 import { stationSort } from "./stationTiles";
@@ -637,23 +637,16 @@ export function PartyHalqaMap({
     }
     return [...map.values()].sort((left, right) => left.title.localeCompare(right.title));
   }, [tiles]);
-  const electionActive = resolvePartyOverviewElection(electionId, electionOptions);
+  const electionActive = loading
+    ? (electionId || "all")
+    : resolvePartyOverviewElection(electionId, electionOptions);
   useEffect(() => {
-    if (electionId) return;
-    const saved = readOverviewMemory("party").electionId || "";
-    if (saved) {
-      setElectionId(saved);
-      return;
-    }
-    if (loading || electionOptions.length === 0) return;
-    const chosen = defaultPartyElectionId(electionOptions);
-    if (!chosen || chosen === "all") return;
-    setElectionId(chosen);
+    if (loading) return;
+    const saved = electionId || readOverviewMemory("party").electionId || "";
+    const chosen = resolvePartyOverviewElection(saved, electionOptions);
+    if (chosen !== electionId) setElectionId(chosen);
   }, [electionId, loading, electionOptions]);
-  const pinnedTitle = readOverviewMemory("party").electionTitle;
-  const electionChoices = electionOptions.some((row) => row.id === electionActive) || electionActive === "all"
-    ? electionOptions
-    : [{ id: electionActive, title: pinnedTitle || "Election", status: "", date: "" }, ...electionOptions];
+  const electionChoices = electionOptions;
   const electionTiles = tiles.filter((row) => electionActive === "all" || row.electionId === electionActive);
   const types = useMemo(() => {
     const map = new Map<string, string>();

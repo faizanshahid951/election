@@ -5,11 +5,32 @@ import fs from "node:fs";
 import path from "node:path";
 
 import siteConfiguration from "./.figma/make/site.json";
+import { CONTENT_SECURITY_POLICY, contentSecurityPolicyHeader } from "./csp-policy";
 
 // Vite config — https://vitejs.dev/config/
-export default defineConfig(({ mode }) => {
+export default defineConfig(({ command, mode }) => {
   // .figma/make/deploy-preview passes `--mode development` for cached-preview builds.
   const emitSourcemaps = mode === "development";
+  const apiProxyTarget = process.env.API_PROXY_TARGET || "http://localhost:3000";
+  // Vite's development server injects inline modules, so the live preview stays report-only.
+  // Production preview enforces CSP unless CSP_REPORT_ONLY=1 is set for the validation pass.
+  const reportOnly = command !== "serve" || mode === "development" || process.env.CSP_REPORT_ONLY === "1";
+  const previewReportOnly = process.env.CSP_REPORT_ONLY === "1";
+  const cspPlugin: Plugin = {
+    name: "election-csp",
+    configureServer(server) {
+      server.middlewares.use((_req, res, next) => {
+        res.setHeader(contentSecurityPolicyHeader(!reportOnly), CONTENT_SECURITY_POLICY);
+        next();
+      });
+    },
+    configurePreviewServer(server) {
+      server.middlewares.use((_req, res, next) => {
+        res.setHeader(contentSecurityPolicyHeader(!previewReportOnly), CONTENT_SECURITY_POLICY);
+        next();
+      });
+    },
+  };
 
   return {
     appType: "spa",
@@ -31,6 +52,7 @@ export default defineConfig(({ mode }) => {
     plugins: [
       react(),
       tailwindcss(),
+      cspPlugin,
       figmaSiteConfiguration(siteConfiguration),
       figmaErrorOverlayReplay(),
       figmaReactRefreshBoundaryFallback(),
@@ -48,7 +70,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       proxy: {
         "/api": {
-          target: "http://localhost:3000",
+          target: apiProxyTarget,
           changeOrigin: true,
           ws: true,
           rewrite: (requestPath) => requestPath.replace(/^\/api/, ""),
@@ -64,7 +86,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       proxy: {
         "/api": {
-          target: "http://localhost:3000",
+          target: apiProxyTarget,
           changeOrigin: true,
           ws: true,
           rewrite: (requestPath) => requestPath.replace(/^\/api/, ""),

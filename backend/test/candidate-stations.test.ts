@@ -1,26 +1,12 @@
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
-import * as fs from 'fs';
 import * as path from 'path';
 import { Workbook } from 'exceljs';
 import { PrismaClient } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
+import { loadIsolatedTestEnv } from './helpers/load-isolated-env';
 
-const envFile = path.join(__dirname, '../.env');
-if (fs.existsSync(envFile)) {
-  for (const line of fs.readFileSync(envFile, 'utf8').split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq < 0) continue;
-    const key = trimmed.slice(0, eq);
-    let value = trimmed.slice(eq + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
-    }
-    if (!process.env[key]) process.env[key] = value;
-  }
-}
+loadIsolatedTestEnv();
 
 const prisma = new PrismaClient();
 const results: { name: string; pass: boolean; detail?: string }[] = [];

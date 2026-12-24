@@ -18024,6 +18024,11 @@ main:has(> .party-report-page) {
   flex-wrap: wrap;
   gap: 6px;
 }
+.halqa-page-grid .station-mini {
+  flex: 0 0 66px;
+  width: 66px;
+  height: 64px;
+}
 .halqa-page-split {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(300px, 32%);

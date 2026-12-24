@@ -76,6 +76,7 @@ const TEXT = {
     backCandidates: "Back to Candidates",
     backConstituency: "Back to Constituency",
     provisional: "Provisional result",
+    finalResult: "Final result",
     notCertified: "Reported results. Not officially certified.",
     leadingMargin: "Leading Margin",
     trailingBy: "Trailing By",
@@ -136,6 +137,7 @@ const TEXT = {
     backCandidates: "امیدواروں پر واپس",
     backConstituency: "حلقے پر واپس",
     provisional: "عارضی نتیجہ",
+    finalResult: "حتمی نتیجہ",
     notCertified: "رپورٹ شدہ نتائج۔ سرکاری تصدیق نہیں۔",
     leadingMargin: "برتری",
     trailingBy: "پیچھے",
@@ -714,7 +716,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
                   <h2>{text.counting}</h2>
                   <p><span>{text.countingState}</span><strong>{selected.countingStatusLabel || "—"}</strong></p>
                   <p><span>{text.lastSubmission}</span><strong>{selected.submittedAt ? new Date(selected.submittedAt).toLocaleString() : "—"}</strong></p>
-                  <p><span>{text.resultStatus}</span><strong>{selected.reportingStatus === "reported" ? text.provisional : text.waiting}</strong></p>
+                  <p><span>{text.resultStatus}</span><strong>{selected.countingFinal ? text.finalResult : selected.reportingStatus === "reported" ? text.provisional : text.waiting}</strong></p>
                 </article>
               </div>
               <article>

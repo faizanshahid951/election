@@ -26,7 +26,7 @@ import {
   ResetPasswordDto,
   ChangePasswordDto,
 } from './dto/auth.dto';
-import { isStrongPassword } from './temp-password';
+import { isStrongPassword, PASSWORD_POLICY_MESSAGE } from './password-policy';
 import { hashSecret } from './token-hash';
 import { normalizeAgentPhone, readInvitationContact } from '../common/phone-number';
 import { CONSTITUENCY_TAKEN, lockPartyConstituencies, partyConstituencyOccupant, reservePartyConstituency } from '../party/constituency-seat';
@@ -123,9 +123,7 @@ export class AuthService {
     if (dto.password !== dto.confirmPassword) {
       throw new BadRequestException('Passwords do not match.');
     }
-    if (!isStrongPassword(dto.password)) {
-      throw new BadRequestException('Password must be at least 12 characters and include letters and numbers.');
-    }
+    this.requireNewPassword(dto.password);
     if (user.username && dto.password.toLowerCase() === user.username.toLowerCase()) {
       throw new BadRequestException('Password cannot match your username.');
     }
@@ -427,6 +425,7 @@ export class AuthService {
     if (invitation) {
       if (invitation.usedAt) throw new BadRequestException('This invitation token has already been used.');
       if (new Date() > invitation.expiresAt) throw new BadRequestException('This invitation token has expired.');
+      this.requireNewPassword(dto.password);
       const passwordHash = await argon2.hash(dto.password);
       await this.prisma.$transaction(async (tx) => {
         const claimed = await tx.userActivationInvitation.updateMany({
@@ -480,6 +479,7 @@ export class AuthService {
     if (invitation.organization.status !== AccountStatus.ACTIVE) {
       throw new BadRequestException('The political party is not active.');
     }
+    this.requireNewPassword(dto.password);
     const passwordHash = await argon2.hash(dto.password);
     await this.prisma.$transaction(async (tx) => {
       const claimed = await tx.partyAdminInvitation.updateMany({
@@ -520,6 +520,7 @@ export class AuthService {
       where: { email: invitation.email },
     });
     if (existingUser) throw new ConflictException('An account with this email already exists.');
+    this.requireNewPassword(dto.password);
     const passwordHash = await argon2.hash(dto.password);
     return this.prisma.$transaction(async (tx) => {
       const claimed = await tx.candidateInvitation.updateMany({
@@ -623,7 +624,7 @@ export class AuthService {
       throw new BadRequestException('Inviting party organization is currently inactive.');
     }
 
-    // 2. Hash agent password
+    this.requireNewPassword(dto.password);
     const passwordHash = await argon2.hash(dto.password);
 
     // 3. Create or activate User within transaction
@@ -699,7 +700,7 @@ export class AuthService {
 
   async completeAccountSetup(dto: SetupAccountDto) {
     if (dto.password !== dto.confirmPassword) throw new BadRequestException('Passwords do not match.');
-    if (!isStrongPassword(dto.password)) throw new BadRequestException('Choose a stronger password.');
+    this.requireNewPassword(dto.password);
     const tokenHash = hashSecret(dto.token);
     const passwordHash = await argon2.hash(dto.password);
     const userId = await this.prisma.$transaction(async (tx) => {
@@ -843,9 +844,7 @@ export class AuthService {
     if (dto.password !== dto.confirmPassword) {
       throw new BadRequestException('Passwords do not match.');
     }
-    if (dto.password.length < 8) {
-      throw new BadRequestException('Password must be at least 8 characters.');
-    }
+    this.requireNewPassword(dto.password);
 
     const tokenHash = this.hashResetToken(dto.token);
     let userIdToDisconnect: string | null = null;
@@ -892,6 +891,12 @@ export class AuthService {
     return {
       message: 'Your password has been reset successfully. You can now sign in using your new password.',
     };
+  }
+
+  private requireNewPassword(password: string) {
+    if (!isStrongPassword(password)) {
+      throw new BadRequestException(PASSWORD_POLICY_MESSAGE);
+    }
   }
 
   private hashResetToken(raw: string) {

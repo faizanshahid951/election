@@ -25,6 +25,8 @@ import { AccountStatus, RegistrationStatus, ResultReportKind, UserRole } from '@
 @Injectable()
 export class AgentService {
   private readonly logger = new Logger(AgentService.name);
+  private readonly myStationCache = new Map<string, { expires: number; value: unknown }>();
+  private static readonly MY_STATION_CACHE_MS = 1000;
 
   constructor(
     private prisma: PrismaService,
@@ -537,6 +539,15 @@ export class AgentService {
   }
 
   async getMyAgentAssignment(user: { id: string; organizationId: string | null }) {
+    const cacheKey = `${user.id}:${user.organizationId || ''}`;
+    const cached = this.myStationCache.get(cacheKey);
+    if (cached && cached.expires > Date.now()) return cached.value;
+    const value = await this.loadMyAgentAssignment(user);
+    this.myStationCache.set(cacheKey, { expires: Date.now() + AgentService.MY_STATION_CACHE_MS, value });
+    return value;
+  }
+
+  private async loadMyAgentAssignment(user: { id: string; organizationId: string | null }) {
     if (!user.organizationId) {
       throw new NotFoundException('No active polling station assignment found for this agent account.');
     }

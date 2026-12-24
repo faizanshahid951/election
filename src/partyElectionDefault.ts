@@ -75,6 +75,7 @@ export function resolvePartyOverviewElection(
   elections: PartyElectionChoice[],
   now = new Date(),
 ) {
-  if (savedElectionId) return savedElectionId;
+  if (savedElectionId === "all") return "all";
+  if (savedElectionId && elections.some((row) => row.id === savedElectionId)) return savedElectionId;
   return defaultPartyElectionId(elections, now);
 }

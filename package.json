@@ -17,6 +17,9 @@
     "react-router-dom": "^7.18.7",
     "socket.io-client": "^4.8.4"
   },
+  "overrides": {
+    "engine.io-client": "6.6.9"
+  },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
     "@types/node": "^22.0.0",
