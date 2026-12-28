@@ -15206,19 +15206,21 @@ a.party-reporting-card:hover {
   display: flex;
   align-items: center;
   justify-content: center;
+  gap: 1px;
   color: #122830;
-  font-size: 32px;
+  font-size: 26px;
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   line-height: 1;
-  letter-spacing: -0.04em;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
 }
 .party-reporting-percent span {
-  margin-inline-start: 1px;
-  color: #6d828a;
-  font-size: 0.48em;
+  color: #3d555c;
+  font-size: 14px;
   font-weight: 700;
   letter-spacing: 0;
+  line-height: 1;
 }
 .party-reporting-stats {
   display: grid;
