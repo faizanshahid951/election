@@ -6,6 +6,7 @@ import { ConnectionStatus, type LinkState } from "./ConnectionStatus";
 import { CandidateContestProvider, useCandidateContest } from "./candidateContest";
 import { NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
+import { ThemeToggle } from "./ThemeToggle";
 import type { AuthUser } from "./api";
 
 function CandidateFrame({
@@ -124,6 +125,7 @@ function CandidateFrame({
           </div>
           <div className="topbar-actions">
             <ConnectionStatus state={link} language={language} />
+            <ThemeToggle language={language} />
             <div className="candidate-account" ref={menuRef}>
               <button
                 type="button"

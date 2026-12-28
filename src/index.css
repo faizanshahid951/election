@@ -5,7 +5,12 @@
   font-family: Inter, "Noto Sans Arabic", system-ui, sans-serif;
   color: #17252f;
   background: #f3f6f7;
+  color-scheme: light;
   font-synthesis: none;
+  --text: #17252f;
+  --text-strong: #122830;
+  --surface-muted: #f7fbfb;
+  --input: #ffffff;
   --navy-950: #071d27;
   --navy-900: #0b2733;
   --navy-800: #123946;
@@ -498,6 +503,26 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
   font-weight: 700;
 }
+.theme-toggle {
+  width: 31px;
+  height: 31px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f3f6f7;
+  color: #31515a;
+  cursor: pointer;
+}
+.theme-toggle:hover {
+  background: #fff;
+  color: #123944;
+}
+.theme-toggle:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
 .notification-button {
   position: relative;
   color: #4f6770;
@@ -664,6 +689,7 @@ a.button {
 .icon-button:focus-visible,
 .logout-button:focus-visible,
 .language:focus-visible,
+.theme-toggle:focus-visible,
 .profile-button:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;

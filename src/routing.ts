@@ -38,7 +38,9 @@ export type IconName =
   | "stations"
   | "trend"
   | "upload"
-  | "verification";
+  | "verification"
+  | "sun"
+  | "moon";
 
 export type NavItem = {
   section?: string;

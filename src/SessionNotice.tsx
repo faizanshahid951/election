@@ -57,19 +57,19 @@ export function SessionNotice() {
   };
 
   return (
-    <div className="fixed inset-x-0 bottom-0 z-50 border-t border-stone-200 bg-white px-4 py-3 shadow-lg" role="status">
+    <div className="session-notice fixed inset-x-0 bottom-0 z-50 border-t border-stone-200 bg-white px-4 py-3 shadow-lg" role="status">
       <div className="mx-auto flex max-w-3xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-stone-900">
+          <p className="session-notice-title text-sm font-medium text-stone-900">
             {absoluteWarning
               ? `This session ends in ${remainingLabel(absoluteIn)}. You will need to sign in again.`
               : `You will be signed out in ${remainingLabel(idleIn)} because this screen has been idle.`}
           </p>
           {absoluteWarning ? (
-            <p className="text-sm text-stone-600">Staying on this page cannot extend the 12-hour limit.</p>
+            <p className="session-notice-copy text-sm text-stone-600">Staying on this page cannot extend the 12-hour limit.</p>
           ) : null}
           {onAgent ? (
-            <p className="text-sm text-stone-600">Keep the Form-45 photo with you. The photo is not saved with the draft.</p>
+            <p className="session-notice-copy text-sm text-stone-600">Keep the Form-45 photo with you. The photo is not saved with the draft.</p>
           ) : null}
         </div>
         {idleWarning ? (

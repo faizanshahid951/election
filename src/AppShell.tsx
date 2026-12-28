@@ -8,6 +8,7 @@ import { ConnectionStatus, type LinkState } from "./ConnectionStatus";
 import { CandidateShell } from "./CandidateShell";
 import { NAV_BY_ROLE, ROLE_HOME, profilePath } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
+import { ThemeToggle } from "./ThemeToggle";
 
 export type ShellContext = {
   notify: (msg: string) => void;
@@ -190,6 +191,7 @@ export function AppShell() {
             </div>
             <div className="topbar-actions">
               <ConnectionStatus state={link} language={language} />
+              <ThemeToggle language={language} />
               <Link className="profile-button" to={profilePath(user.role)} title="Open profile">
                 <span className="avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
                 <span className="profile-copy">
@@ -300,6 +302,7 @@ export function AppShell() {
               <span className={language === "EN" ? "active" : ""}>EN</span>
               <span className={language === "UR" ? "active" : ""}>اردو</span>
             </button>
+            <ThemeToggle language={language} />
             <Link className="profile-button" to={profilePath(user.role)} title="Open profile" aria-label="Open profile">
               <span className="avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
             </Link>

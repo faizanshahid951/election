@@ -5,6 +5,10 @@ import App from "./App";
 import { AuthProvider } from "./AuthContext";
 import { SessionNotice } from "./SessionNotice";
 import "./index.css";
+import "./theme-dark.css";
+import { bootTheme } from "./theme";
+
+bootTheme();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
