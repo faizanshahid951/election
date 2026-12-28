@@ -14590,6 +14590,9 @@ tbody tr:hover {
 .party-command-standings .is-waiting strong { color: var(--standing-card-waiting-ink); }
 .party-command-standings .is-disputed { background: var(--standing-card-disputed); border-inline-start-color: var(--standing-disputed); }
 .party-command-standings .is-disputed strong { color: var(--standing-disputed); }
+.party-command-show-more {
+  display: none;
+}
 .party-command-standings.is-compact {
   gap: 6px;
   flex: 1 0 100%;
@@ -16473,6 +16476,177 @@ main:has(> .party-report-page) {
     width: 100%;
     min-width: 0;
     max-width: none;
+  }
+}
+@media (max-width: 720px) {
+  .party-command {
+    overflow-x: clip;
+    gap: 12px;
+  }
+  .party-command > .party-command-stats,
+  .party-command > .party-command-stats.is-four {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .party-command > .party-command-stats article {
+    padding: 10px 12px;
+  }
+  .party-command > .party-command-stats:not(.is-four) article:last-child {
+    grid-column: 1 / -1;
+  }
+  .party-command > .party-command-stats strong {
+    font-size: 22px;
+  }
+  .party-command > .party-command-stats span {
+    font-size: 11px;
+  }
+  .party-command-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    margin-left: 0;
+    gap: 8px;
+  }
+  .party-command-filters label:last-child {
+    grid-column: 1 / -1;
+  }
+  .party-command-filters select {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+  .party-command > .party-command-standings {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .party-command > .party-command-standings button {
+    padding: 6px 4px 7px;
+    border-inline-start-width: 3px;
+    border-radius: 8px;
+  }
+  .party-command > .party-command-standings button:hover,
+  .party-command > .party-command-standings button:active {
+    transform: none;
+  }
+  .party-command > .party-command-standings span {
+    font-size: 10px;
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+  .party-command > .party-command-standings strong {
+    margin-top: 2px;
+    font-size: 18px;
+  }
+  .party-command > .party-command-map,
+  .party-command > .party-command-map.is-inline-legend {
+    max-height: none;
+    overflow: visible;
+  }
+  .party-command .party-command-map header,
+  .party-command .party-command-map.is-inline-legend header {
+    align-items: stretch;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .party-command .party-command-map-tools {
+    width: 100%;
+  }
+  .party-command .party-command-map-tools select,
+  .party-command .party-command-map header input {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+  }
+  .party-command .party-command-map-heading {
+    flex: 1 1 auto;
+    gap: 6px 10px;
+  }
+  .party-command .party-command-legend {
+    gap: 6px 10px;
+  }
+  .party-command .party-command-legend p {
+    font-size: 11px;
+  }
+  .party-command .party-command-map-body,
+  .party-command .party-command-map.is-inline-legend .party-command-map-body {
+    display: block;
+    overflow: visible;
+    min-height: 0;
+    flex: none;
+  }
+  .party-command .party-command-scroll {
+    overflow: visible;
+    grid-row: auto;
+  }
+  .party-command .party-command-groups {
+    gap: 18px;
+  }
+  .party-command .party-command-tiles {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 8px;
+  }
+  .party-command .party-command-seat {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    flex: none;
+  }
+  .party-command .party-command-tile,
+  .party-command .cand-halqa-tile {
+    width: 100%;
+    min-width: 0;
+    max-width: none;
+    grid-template-columns: minmax(0, 1.35fr) 1px minmax(48px, 1fr);
+  }
+  .party-command .party-command-tile:hover,
+  .party-command .cand-halqa-tile:hover {
+    transform: none;
+  }
+  .party-command .party-command-candidate {
+    width: 100%;
+    overflow: visible;
+    white-space: normal;
+    text-overflow: unset;
+    overflow-wrap: anywhere;
+    line-height: 13px;
+  }
+  .party-command .party-command-show-more {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    min-height: 36px;
+    margin-top: 8px;
+    padding: 0 12px;
+    border: 1px solid #d7e0dc;
+    border-radius: 8px;
+    background: #fff;
+    color: #17313b;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .topbar,
+  .topbar-left,
+  .topbar-actions,
+  .topbar-brand {
+    min-width: 0;
+  }
+  .topbar {
+    gap: 8px;
+  }
+  .topbar-actions {
+    flex: none;
+    gap: 6px;
+  }
+  .topbar-brand strong {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .logout-button {
+    padding: 0 10px;
   }
 }
 .urdu-mode .party-command {

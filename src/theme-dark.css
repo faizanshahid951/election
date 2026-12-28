@@ -5300,6 +5300,12 @@ html[data-theme="dark"] .party-command-candidate {
   color: var(--text);
 }
 
+html[data-theme="dark"] .party-command-show-more {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--text-strong);
+}
+
 html[data-theme="dark"] .party-command-empty {
   border: 1px solid var(--line);
   background: var(--surface);

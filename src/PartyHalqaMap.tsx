@@ -448,6 +448,8 @@ const TEXT = {
     noContestants: "No contestant votes yet.",
     fullDetails: "View Full Details",
     reportedOfStations: "reported",
+    showMore: "Show more",
+    showLess: "Show less",
   },
   UR: {
     overview: "الیکشن کا جائزہ",
@@ -558,8 +560,24 @@ const TEXT = {
     noContestants: "ابھی کسی امیدوار کے ووٹ نہیں۔",
     fullDetails: "مکمل تفصیل",
     reportedOfStations: "رپورٹ شدہ",
+    showMore: "مزید دکھائیں",
+    showLess: "کم دکھائیں",
   },
 } as const;
+
+const MOBILE_TILE_PREVIEW = 4;
+
+function useMobileOverview() {
+  const [mobile, setMobile] = useState(() => typeof window !== "undefined" && window.matchMedia("(max-width: 720px)").matches);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 720px)");
+    const sync = () => setMobile(media.matches);
+    sync();
+    media.addEventListener("change", sync);
+    return () => media.removeEventListener("change", sync);
+  }, []);
+  return mobile;
+}
 
 export function PartyHalqaMap({
   partyRows,
@@ -582,6 +600,8 @@ export function PartyHalqaMap({
   const [electionId, setElectionId] = useState(memory.electionId || "");
   const [typeId, setTypeId] = useState(memory.typeId || "all");
   const [province, setProvince] = useState(memory.province || "all");
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const mobileLayout = useMobileOverview();
 
   useEffect(() => {
     writeOverviewMemory("party", {
@@ -743,6 +763,12 @@ export function PartyHalqaMap({
     state: performanceStanding(row.state, row.position),
   }));
 
+  const revealAllTiles = Boolean(needle) || candidateActive !== "all" || Boolean(standingFilter);
+  const previewRows = (groupId: string, rows: HalqaTile[]) => {
+    if (!mobileLayout || revealAllTiles || expandedGroups[groupId] || rows.length <= MOBILE_TILE_PREVIEW) return rows;
+    return rows.slice(0, MOBILE_TILE_PREVIEW);
+  };
+
   const renderConstituencyTiles = (rows: HalqaTile[]) => (
     <div className="party-command-tiles">
       {rows.map((row) => {
@@ -770,6 +796,26 @@ export function PartyHalqaMap({
       })}
     </div>
   );
+
+  const renderGroupTiles = (groupId: string, rows: HalqaTile[]) => {
+    const shown = previewRows(groupId, rows);
+    const canToggle = mobileLayout && !revealAllTiles && rows.length > MOBILE_TILE_PREVIEW;
+    return (
+      <>
+        {renderConstituencyTiles(shown)}
+        {canToggle ? (
+          <button
+            type="button"
+            className="party-command-show-more"
+            aria-expanded={Boolean(expandedGroups[groupId])}
+            onClick={() => setExpandedGroups((current) => ({ ...current, [groupId]: !current[groupId] }))}
+          >
+            {expandedGroups[groupId] ? text.showLess : text.showMore}
+          </button>
+        ) : null}
+      </>
+    );
+  };
 
   return (
     <div className="party-command" dir={language === "UR" ? "rtl" : "ltr"}>
@@ -890,7 +936,7 @@ export function PartyHalqaMap({
                           <div className="party-command-assembly">
                             <div className="party-command-assembly-main">
                               <h4>{provinceGroup.heading} <span>{showCount(provinceGroup.rows.length)}</span></h4>
-                              {renderConstituencyTiles(provinceGroup.rows)}
+                              {renderGroupTiles(provinceGroup.id, provinceGroup.rows)}
                             </div>
                             <AssemblyResultCards rows={resultRows(provinceGroup.rows)} text={text} />
                           </div>
@@ -901,7 +947,7 @@ export function PartyHalqaMap({
                     <section key={group.id} className="party-command-assembly">
                       <div className="party-command-assembly-main">
                         <h3>{group.heading} <span>{showCount(group.rows.length)}</span></h3>
-                        {renderConstituencyTiles(group.rows)}
+                        {renderGroupTiles(group.id, group.rows)}
                       </div>
                       <AssemblyResultCards rows={resultRows(group.rows)} text={text} />
                     </section>
