@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
+import { BrandLogo } from "./BrandLogo";
 
 function BrandMark({ compact = false }: { compact?: boolean }) {
   return (
     <div className={`ec-auth-brand${compact ? " is-compact" : ""}`}>
-      <span className="ec-auth-monogram" aria-hidden="true">
-        EC
-      </span>
+      <BrandLogo variant="auth" />
       <div>
         <strong>Election Command</strong>
         <small>AUTHORIZED ACCESS</small>

@@ -9,6 +9,7 @@ import { CandidateShell } from "./CandidateShell";
 import { NAV_BY_ROLE, ROLE_HOME, profilePath } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
 import { ThemeToggle } from "./ThemeToggle";
+import { BrandLogo } from "./BrandLogo";
 
 export type ShellContext = {
   notify: (msg: string) => void;
@@ -181,9 +182,7 @@ export function AppShell() {
           <header className="topbar agent-submit-topbar">
             <div className="topbar-left">
               <Link className="candidate-header-brand" to={ROLE_HOME[user.role]} aria-label="Election Command home">
-                <span className="brand-mark">
-                  <span>EC</span>
-                </span>
+                <BrandLogo />
                 <span>
                   <strong>Election Command</strong>
                 </span>
@@ -290,9 +289,7 @@ export function AppShell() {
               <Icon name="menu" />
             </button>
             <Link className="topbar-brand" to={ROLE_HOME[user.role]} aria-label="Election Command home">
-              <div className="brand-mark" aria-hidden="true">
-                <span>EC</span>
-              </div>
+              <BrandLogo />
               <strong>Election Command</strong>
             </Link>
           </div>

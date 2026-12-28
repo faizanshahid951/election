@@ -169,14 +169,17 @@
   border-radius: 11px;
   display: grid;
   place-items: center;
-  background: #19a781;
-  color: white;
+  overflow: hidden;
+  flex: none;
+  background: #14806C;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
 }
-.brand-mark span {
-  font-weight: 800;
-  font-size: 12px;
-  letter-spacing: -0.2px;
+.brand-mark img,
+.ec-auth-monogram img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  display: block;
 }
 .brand-copy {
   display: flex;
@@ -10456,12 +10459,10 @@ tbody tr:hover {
   height: 42px;
   display: grid;
   place-items: center;
+  overflow: hidden;
+  flex: none;
   border-radius: 10px;
-  background: #087f6b;
-  color: #fff;
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
+  background: #14806C;
 }
 .ec-auth-brand strong {
   display: block;

@@ -7,6 +7,7 @@ import { CandidateContestProvider, useCandidateContest } from "./candidateContes
 import { NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
 import { ThemeToggle } from "./ThemeToggle";
+import { BrandLogo } from "./BrandLogo";
 import type { AuthUser } from "./api";
 
 function CandidateFrame({
@@ -115,9 +116,7 @@ function CandidateFrame({
               <Icon name="menu" />
             </button>
             <Link className="candidate-header-brand" to={ROLE_HOME[role]} aria-label="Election Command home">
-              <span className="brand-mark">
-                <span>EC</span>
-              </span>
+              <BrandLogo />
               <span>
                 <strong>Election Command</strong>
               </span>
