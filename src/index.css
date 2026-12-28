@@ -14599,6 +14599,11 @@ tbody tr:hover {
   border-radius: 12px;
   background: #fff;
 }
+@media (min-width: 1101px) {
+  .party-command-map.is-inline-legend {
+    max-height: 800px;
+  }
+}
 .party-command-map header {
   display: flex;
   flex: none;
