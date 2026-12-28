@@ -421,13 +421,13 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
                         <strong>{row.stationNumber}</strong>
                         <span>{row.name}</span>
                       </td>
-                      <td>{row.halqa || "—"}</td>
-                      <td className="cand-results-num">{row.votes ?? "—"}</td>
-                      <td>{row.submittedAt ? row.agentName || "—" : "—"}</td>
-                      <td>
+                      <td data-label="Constituency / Halqa">{row.halqa || "—"}</td>
+                      <td className="cand-results-num" data-label="Own votes">{row.votes ?? "—"}</td>
+                      <td data-label="Last reported by">{row.submittedAt ? row.agentName || "—" : "—"}</td>
+                      <td data-label="Counting status">
                         <span className={`ops-badge ${countingTone(row.countingStatusLabel)}`}>{row.countingStatusLabel || "Not Started"}</span>
                       </td>
-                      <td>{formatTime(row.submittedAt)}</td>
+                      <td data-label="Last updated">{formatTime(row.submittedAt)}</td>
                       <td>
                         <Link className="button secondary small" to={`/candidate/results/${row.pollingStationId}`}>
                           View Details

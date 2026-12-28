@@ -5039,6 +5039,22 @@ html[data-theme="dark"] .cand-results-table .button:hover {
   background: var(--surface);
 }
 
+@media (max-width: 720px) {
+  html[data-theme="dark"] .cand-results-table-wrap {
+    background: transparent;
+  }
+  html[data-theme="dark"] .cand-results-table tr {
+    border-color: var(--line);
+    background: var(--surface);
+  }
+  html[data-theme="dark"] .cand-results-table td {
+    border-bottom: 0;
+  }
+  html[data-theme="dark"] .cand-results-table td[data-label]::before {
+    color: var(--muted);
+  }
+}
+
 html[data-theme="dark"] .cand-results-facts div {
   background: var(--surface);
 }
@@ -7298,16 +7314,30 @@ html[data-theme="dark"] .agent-directory-text.is-danger:hover:not(:disabled) {
   color: #f0a3aa;
 }
 
+html[data-theme="dark"] .agent-directory-action.button,
 html[data-theme="dark"] .agent-directory-details.button {
   border-color: var(--line);
   background: var(--surface);
   color: #7ddec4;
 }
 
+html[data-theme="dark"] .agent-directory-action.button:hover:not(:disabled),
 html[data-theme="dark"] .agent-directory-details.button:hover {
   border-color: var(--line);
   background: var(--surface);
   color: #7ddec4;
+}
+
+html[data-theme="dark"] .agent-directory-action.button.is-danger {
+  border-color: var(--line);
+  background: var(--surface);
+  color: #f0a3aa;
+}
+
+html[data-theme="dark"] .agent-directory-action.button.is-danger:hover:not(:disabled) {
+  border-color: var(--line);
+  background: var(--surface);
+  color: #f0a3aa;
 }
 
 html[data-theme="dark"] .agent-directory-pager {

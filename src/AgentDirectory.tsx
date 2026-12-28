@@ -520,7 +520,7 @@ export function AgentDirectory({
                         {showResend ? (
                           <button
                             type="button"
-                            className="agent-directory-text"
+                            className="button secondary small agent-directory-action"
                             disabled={resendId === row.user.id}
                             onClick={() => resendCredentials(row)}
                           >
@@ -528,14 +528,14 @@ export function AgentDirectory({
                           </button>
                         ) : null}
                         {showRemove ? (
-                          <button type="button" className="agent-directory-text is-danger" disabled={busy} onClick={() => removeStation(row)}>
+                          <button type="button" className="button secondary small agent-directory-action is-danger" disabled={busy} onClick={() => removeStation(row)}>
                             Remove
                           </button>
                         ) : null}
                         {showEdit ? (
                           <button
                             type="button"
-                            className="agent-directory-text"
+                            className="button secondary small agent-directory-action"
                             onClick={() => setContactEdit({ userId: row.user.id, phone: row.user.phone || "", error: "" })}
                           >
                             Edit contact
