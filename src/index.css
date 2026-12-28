@@ -12850,6 +12850,101 @@ tbody tr:hover {
     padding: 0 14px;
   }
 }
+@media (max-width: 720px) {
+  .agent-submit-shell,
+  .agent-submit-main,
+  .agent-desk,
+  .agent-card,
+  .agent-submit-shell .profile-sheet {
+    min-width: 0;
+    max-width: 100%;
+  }
+  .agent-submit-main {
+    padding: 14px 12px 36px;
+  }
+  .agent-desk {
+    gap: 14px;
+  }
+  .agent-report-head h1 {
+    font-size: 1.7rem;
+  }
+  .agent-station-name {
+    font-size: 1.05rem;
+    overflow-wrap: anywhere;
+  }
+  .agent-meta-line {
+    overflow-wrap: anywhere;
+  }
+  .agent-card,
+  .agent-card-final {
+    padding: 14px 12px 12px;
+    border-radius: 14px;
+  }
+  .agent-card-head {
+    flex-wrap: wrap;
+    align-items: flex-start;
+  }
+  .agent-card-head h2 {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .agent-pills {
+    gap: 6px;
+  }
+  .agent-pill {
+    max-width: 100%;
+  }
+  .addition-list li {
+    grid-template-columns: minmax(0, 1fr) 6.25rem;
+    gap: 8px 10px;
+    padding: 12px;
+  }
+  .addition-list input {
+    min-height: 52px;
+    font-size: 22px;
+  }
+  .agent-capture-zone {
+    min-height: 148px;
+    padding: 18px 12px;
+  }
+  .agent-submit-shell .profile-sheet-head,
+  .agent-submit-shell .profile-sheet section {
+    padding: 14px;
+  }
+  .agent-submit-shell .profile-sheet-head {
+    align-items: flex-start;
+  }
+  .agent-submit-shell .profile-sheet-head h1 {
+    overflow-wrap: anywhere;
+  }
+  .agent-review-dialog,
+  .agent-complete-modal {
+    width: 100%;
+    max-width: 100%;
+  }
+}
+@media (max-width: 640px) {
+  .agent-submit-topbar {
+    gap: 8px;
+    padding-inline: 12px;
+  }
+  .agent-submit-topbar .topbar-actions {
+    gap: 6px;
+  }
+  .agent-submit-topbar .profile-copy {
+    display: none;
+  }
+  .agent-submit-topbar .profile-button {
+    max-width: none;
+    padding: 0;
+  }
+  .agent-submit-topbar .logout-button {
+    padding: 0 12px;
+  }
+  .agent-submit-topbar .candidate-header-brand strong {
+    font-size: 14px;
+  }
+}
 
 .candidate-profile {
   display: grid;
