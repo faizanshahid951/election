@@ -9301,20 +9301,33 @@ tbody tr:hover {
   font-weight: 600;
 }
 .agent-drawer-form input,
-.agent-drawer-form select {
+.agent-drawer-form select,
+.agent-drawer-form textarea {
   height: 40px;
   padding: 0 12px;
   border: 1px solid #d6e1e4;
   border-radius: 8px;
   color: #17313b;
   background: #fff;
+  font: inherit;
   font-size: 14px;
 }
+.agent-drawer-form textarea {
+  height: auto;
+  min-height: 96px;
+  padding: 10px 12px;
+  line-height: 1.45;
+  resize: vertical;
+}
 .agent-drawer-form input:focus,
-.agent-drawer-form select:focus {
+.agent-drawer-form select:focus,
+.agent-drawer-form textarea:focus {
   outline: 0;
   border-color: #087b64;
   box-shadow: 0 0 0 3px #e3f3ee;
+}
+.agent-drawer-form textarea::placeholder {
+  color: #8aa0a8;
 }
 .agent-drawer-form .form-note {
   margin: 0;
@@ -17086,7 +17099,7 @@ main:has(> .party-report-page) {
 .election-drawer-form textarea,
 .election-reopen textarea {
   width: 100%;
-  min-height: 88px;
+  min-height: 96px;
   resize: vertical;
 }
 .election-code-note {

@@ -711,7 +711,7 @@ function ConstituencyCreateDrawer({
             Extent of constituency
             <textarea
               value={extentOfConstituency}
-              placeholder="Optional"
+              placeholder="Optional — describe the area this constituency covers"
               rows={3}
               onChange={(event) => setExtentOfConstituency(event.target.value)}
             />
@@ -1796,7 +1796,12 @@ function ConstituencyDetail({
               </label>
               <label>
                 Extent of constituency
-                <textarea name="extentOfConstituency" rows={3} defaultValue={seat.extentOfConstituency || ""} />
+                <textarea
+                  name="extentOfConstituency"
+                  rows={3}
+                  placeholder="Optional — describe the area this constituency covers"
+                  defaultValue={seat.extentOfConstituency || ""}
+                />
               </label>
               {formError ? <p className="field-error" role="alert">{formError}</p> : null}
               <div className="election-drawer-actions">
