@@ -10,6 +10,13 @@ import { ThemeToggle } from "./ThemeToggle";
 import { BrandLogo } from "./BrandLogo";
 import type { AuthUser } from "./api";
 
+function partyAbbreviation(code: string | null | undefined, name: string) {
+  const stored = code?.trim();
+  if (stored) return stored;
+  const letters = name.split(/\s+/).map((word) => word[0]).filter(Boolean).join("");
+  return (letters || name).slice(0, 4);
+}
+
 function CandidateFrame({
   user,
   toast,
@@ -75,6 +82,18 @@ function CandidateFrame({
           <button type="button" className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
             <Icon name="close" />
           </button>
+        </div>
+        <div
+          className="election-context"
+          title={`${user.organizationName || user.fullName || "Your party"}, Candidate`}
+        >
+          <span className={`election-context-mark${(user.organizationCode || "").trim().length > 4 ? " is-compact" : ""}`}>
+            {partyAbbreviation(user.organizationCode, user.organizationName || user.fullName || "Candidate")}
+          </span>
+          <div>
+            <strong>{user.organizationName || user.fullName || "Candidate"}</strong>
+            <small>Candidate</small>
+          </div>
         </div>
         <nav className="main-nav" aria-label="Candidate navigation">
           {items.map((item) => (

@@ -231,29 +231,29 @@ export function AppShell() {
     <ShellProvider value={shellValue}>
     <div className={`app ${collapsed ? "is-collapsed" : ""} ${language === "UR" ? "urdu-mode" : ""}`}>
       <aside id="app-sidebar" className={`sidebar ${drawerOpen ? "mobile-open" : ""}`}>
+        <div className="sidebar-mobile-bar">
+          <button className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
+            <Icon name="close" />
+          </button>
+        </div>
         {user.role === "SUPER_ADMIN" ? (
-          <div className="sidebar-mobile-bar">
-            <button className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
-              <Icon name="close" />
-            </button>
+          <div className="election-context" title={`Election Command, ${ROLE_LABEL[language].SUPER_ADMIN}`}>
+            <span className="election-context-mark">EC</span>
+            <div>
+              <strong>Election Command</strong>
+              <small>{ROLE_LABEL[language].SUPER_ADMIN}</small>
+            </div>
           </div>
         ) : (
-          <>
-            <div className="sidebar-mobile-bar">
-              <button className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
-                <Icon name="close" />
-              </button>
+          <div className="election-context" title={`${user.organizationName || (language === "UR" ? "آپ کی پارٹی" : "Your party")}, ${ROLE_LABEL[language][user.role] || user.role}`}>
+            <span className={`election-context-mark${(user.organizationCode || "").trim().length > 4 ? " is-compact" : ""}`}>
+              {partyAbbreviation(user.organizationCode, user.organizationName || "")}
+            </span>
+            <div>
+              <strong>{user.organizationName || (language === "UR" ? "آپ کی پارٹی" : "Your party")}</strong>
+              <small>{ROLE_LABEL[language][user.role] || user.role}</small>
             </div>
-            <div className="election-context" title={`${user.organizationName || (language === "UR" ? "آپ کی پارٹی" : "Your party")}, ${ROLE_LABEL[language][user.role] || user.role}`}>
-              <span className={`election-context-mark${(user.organizationCode || "").trim().length > 4 ? " is-compact" : ""}`}>
-                {partyAbbreviation(user.organizationCode, user.organizationName || "")}
-              </span>
-              <div>
-                <strong>{user.organizationName || (language === "UR" ? "آپ کی پارٹی" : "Your party")}</strong>
-                <small>{ROLE_LABEL[language][user.role] || user.role}</small>
-              </div>
-            </div>
-          </>
+          </div>
         )}
         <nav className="main-nav" aria-label="Main navigation">
           {items.map((item) => (

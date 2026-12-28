@@ -14382,7 +14382,7 @@ tbody tr:hover {
 
 .candidate-app {
   --shell-topbar: 58px;
-  grid-template-columns: minmax(210px, 210px) minmax(0, 1fr);
+  grid-template-columns: minmax(264px, 264px) minmax(0, 1fr);
 }
 .candidate-app.is-collapsed {
   grid-template-columns: minmax(64px, 64px) minmax(0, 1fr);
@@ -14395,7 +14395,11 @@ tbody tr:hover {
   display: none;
 }
 .candidate-app .main-nav {
-  padding-top: 14px;
+  padding-top: 4px;
+}
+.candidate-app .election-context strong,
+.candidate-app .election-context small {
+  white-space: nowrap;
 }
 .candidate-topbar {
   padding: 0 16px;
@@ -17291,7 +17295,7 @@ main:has(> .party-report-page) {
   }
   .candidate-app .sidebar,
   .candidate-app.is-collapsed .sidebar {
-    width: 210px;
+    width: 264px;
   }
   .candidate-app .sidebar-mobile-bar {
     display: flex;
