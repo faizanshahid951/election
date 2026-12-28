@@ -243,7 +243,7 @@ export function SuperAdminPortal({
   const partyStatus = drawerParty ? setupStatus(drawerParty.status) : null;
 
   return (
-    <section className="setup-page">
+    <section className="setup-page party-setup-page">
       <div className="setup-heading">
         <h1>Parties</h1>
         <div className="setup-actions">
@@ -355,16 +355,16 @@ export function SuperAdminPortal({
                 const tone = setupStatus(party.status).tone;
                 return (
                   <tr key={party.id}>
-                    <td>
+                    <td data-label="Party">
                       <strong className="setup-clip" title={party.name}>
                         {party.name}
                       </strong>
                     </td>
-                    <td>{party.code}</td>
-                    <td>
+                    <td data-label="Code">{party.code}</td>
+                    <td data-label="Status">
                       <SetupBadge tone={tone}>{setupStatus(party.status).label}</SetupBadge>
                     </td>
-                    <td>
+                    <td data-label="Actions">
                       <button
                         type="button"
                         className="button secondary small"

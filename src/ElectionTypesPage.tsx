@@ -137,10 +137,10 @@ function CatalogTable({
         <tbody>
           {rows.map((row) => (
             <tr key={row.id}>
-              <td>{row.code}</td>
-              <td>{row.name}</td>
-              <td>{row.description || "—"}</td>
-              <td>
+              <td data-label="Code">{row.code}</td>
+              <td data-label="Name">{row.name}</td>
+              <td data-label="Description">{row.description || "—"}</td>
+              <td data-label="Actions">
                 <button type="button" className="button secondary" onClick={() => onEdit(row)}>
                   Edit
                 </button>

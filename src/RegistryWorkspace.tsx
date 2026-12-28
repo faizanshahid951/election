@@ -1095,7 +1095,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
     );
   }
   return (
-    <>
+    <div className="sa-registry-page">
       <div className="ops-page-title">
         <div>
           <h1>{labels[area]}</h1>
@@ -1260,14 +1260,14 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
                         </>
                       ) : (
                         <>
-                          <td>{row.code}</td>
-                          <td><span className="setup-clip" title={row.name}>{row.name}</span></td>
-                          <td><span className="setup-clip" title={row.election.title}>{row.election.title}</span></td>
-                          <td>{row.assemblyBody?.name || row.electionType?.name || ""}</td>
-                          <td>{row.province}</td>
+                          <td data-label="Code">{row.code}</td>
+                          <td data-label="Name"><span className="setup-clip" title={row.name}>{row.name}</span></td>
+                          <td data-label="Election"><span className="setup-clip" title={row.election.title}>{row.election.title}</span></td>
+                          <td data-label="Assembly">{row.assemblyBody?.name || row.electionType?.name || ""}</td>
+                          <td data-label="Province">{row.province}</td>
                         </>
                       )}
-                      <td>
+                      <td data-label="Actions">
                         <button
                           type="button"
                           className="button secondary small"
@@ -1417,7 +1417,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
           onCreated={createdSeat}
         />
       )}
-    </>
+    </div>
   );
 }
 

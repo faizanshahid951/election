@@ -13355,6 +13355,256 @@ tbody tr:hover {
   .setup-pager {
     flex-wrap: wrap;
   }
+  .party-setup-page {
+    min-width: 0;
+    overflow-x: clip;
+  }
+  .party-setup-page .setup-heading {
+    align-items: stretch;
+  }
+  .party-setup-page .setup-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    width: 100%;
+  }
+  .party-setup-page .setup-actions > :nth-child(2) {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+  .party-setup-page .setup-actions .button {
+    width: 100%;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  .party-setup-page .party-summary {
+    gap: 8px;
+  }
+  .party-setup-page .party-summary button {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    padding: 10px 8px;
+  }
+  .party-setup-page .party-summary svg {
+    width: 18px;
+    height: 18px;
+  }
+  .party-setup-page .party-summary span {
+    font-size: 11px;
+    line-height: 1.25;
+  }
+  .party-setup-page .party-summary strong {
+    font-size: 18px;
+  }
+  .party-setup-page .setup-panel {
+    padding: 12px;
+  }
+  .party-setup-page .setup-toolbar {
+    flex-direction: column;
+  }
+  .party-setup-page .setup-toolbar input,
+  .party-setup-page .setup-toolbar select {
+    width: 100%;
+    max-width: none;
+    flex: none;
+  }
+  .party-setup-page .setup-table-wrap {
+    overflow: visible;
+    margin-top: 8px;
+  }
+  .party-setup-page .setup-table {
+    min-width: 0;
+  }
+  .party-setup-page .setup-table thead {
+    display: none;
+  }
+  .party-setup-page .setup-table tbody {
+    display: grid;
+    gap: 8px;
+  }
+  .party-setup-page .setup-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px 10px;
+    padding: 12px;
+    border: 1px solid #d5e0e4;
+    border-radius: 10px;
+    background: #fff;
+  }
+  .party-setup-page .setup-table td {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .party-setup-page .setup-table td[data-label]::before {
+    content: attr(data-label);
+    color: #5d727a;
+    font-size: 11px;
+    font-weight: 650;
+  }
+  .party-setup-page .setup-table td:first-child {
+    grid-column: 1 / -1;
+    display: block;
+  }
+  .party-setup-page .setup-table td:first-child::before {
+    display: none;
+  }
+  .party-setup-page .setup-table td:nth-child(2) {
+    grid-column: 1;
+  }
+  .party-setup-page .setup-table td:nth-child(3) {
+    grid-column: 2;
+    justify-self: end;
+  }
+  .party-setup-page .setup-table td:nth-child(3)::before {
+    display: none;
+  }
+  .party-setup-page .setup-table td:last-child {
+    grid-column: 1 / -1;
+  }
+  .party-setup-page .setup-table td:last-child::before {
+    display: none;
+  }
+  .party-setup-page .setup-table td:last-child .button {
+    width: 100%;
+    min-height: 36px;
+    justify-content: center;
+  }
+  .party-setup-page .setup-table td[colspan] {
+    display: block;
+    grid-column: 1 / -1;
+  }
+  .party-setup-page .setup-table td[colspan]::before {
+    display: none;
+  }
+  .party-setup-page .setup-clip {
+    max-width: none;
+    overflow: visible;
+    white-space: normal;
+    text-overflow: unset;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  .party-detail-actions {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .party-detail-admins-head {
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .super-overview .kpi-grid.overview-metrics {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .sa-registry-page,
+  .election-type-board {
+    min-width: 0;
+    overflow-x: clip;
+  }
+  .sa-registry-page .ops-page-title,
+  .party-election-directory .party-election-head,
+  .party-stations .setup-heading {
+    align-items: stretch;
+  }
+  .sa-registry-page .ops-title-actions,
+  .sa-registry-page .import-actions,
+  .party-election-directory .import-actions,
+  .party-stations .setup-actions {
+    width: 100%;
+  }
+  .sa-registry-page .import-actions .button,
+  .party-election-directory .import-actions .button,
+  .party-stations .setup-actions .button {
+    flex: 1 1 auto;
+    justify-content: center;
+    white-space: nowrap;
+  }
+  .sa-registry-page .setup-toolbar {
+    flex-direction: column;
+  }
+  .sa-registry-page .setup-toolbar input,
+  .sa-registry-page .setup-toolbar select {
+    width: 100%;
+    max-width: none;
+    flex: none;
+  }
+  .sa-registry-page .setup-table-wrap,
+  .election-type-board .setup-table-wrap {
+    overflow: visible;
+  }
+  .sa-registry-page .setup-table,
+  .election-type-board .setup-table {
+    min-width: 0;
+  }
+  .sa-registry-page .setup-table thead,
+  .election-type-board .setup-table thead {
+    display: none;
+  }
+  .sa-registry-page .setup-table tbody,
+  .election-type-board .setup-table tbody {
+    display: grid;
+    gap: 8px;
+  }
+  .sa-registry-page .setup-table tr,
+  .election-type-board .setup-table tr {
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border: 1px solid #d5e0e4;
+    border-radius: 10px;
+    background: #fff;
+  }
+  .sa-registry-page .setup-table td,
+  .election-type-board .setup-table td {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 8px;
+    height: auto;
+    padding: 0;
+    border: 0;
+  }
+  .sa-registry-page .setup-table td[data-label]::before,
+  .election-type-board .setup-table td[data-label]::before {
+    content: attr(data-label);
+    color: #5d727a;
+    font-size: 11px;
+    font-weight: 650;
+  }
+  .sa-registry-page .setup-table td:last-child,
+  .election-type-board .setup-table td:last-child,
+  .sa-registry-page .setup-table td[colspan],
+  .election-type-board .setup-table td[colspan] {
+    display: block;
+  }
+  .sa-registry-page .setup-table td:last-child::before,
+  .election-type-board .setup-table td:last-child::before,
+  .sa-registry-page .setup-table td[colspan]::before,
+  .election-type-board .setup-table td[colspan]::before {
+    display: none;
+  }
+  .sa-registry-page .setup-table td:last-child .button,
+  .election-type-board .setup-table td:last-child .button {
+    width: 100%;
+    min-height: 36px;
+    justify-content: center;
+  }
+  .sa-registry-page .setup-clip,
+  .election-type-board .setup-clip {
+    max-width: none;
+    overflow: visible;
+    white-space: normal;
+    text-overflow: unset;
+    overflow-wrap: anywhere;
+    line-height: 1.35;
+  }
+  .election-type-board .catalog-section-head .button {
+    width: 100%;
+    justify-content: center;
+  }
 }
 
 .station-setup {

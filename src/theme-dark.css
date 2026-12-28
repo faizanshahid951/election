@@ -4901,6 +4901,25 @@ html[data-theme="dark"] .setup-table td {
   color: var(--text-strong);
 }
 
+@media (max-width: 720px) {
+  html[data-theme="dark"] .party-setup-page .setup-table tr {
+    border-color: var(--line);
+    background: var(--surface);
+  }
+  html[data-theme="dark"] .party-setup-page .setup-table td[data-label]::before {
+    color: var(--muted);
+  }
+  html[data-theme="dark"] .sa-registry-page .setup-table tr,
+  html[data-theme="dark"] .election-type-board .setup-table tr {
+    border-color: var(--line);
+    background: var(--surface);
+  }
+  html[data-theme="dark"] .sa-registry-page .setup-table td[data-label]::before,
+  html[data-theme="dark"] .election-type-board .setup-table td[data-label]::before {
+    color: var(--muted);
+  }
+}
+
 html[data-theme="dark"] .setup-badge.green {
   background: var(--surface);
   color: #7ddec4;
