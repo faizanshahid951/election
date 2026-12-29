@@ -1,4 +1,4 @@
-import { ElectionTypesPage } from "./ElectionTypesPage";
+import { ElectionTypesPage } from "./features/super-admin/ElectionTypesPage";
 import { StationWorkspace } from "./StationWorkspace";
 import { ConstituencyCreatePage, RegistryWorkspace } from "./RegistryWorkspace";
 import { PartyCandidateDirectory } from "./PartyCandidateDirectory";
