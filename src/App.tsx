@@ -10,7 +10,7 @@ import {
   RegistrationStatusPage,
   RoleDashboard,
 } from "./pages";
-import { AccountSetupPage, ChangePasswordPage, ForgotPasswordPage, PasswordResetSuccessPage, ResetPasswordPage } from "./AuthPasswordPages";
+import { AccountSetupPage, ChangePasswordPage, ForgotPasswordPage, PasswordResetSuccessPage, ResetPasswordPage } from "./features/auth/AuthPasswordPages";
 import { AgentSubmitVotesPage } from "./features/agent/AgentSubmitVotesPage";
 import { ContestantWorkspace } from "./ContestantWorkspace";
 import { HalqaDetailPage } from "./HalqaDetailPage";

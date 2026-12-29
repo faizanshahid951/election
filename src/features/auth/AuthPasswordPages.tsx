@@ -1,10 +1,10 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { api, authStorage } from "./api";
-import { useAuth } from "./AuthContext";
+import { api, authStorage } from "../../api";
+import { useAuth } from "../../AuthContext";
 import { AuthLayout, AuthPasswordToggle } from "./AuthLayout";
-import { ROLE_HOME, type Role } from "./routing";
-import { PASSWORD_MIN_LENGTH, passwordPolicyError } from "./passwordPolicy";
+import { ROLE_HOME, type Role } from "../../routing";
+import { PASSWORD_MIN_LENGTH, passwordPolicyError } from "../../passwordPolicy";
 
 const GENERIC_SENT =
   "If an account exists for this email, password reset instructions will be sent.";

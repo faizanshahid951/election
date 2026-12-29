@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { BrandLogo } from "./BrandLogo";
+import { BrandLogo } from "../../BrandLogo";
 
 function BrandMark({ compact = false }: { compact?: boolean }) {
   return (

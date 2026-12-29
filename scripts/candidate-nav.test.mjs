@@ -131,7 +131,7 @@ assert.ok(resultsUi.includes("Updated Station Total"));
 assert.ok(resultsUi.includes("not official results"));
 assert.ok(!resultsUi.toLowerCase().includes("declared winner"));
 
-const authUi = readFileSync(join(root, "src/AuthModal.tsx"), "utf8");
+const authUi = readFileSync(join(root, "src/features/auth/AuthModal.tsx"), "utf8");
 assert.equal(authUi.includes("register-agent"), false);
 assert.equal(authUi.includes("/auth/register-agent"), false);
 

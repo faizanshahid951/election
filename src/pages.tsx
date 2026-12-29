@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AuthLayout } from "./AuthLayout";
-import { AuthModal } from "./AuthModal";
+import { AuthLayout } from "./features/auth/AuthLayout";
+import { AuthModal } from "./features/auth/AuthModal";
 import { clearLogoutHome, logoutHomePending, useAuth } from "./AuthContext";
 import { armOverviewCountUp } from "./overviewCountUp";
 import { CandidatePortal } from "./features/candidate/CandidatePortal";
