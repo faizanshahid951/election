@@ -5,6 +5,7 @@ import { AddStationForm } from "./AddStationForm";
 import { api, authStorage } from "./api";
 import { compareStationNumbers, filterStations, stationReportingProgress } from "./stationFilters";
 import type { StationContestOption } from "./stationFormOptions";
+import { numericStationFields as numeric, stationCapacityProblem, stationEditData } from "./stationEditForm";
 import { EmptyState, SetupPager } from "./ui";
 import { BulkImportButton } from "./BulkImportDialog";
 type Context = StationContestOption & { contestTitle: string };
@@ -52,7 +53,6 @@ const fields = {
   longitude: "Longitude",
   registeredVoters: "Registered voters",
 };
-const numeric = ["latitude", "longitude", "registeredVoters"];
 const optional = ["tehsil", ...numeric];
 
 export function StationWorkspace({
@@ -734,20 +734,9 @@ function StationPanel({
     const input = new FormData(e.currentTarget);
     await run(async () => {
       if (mode === "station") {
-        const data = Object.fromEntries(
-          [...input.entries()]
-            .filter(([, v]) => v !== "")
-            .map(([k, v]) => [k, numeric.includes(k) ? Number(v) : String(v).trim()]),
-        );
-        const typed = data.registeredVoters;
-        const next = typeof typed === "number" ? typed : station ? station.registeredVoters : 0;
-        const others = stations.reduce((total, row) => total + (row.id === station?.id ? 0 : row.registeredVoters || 0), 0);
-        const sum = others + next;
-        const cap = context.constituency.registeredVoters || 0;
-        if (sum > cap)
-          throw new Error(
-            `Polling station registered voters (${sum}) cannot exceed this constituency's registered voters (${cap}).`,
-          );
+        const data = stationEditData(input);
+        const problem = stationCapacityProblem(data, station, stations, context);
+        if (problem) throw new Error(problem);
         if (station) {
           await api.patch(base + "/stations/" + station.id, data);
           saved("Station saved.");
