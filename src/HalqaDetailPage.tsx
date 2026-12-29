@@ -3,15 +3,13 @@ import { useNavigate, useParams, useSearchParams, useLocation } from "react-rout
 import { api, authStorage } from "./api";
 import { useShell } from "./AppShell";
 import { Icon } from "./Icon";
-import { formatTileMargin, precisePercent } from "./candidateOverviewMath";
+import { formatTileMargin, precisePercent, type HalqaStanding as Standing } from "./candidateOverviewMath";
 import { watchContests } from "./liveResults";
 import { readHalqaScroll, writeHalqaScroll } from "./overviewMemory";
 import { stationCandidatePlace, stationSort } from "./stationTiles";
 import { FinalMark } from "./FinalMark";
 import { PERFORMANCE_TILE } from "./performanceColors";
 import { whatsappNumber } from "./whatsappPhone";
-
-type Standing = "ahead" | "behind" | "tied" | "waiting" | "disputed";
 
 type Contestant = {
   contestantId: string;
