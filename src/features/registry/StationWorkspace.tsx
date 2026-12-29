@@ -6,7 +6,7 @@ import { api, authStorage } from "../../shared/api/api";
 import { compareStationNumbers, filterStations, stationReportingProgress } from "../../stationFilters";
 import type { StationContestOption } from "../../stationFormOptions";
 import { numericStationFields as numeric, stationCapacityProblem, stationEditData } from "./stationEditForm";
-import { EmptyState, SetupPager } from "../../ui";
+import { EmptyState, SetupPager } from "../../shared/components/ui";
 import { BulkImportButton } from "../../BulkImportDialog";
 type Context = StationContestOption & { contestTitle: string };
 type Agent = { id: string; fullName: string; email: string };

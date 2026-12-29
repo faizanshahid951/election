@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./shared/api/api";
 import { BulkImportButton } from "./BulkImportDialog";
 import { alignLiveSubscriptions, watchContests } from "./shared/live/liveResults";
-import { EmptyState } from "./ui";
+import { EmptyState } from "./shared/components/ui";
 
 type ContestRow = {
   contestId: string;

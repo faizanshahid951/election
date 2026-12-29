@@ -4,7 +4,7 @@ import { api, authStorage } from "./shared/api/api";
 import { assemblyLabel } from "./constituencyGroups";
 import { AddCandidateForm, type CandidateEditTarget } from "./AddCandidateForm";
 import { CandidateImport } from "./CandidateImport";
-import { EmptyState, SetupBadge, SetupPager } from "./ui";
+import { EmptyState, SetupBadge, SetupPager } from "./shared/components/ui";
 
 type PartyCandidate = {
   id: string;

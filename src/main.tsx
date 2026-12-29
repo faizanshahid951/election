@@ -3,10 +3,10 @@ import ReactDOM from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 import App from "./App";
 import { AuthProvider } from "./app/providers/AuthContext";
-import { SessionNotice } from "./SessionNotice";
+import { SessionNotice } from "./app/providers/SessionNotice";
 import "./index.css";
 import "./theme-dark.css";
-import { bootTheme } from "./theme";
+import { bootTheme } from "./shared/theme/theme";
 
 bootTheme();
 

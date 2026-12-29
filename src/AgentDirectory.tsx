@@ -5,7 +5,7 @@ import { agentPhoneError } from "./phoneNumber";
 import { compareStationNumbers } from "./stationFilters";
 import { useCandidateContest } from "./candidateContest";
 import { AddAgentForm } from "./AddAgentForm";
-import { EmptyState } from "./ui";
+import { EmptyState } from "./shared/components/ui";
 
 type AgentRow = {
   id: string;

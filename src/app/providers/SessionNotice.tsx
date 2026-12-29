@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
-import { api, endSharedSession, tryRefresh } from "./shared/api/api";
-import { useAuth } from "./app/providers/AuthContext";
+import { api, endSharedSession, tryRefresh } from "../../shared/api/api";
+import { useAuth } from "./AuthContext";
 
 const WARNING_MS = 5 * 60 * 1000;
 

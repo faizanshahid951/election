@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../../shared/api/api";
-import { EmptyState } from "../../ui";
+import { EmptyState } from "../../shared/components/ui";
 
 type CategoryRow = { id: string; code: string; name: string; description?: string | null; electionCount: number };
 type AssemblyRow = { id: string; code: string; name: string; description?: string | null; electionCount: number; constituencyCount: number };

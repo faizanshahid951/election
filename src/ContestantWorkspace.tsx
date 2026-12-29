@@ -4,7 +4,7 @@ import { api } from "./shared/api/api";
 import { ImportDrawer, ImportFileSection, importPreviewLabel } from "./ImportDrawer";
 import { useShell } from "./app/layout/AppShell";
 import { defaultPartyElectionId } from "./partyElectionDefault";
-import { EmptyState, SetupBadge, SetupPager } from "./ui";
+import { EmptyState, SetupBadge, SetupPager } from "./shared/components/ui";
 
 type Mode = "list" | "create" | "edit" | "import";
 type Affiliation = "OWN_PARTY" | "OPPOSING_PARTY" | "INDEPENDENT";

@@ -11,7 +11,7 @@ import { SuperAdminPortal } from "./features/super-admin/SuperAdminPortal";
 import { useShell } from "./app/layout/AppShell";
 import { AuthLoading } from "./app/routing/NotFound";
 import { ROLE_HOME, safeNext, type Role } from "./app/routing/routing";
-import { AccountProfile } from "./AccountProfile";
+import { AccountProfile } from "./app/pages/AccountProfile";
 
 const OperationsView = lazy(() =>
   import("./Operations").then((module) => ({ default: module.OperationsView })),

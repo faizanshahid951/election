@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import type { AuthUser } from "./shared/api/api";
-import { api } from "./shared/api/api";
-import { useCandidateContest } from "./candidateContest";
+import type { AuthUser } from "../../shared/api/api";
+import { api } from "../../shared/api/api";
+import { useCandidateContest } from "../../candidateContest";
 
 type Language = "EN" | "UR";
 

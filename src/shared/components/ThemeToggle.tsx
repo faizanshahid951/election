@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Icon } from "./Icon";
-import { applyTheme, readStoredTheme, saveTheme, type Theme } from "../../theme";
+import { applyTheme, readStoredTheme, saveTheme, type Theme } from "../theme/theme";
 
 export function ThemeToggle({ language }: { language: "EN" | "UR" }) {
   const [theme, setTheme] = useState<Theme>(() => readStoredTheme());
