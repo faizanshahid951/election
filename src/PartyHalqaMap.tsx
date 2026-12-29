@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShell } from "./AppShell";
 import { Icon } from "./Icon";
-import { formatTileMargin, liveVoteTotals, performanceStanding, shareOfRegisteredVoters, type HalqaStanding as StandingState } from "./candidateOverviewMath";
+import { liveVoteTotals, shareOfRegisteredVoters, type HalqaStanding as StandingState } from "./candidateOverviewMath";
 import { GeographicReporting } from "./GeographicReporting";
 // Temporary preview: overview section is commented out below.
 // import { StationOverview } from "./StationOverview";
@@ -10,12 +10,9 @@ import { resolvePartyOverviewElection } from "./partyElectionDefault";
 import { readOverviewMemory, writeOverviewMemory } from "./overviewMemory";
 import { CountUpStrong } from "./overviewCountUp";
 import { PERFORMANCE_TILE } from "./performanceColors";
-import { ConstituencyTile } from "./ConstituencyTile";
-import { constituencySections } from "./constituencyGroups";
-import { AssemblyResultCards } from "./AssemblyResultCards";
+import { PartyConstituencyGroups } from "./PartyConstituencyGroups";
 import { FinalMark } from "./FinalMark";
 import {
-  halqaTileStatus,
   mergePartyHalqaTiles,
   partyReportingCoverage,
   provinceReporting,
@@ -106,10 +103,6 @@ function showCount(value: number | null) {
 function reportingProgressLabel(reported: number, total: number) {
   const tenths = Math.round(((reported * 100) / total) * 10) / 10;
   return Number.isInteger(tenths) ? String(tenths) : tenths.toFixed(1);
-}
-
-function countLabel(value: number | null | undefined) {
-  return value === null || value === undefined ? "—" : String(value);
 }
 
 const TEXT = {
@@ -475,10 +468,6 @@ export function PartyHalqaMap({
       .toLowerCase()
       .includes(needle);
   });
-  const groups = useMemo(
-    () => constituencySections(visible, text.provincialAssemblies),
-    [visible, text.provincialAssemblies],
-  );
 
   const { reportedStations, totalStations, awaitingStations: pendingStations } = partyReportingCoverage(scoped);
   const assignedStations = scoped.reduce((total, row) => total + row.assignedStations, 0);
@@ -508,61 +497,17 @@ export function PartyHalqaMap({
     province: provinceActive,
   }).toString()}`;
 
-  const resultRows = (rows: HalqaTile[]) => rows.map((row) => ({
-    state: performanceStanding(row.state, row.position),
-  }));
-
   const revealAllTiles = Boolean(needle) || candidateActive !== "all" || Boolean(standingFilter);
-  const previewRows = (groupId: string, rows: HalqaTile[]) => {
-    if (!mobileLayout || revealAllTiles || expandedGroups[groupId] || rows.length <= MOBILE_TILE_PREVIEW) return rows;
-    return rows.slice(0, MOBILE_TILE_PREVIEW);
-  };
-
-  const renderConstituencyTiles = (rows: HalqaTile[]) => (
-    <div className="party-command-tiles">
-      {rows.map((row) => {
-        const { countingFinal, reportedStations } = halqaTileStatus(row);
-        const appearance = TILE[performanceStanding(row.state, row.position)];
-        return (
-          <ConstituencyTile
-            key={row.contestId}
-            code={row.code}
-            rank={row.position}
-            margin={formatTileMargin(row.margin, row.state)}
-            reportedStations={reportedStations}
-            totalStations={row.party?.totalStations ?? row.totalStations}
-            countingFinal={countingFinal}
-            candidateName={row.candidateName}
-            dimmed={Boolean(standingFilter && row.state !== standingFilter)}
-            background={appearance.color}
-            color={appearance.ink}
-            ariaLabel={`${row.code}, ${row.candidateName || text.candidate}, ${row.position}, ${formatTileMargin(row.margin, row.state)}, ${countLabel(row.ownVotes)} ${text.votesCount}${countingFinal ? `, ${text.countingFinal}` : ""}`}
-            onClick={() => openHalqa(`/party-admin/dashboard/contests/${row.contestId}`)}
-          />
-        );
-      })}
-    </div>
-  );
-
-  const renderGroupTiles = (groupId: string, rows: HalqaTile[]) => {
-    const shown = previewRows(groupId, rows);
+  const groupPreview = (groupId: string, rows: HalqaTile[]) => {
     const canToggle = mobileLayout && !revealAllTiles && rows.length > MOBILE_TILE_PREVIEW;
-    return (
-      <>
-        {renderConstituencyTiles(shown)}
-        {canToggle ? (
-          <button
-            type="button"
-            className="party-command-show-more"
-            aria-expanded={Boolean(expandedGroups[groupId])}
-            onClick={() => setExpandedGroups((current) => ({ ...current, [groupId]: !current[groupId] }))}
-          >
-            {expandedGroups[groupId] ? text.showLess : text.showMore}
-          </button>
-        ) : null}
-      </>
-    );
+    const expanded = Boolean(expandedGroups[groupId]);
+    return {
+      rows: canToggle && !expanded ? rows.slice(0, MOBILE_TILE_PREVIEW) : rows,
+      canToggle,
+      expanded,
+    };
   };
+  const toggleGroup = (groupId: string) => setExpandedGroups((current) => ({ ...current, [groupId]: !current[groupId] }));
 
   return (
     <div className="party-command" dir={language === "UR" ? "rtl" : "ltr"}>
@@ -673,33 +618,15 @@ export function PartyHalqaMap({
             </header>
             <div className="party-command-map-body">
               <div className="party-command-scroll">
-                {groups.length === 0 ? <p className="party-command-note">{text.noMatch}</p> : null}
-                <div className="party-command-groups">
-                  {groups.map((group) => group.kind === "provincial" ? (
-                    <section key={group.id} className="party-command-provinces">
-                      <h3>{group.heading}</h3>
-                      {group.provinces.map((provinceGroup) => (
-                        <section key={provinceGroup.id} className="party-command-province">
-                          <div className="party-command-assembly">
-                            <div className="party-command-assembly-main">
-                              <h4>{provinceGroup.heading} <span>{showCount(provinceGroup.rows.length)}</span></h4>
-                              {renderGroupTiles(provinceGroup.id, provinceGroup.rows)}
-                            </div>
-                            <AssemblyResultCards rows={resultRows(provinceGroup.rows)} text={text} />
-                          </div>
-                        </section>
-                      ))}
-                    </section>
-                  ) : (
-                    <section key={group.id} className="party-command-assembly">
-                      <div className="party-command-assembly-main">
-                        <h3>{group.heading} <span>{showCount(group.rows.length)}</span></h3>
-                        {renderGroupTiles(group.id, group.rows)}
-                      </div>
-                      <AssemblyResultCards rows={resultRows(group.rows)} text={text} />
-                    </section>
-                  ))}
-                </div>
+                <PartyConstituencyGroups
+                  tiles={visible}
+                  text={text}
+                  appearance={TILE}
+                  standingFilter={standingFilter}
+                  groupPreview={groupPreview}
+                  onToggleGroup={toggleGroup}
+                  onOpenHalqa={openHalqa}
+                />
               </div>
             </div>
           </section>
