@@ -206,6 +206,13 @@ function collectAdditions(rows: CountingContestant[], raw: Record<string, string
   return { ok: true as const, changes };
 }
 
+function projectedVoteTotal(rows: CountingContestant[], changes: { row: CountingContestant; updated: number }[]) {
+  return rows.reduce((total, row) => {
+    const change = changes.find((item) => item.row.id === row.id);
+    return total + (change ? change.updated : row.cumulativeVotes ?? 0);
+  }, 0);
+}
+
 function humanStatus(row?: PartySubmission | null) {
   if (!row) return "Not reported";
   const status = row.numericalStatus || "";
@@ -609,12 +616,7 @@ export function AgentSubmitVotesPage() {
   const reportedAny = contestantRows.some((row) => row.cumulativeVotes !== null) || Boolean(existing) || (countingComplete && finalResultRows.some((row) => row.votes !== null));
   const previousTotal = counting?.cumulativeVotes ?? 0;
   const parsedAdditions = collectAdditions(contestantRows, additions);
-  const reviewTotal = parsedAdditions.ok
-    ? contestantRows.reduce((total, row) => {
-        const change = parsedAdditions.changes.find((item) => item.row.id === row.id);
-        return total + (change ? change.updated : row.cumulativeVotes ?? 0);
-      }, 0)
-    : totalReported;
+  const reviewTotal = parsedAdditions.ok ? projectedVoteTotal(contestantRows, parsedAdditions.changes) : totalReported;
   const evidenceFiles = counting?.evidenceFiles?.length
     ? counting.evidenceFiles
     : stationHistory.flatMap((row) => (row.evidenceFiles || []).map((file) => ({ ...file, submissionId: row.id })));
@@ -788,10 +790,7 @@ export function AgentSubmitVotesPage() {
       setFieldError(parsed.message);
       return;
     }
-    const projected = contestantRows.reduce((total, row) => {
-      const change = parsed.changes.find((item) => item.row.id === row.id);
-      return total + (change ? change.updated : row.cumulativeVotes ?? 0);
-    }, 0);
+    const projected = projectedVoteTotal(contestantRows, parsed.changes);
     const capMessage = stationVoteCap(projected, counting?.registeredVoters);
     if (capMessage) {
       setFieldError(capMessage);
@@ -810,10 +809,7 @@ export function AgentSubmitVotesPage() {
       setStep("form");
       return;
     }
-    const projected = contestantRows.reduce((total, row) => {
-      const change = parsed.changes.find((item) => item.row.id === row.id);
-      return total + (change ? change.updated : row.cumulativeVotes ?? 0);
-    }, 0);
+    const projected = projectedVoteTotal(contestantRows, parsed.changes);
     const capMessage = stationVoteCap(projected, counting?.registeredVoters);
     if (capMessage) {
       setSubmitError(capMessage);
