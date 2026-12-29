@@ -3,7 +3,7 @@ import { StationWorkspace } from "./StationWorkspace";
 import { ConstituencyCreatePage, RegistryWorkspace } from "./RegistryWorkspace";
 import { PartyCandidateDirectory } from "./PartyCandidateDirectory";
 import { RoleResults } from "./RoleResults";
-import { CandidateResults } from "./CandidateResults";
+import { CandidateResults } from "./features/candidate/CandidateResults";
 import { VerificationWorkspace } from "./VerificationWorkspace";
 import { authStorage } from "./api";
 import { lazy, Suspense, type ReactNode } from "react";

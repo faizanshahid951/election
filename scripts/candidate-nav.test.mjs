@@ -87,7 +87,7 @@ assert.ok(agentsUi.includes("Last Submission"));
 assert.ok(agentsUi.includes("/candidate/agents/create"));
 assert.ok(agentsUi.includes("Accepted vote submission history"));
 
-const resultsUi = readFileSync(join(root, "src/CandidateResults.tsx"), "utf8");
+const resultsUi = readFileSync(join(root, "src/features/candidate/CandidateResults.tsx"), "utf8");
 assert.ok(resultsUi.includes("Party-Reported Votes (Partial)"));
 assert.ok(resultsUi.includes("Station-wise results"));
 assert.ok(resultsUi.includes("Submission history"));

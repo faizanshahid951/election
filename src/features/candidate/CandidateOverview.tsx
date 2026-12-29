@@ -1,18 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, authStorage } from "./api";
-import { useShell } from "./AppShell";
-import { formatTileMargin, groupHalqas, liveVoteTotals, overviewTotals, shareOfRegisteredVoters, type HalqaStanding } from "./candidateOverviewMath";
-import { constituencyCountingIsFinal } from "./countingFinal";
-import { ConstituencyTile } from "./ConstituencyTile";
-import { FinalMark } from "./FinalMark";
-import { Icon } from "./Icon";
-import { alignLiveSubscriptions, watchContests } from "./liveResults";
-import { StationOverview } from "./StationOverview";
-import { readOverviewMemory, writeOverviewMemory } from "./overviewMemory";
-import { CountUpStrong } from "./overviewCountUp";
-import { PERFORMANCE_TILE } from "./performanceColors";
-import { stationSort } from "./stationTiles";
+import { api, authStorage } from "../../api";
+import { useShell } from "../../AppShell";
+import { formatTileMargin, groupHalqas, liveVoteTotals, overviewTotals, shareOfRegisteredVoters, type HalqaStanding } from "../../candidateOverviewMath";
+import { constituencyCountingIsFinal } from "../../countingFinal";
+import { ConstituencyTile } from "../../ConstituencyTile";
+import { FinalMark } from "../../FinalMark";
+import { Icon } from "../../Icon";
+import { alignLiveSubscriptions, watchContests } from "../../liveResults";
+import { StationOverview } from "../../StationOverview";
+import { readOverviewMemory, writeOverviewMemory } from "../../overviewMemory";
+import { CountUpStrong } from "../../overviewCountUp";
+import { PERFORMANCE_TILE } from "../../performanceColors";
+import { stationSort } from "../../stationTiles";
 
 type StandingState = HalqaStanding;
 

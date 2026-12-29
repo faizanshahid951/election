@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "./api";
-import { useCandidateContest } from "./candidateContest";
-import { watchContests } from "./liveResults";
-import { EmptyState } from "./ui";
+import { api } from "../../api";
+import { useCandidateContest } from "../../candidateContest";
+import { watchContests } from "../../liveResults";
+import { EmptyState } from "../../ui";
 
 type EvidenceFile = { id: string; submissionId?: string; createdAt?: string | null };
 

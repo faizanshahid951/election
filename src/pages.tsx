@@ -4,7 +4,7 @@ import { AuthLayout } from "./AuthLayout";
 import { AuthModal } from "./AuthModal";
 import { clearLogoutHome, logoutHomePending, useAuth } from "./AuthContext";
 import { armOverviewCountUp } from "./overviewCountUp";
-import { CandidatePortal } from "./CandidatePortal";
+import { CandidatePortal } from "./features/candidate/CandidatePortal";
 import { OverviewDashboard } from "./OverviewDashboard";
 import { PartyAdminPortal } from "./features/party-admin/PartyAdminPortal";
 import { SuperAdminPortal } from "./SuperAdminPortal";
