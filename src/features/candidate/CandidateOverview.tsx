@@ -7,7 +7,7 @@ import { constituencyCountingIsFinal } from "../../countingFinal";
 import { ConstituencyTile } from "../../ConstituencyTile";
 import { FinalMark } from "../../FinalMark";
 import { Icon } from "../../shared/components/Icon";
-import { alignLiveSubscriptions, watchContests } from "../../liveResults";
+import { alignLiveSubscriptions, watchContests } from "../../shared/live/liveResults";
 import { StationOverview } from "../../StationOverview";
 import { readOverviewMemory, writeOverviewMemory } from "../../overviewMemory";
 import { CountUpStrong } from "../../overviewCountUp";

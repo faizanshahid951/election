@@ -4,7 +4,7 @@ import { api, authStorage } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
 import { Icon } from "../../shared/components/Icon";
 import { formatTileMargin, precisePercent, type HalqaStanding as Standing } from "../../candidateOverviewMath";
-import { watchContests } from "../../liveResults";
+import { watchContests } from "../../shared/live/liveResults";
 import { readHalqaScroll, writeHalqaScroll } from "../../overviewMemory";
 import { stationCandidatePlace, stationSort } from "../../stationTiles";
 import { FinalMark } from "../../FinalMark";

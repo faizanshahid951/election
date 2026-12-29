@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { watchContests } from "../../liveResults";
+import { watchContests } from "../../shared/live/liveResults";
 import { Link } from "react-router-dom";
 import { AddStationForm } from "../../AddStationForm";
 import { api, authStorage } from "../../shared/api/api";

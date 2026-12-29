@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../shared/api/api";
 import { useCandidateContest } from "../../candidateContest";
-import { watchContests } from "../../liveResults";
+import { watchContests } from "../../shared/live/liveResults";
 import { EmptyState } from "../../ui";
 
 type EvidenceFile = { id: string; submissionId?: string; createdAt?: string | null };

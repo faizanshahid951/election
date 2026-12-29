@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../providers/AuthContext";
 import { Icon } from "../../shared/components/Icon";
 import { API_BASE, api } from "../../shared/api/api";
-import { holdResultsConnection } from "../../liveResults";
+import { holdResultsConnection } from "../../shared/live/liveResults";
 import { ConnectionStatus, type LinkState } from "../../shared/components/ConnectionStatus";
 import { CandidateShell } from "./CandidateShell";
 import { NAV_BY_ROLE, ROLE_HOME, profilePath } from "../routing/routing";

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { api, authStorage } from "../../shared/api/api";
 import { AddCandidateForm } from "../../AddCandidateForm";
 import { AgentDirectory } from "../../AgentDirectory";
-import { alignLiveSubscriptions, watchContests } from "../../liveResults";
+import { alignLiveSubscriptions, watchContests } from "../../shared/live/liveResults";
 import { cachedPartyDashboard, loadPartyDashboard, partyScopeKey } from "./partyDashboard";
 import type { ComparisonRow, PartyRow } from "./partyHalqaData";
 import { PartyHalqaMap } from "./overview/PartyHalqaMap";
