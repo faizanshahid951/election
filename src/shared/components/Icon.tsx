@@ -1,5 +1,5 @@
 import { type ReactNode } from "react";
-import type { IconName } from "./routing";
+import type { IconName } from "../../routing";
 export type { IconName };
 
 const iconPaths: Record<IconName, ReactNode> = {

@@ -6,7 +6,7 @@ import { formatTileMargin, groupHalqas, liveVoteTotals, overviewTotals, shareOfR
 import { constituencyCountingIsFinal } from "../../countingFinal";
 import { ConstituencyTile } from "../../ConstituencyTile";
 import { FinalMark } from "../../FinalMark";
-import { Icon } from "../../Icon";
+import { Icon } from "../../shared/components/Icon";
 import { alignLiveSubscriptions, watchContests } from "../../liveResults";
 import { StationOverview } from "../../StationOverview";
 import { readOverviewMemory, writeOverviewMemory } from "../../overviewMemory";

@@ -1,16 +1,16 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "./AuthContext";
-import { Icon } from "./Icon";
+import { Icon } from "./shared/components/Icon";
 import { API_BASE, api } from "./api";
 import { holdResultsConnection } from "./liveResults";
-import { ConnectionStatus, type LinkState } from "./ConnectionStatus";
+import { ConnectionStatus, type LinkState } from "./shared/components/ConnectionStatus";
 import { CandidateShell } from "./CandidateShell";
 import { NAV_BY_ROLE, ROLE_HOME, profilePath } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
-import { ThemeToggle } from "./ThemeToggle";
-import { BrandLogo } from "./BrandLogo";
-import { HeaderBrand } from "./HeaderBrand";
+import { ThemeToggle } from "./shared/components/ThemeToggle";
+import { BrandLogo } from "./shared/components/BrandLogo";
+import { HeaderBrand } from "./shared/components/HeaderBrand";
 
 export type ShellContext = {
   notify: (msg: string) => void;

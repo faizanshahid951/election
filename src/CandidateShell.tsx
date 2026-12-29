@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { Icon } from "./Icon";
+import { Icon } from "./shared/components/Icon";
 import { API_BASE } from "./api";
-import { ConnectionStatus, type LinkState } from "./ConnectionStatus";
+import { ConnectionStatus, type LinkState } from "./shared/components/ConnectionStatus";
 import { CandidateContestProvider, useCandidateContest } from "./candidateContest";
 import { NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
-import { ThemeToggle } from "./ThemeToggle";
-import { HeaderBrand } from "./HeaderBrand";
+import { ThemeToggle } from "./shared/components/ThemeToggle";
+import { HeaderBrand } from "./shared/components/HeaderBrand";
 import type { AuthUser } from "./api";
 
 function partyAbbreviation(code: string | null | undefined, name: string) {

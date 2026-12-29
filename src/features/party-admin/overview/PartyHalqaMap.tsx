@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShell } from "../../../AppShell";
-import { Icon } from "../../../Icon";
+import { Icon } from "../../../shared/components/Icon";
 import { liveVoteTotals, shareOfRegisteredVoters, type HalqaStanding as StandingState } from "../../../candidateOverviewMath";
 import { GeographicReporting } from "../../../GeographicReporting";
 // Temporary preview: overview section is commented out below.
