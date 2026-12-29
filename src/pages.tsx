@@ -6,7 +6,7 @@ import { clearLogoutHome, logoutHomePending, useAuth } from "./AuthContext";
 import { armOverviewCountUp } from "./overviewCountUp";
 import { CandidatePortal } from "./CandidatePortal";
 import { OverviewDashboard } from "./OverviewDashboard";
-import { PartyAdminPortal } from "./PartyAdminPortal";
+import { PartyAdminPortal } from "./features/party-admin/PartyAdminPortal";
 import { SuperAdminPortal } from "./SuperAdminPortal";
 import { useShell } from "./AppShell";
 import { AuthLoading } from "./NotFound";

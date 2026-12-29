@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useShell } from "./AppShell";
-import { alignLiveSubscriptions, watchContests } from "./liveResults";
-import { readOverviewMemory } from "./overviewMemory";
-import { freshPartyDashboard, loadPartyDashboard, partyScopeKey } from "./features/party-admin/partyDashboard";
-import { resolvePartyOverviewElection } from "./partyElectionDefault";
+import { useShell } from "../../../AppShell";
+import { alignLiveSubscriptions, watchContests } from "../../../liveResults";
+import { readOverviewMemory } from "../../../overviewMemory";
+import { freshPartyDashboard, loadPartyDashboard, partyScopeKey } from "../partyDashboard";
+import { resolvePartyOverviewElection } from "../../../partyElectionDefault";
 import {
   partyReportingCoverage,
   partyReportingTiles,
@@ -12,7 +12,7 @@ import {
   type ComparisonRow,
   type PartyReportingTile,
   type PartyRow,
-} from "./features/party-admin/partyHalqaData";
+} from "../partyHalqaData";
 
 const TEXT = {
   EN: {
