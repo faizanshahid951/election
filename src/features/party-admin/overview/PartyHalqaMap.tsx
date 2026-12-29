@@ -2,16 +2,16 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useShell } from "../../../app/layout/AppShell";
 import { Icon } from "../../../shared/components/Icon";
-import { liveVoteTotals, shareOfRegisteredVoters, type HalqaStanding as StandingState } from "../../../candidateOverviewMath";
-import { GeographicReporting } from "../../../GeographicReporting";
+import { liveVoteTotals, shareOfRegisteredVoters, type HalqaStanding as StandingState } from "../../results/candidateOverviewMath";
+import { GeographicReporting } from "./GeographicReporting";
 // Temporary preview: overview section is commented out below.
-// import { StationOverview } from "../../../StationOverview";
+// import { StationOverview } from "../../results/StationOverview";
 import { resolvePartyOverviewElection } from "../partyElectionDefault";
-import { readOverviewMemory, writeOverviewMemory } from "../../../overviewMemory";
-import { CountUpStrong } from "../../../overviewCountUp";
-import { PERFORMANCE_TILE } from "../../../performanceColors";
+import { readOverviewMemory, writeOverviewMemory } from "../../results/overviewMemory";
+import { CountUpStrong } from "../../../shared/components/overviewCountUp";
+import { PERFORMANCE_TILE } from "../../results/performanceColors";
 import { PartyConstituencyGroups } from "./PartyConstituencyGroups";
-import { FinalMark } from "../../../FinalMark";
+import { FinalMark } from "../../results/FinalMark";
 import {
   mergePartyHalqaTiles,
   partyReportingCoverage,

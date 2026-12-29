@@ -1,8 +1,8 @@
 import { useMemo, type ComponentProps } from "react";
-import { AssemblyResultCards } from "../../../AssemblyResultCards";
-import { formatTileMargin, performanceStanding, type HalqaStanding } from "../../../candidateOverviewMath";
-import { constituencySections } from "../../../constituencyGroups";
-import { ConstituencyTile } from "../../../ConstituencyTile";
+import { AssemblyResultCards } from "./AssemblyResultCards";
+import { formatTileMargin, performanceStanding, type HalqaStanding } from "../../results/candidateOverviewMath";
+import { constituencySections } from "../constituencyGroups";
+import { ConstituencyTile } from "../../results/ConstituencyTile";
 import { halqaTileStatus, type HalqaTile } from "../partyHalqaData";
 
 type GroupsCopy = ComponentProps<typeof AssemblyResultCards>["text"] & {

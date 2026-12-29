@@ -7,8 +7,8 @@ const backend = path.join(root, "backend");
 const require = createRequire(path.join(backend, "package.json"));
 const { PrismaClient, Prisma } = require("@prisma/client");
 const { constituencyTile, voteSummary } = await import(pathToFileURL(path.join(backend, "src/results/tile-standing.ts")).href);
-const { stationCandidatePlace } = await import(pathToFileURL(path.join(root, "src/stationTiles.ts")).href);
-const { shareOfRegisteredVoters, overviewTotals } = await import(pathToFileURL(path.join(root, "src/candidateOverviewMath.ts")).href);
+const { stationCandidatePlace } = await import(pathToFileURL(path.join(root, "src/features/results/stationTiles.ts")).href);
+const { shareOfRegisteredVoters, overviewTotals } = await import(pathToFileURL(path.join(root, "src/features/results/candidateOverviewMath.ts")).href);
 
 const prisma = new PrismaClient();
 const ELECTION_ID = "fcc71d9f-a391-4449-9315-7d602eeb8374";

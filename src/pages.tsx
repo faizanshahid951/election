@@ -3,7 +3,7 @@ import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } 
 import { AuthLayout } from "./features/auth/AuthLayout";
 import { AuthModal } from "./features/auth/AuthModal";
 import { clearLogoutHome, logoutHomePending, useAuth } from "./app/providers/AuthContext";
-import { armOverviewCountUp } from "./overviewCountUp";
+import { armOverviewCountUp } from "./shared/components/overviewCountUp";
 import { CandidatePortal } from "./features/candidate/CandidatePortal";
 import { OverviewDashboard } from "./features/super-admin/OverviewDashboard";
 import { PartyAdminPortal } from "./features/party-admin/PartyAdminPortal";

@@ -3,13 +3,13 @@ import { useNavigate, useParams, useSearchParams, useLocation } from "react-rout
 import { api, authStorage } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
 import { Icon } from "../../shared/components/Icon";
-import { formatTileMargin, precisePercent, type HalqaStanding as Standing } from "../../candidateOverviewMath";
+import { formatTileMargin, precisePercent, type HalqaStanding as Standing } from "./candidateOverviewMath";
 import { watchContests } from "../../shared/live/liveResults";
-import { readHalqaScroll, writeHalqaScroll } from "../../overviewMemory";
-import { stationCandidatePlace, stationSort } from "../../stationTiles";
-import { FinalMark } from "../../FinalMark";
-import { PERFORMANCE_TILE } from "../../performanceColors";
-import { whatsappNumber } from "../../whatsappPhone";
+import { readHalqaScroll, writeHalqaScroll } from "./overviewMemory";
+import { stationCandidatePlace, stationSort } from "./stationTiles";
+import { FinalMark } from "./FinalMark";
+import { PERFORMANCE_TILE } from "./performanceColors";
+import { whatsappNumber } from "./whatsappPhone";
 
 type Contestant = {
   contestantId: string;

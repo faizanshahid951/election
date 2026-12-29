@@ -4,7 +4,7 @@ import { api } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
 import { EmptyState, SetupBadge, SetupPager } from "../../shared/components/ui";
 import { AddPartyForm } from "./AddPartyForm";
-import { BulkImportButton } from "../../BulkImportDialog";
+import { BulkImportButton } from "../imports/BulkImportDialog";
 
 type PartyAdminUser = {
   id: string;

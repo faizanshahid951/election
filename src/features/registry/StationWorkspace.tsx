@@ -7,7 +7,7 @@ import { compareStationNumbers, filterStations, stationReportingProgress } from 
 import type { StationContestOption } from "./stationFormOptions";
 import { numericStationFields as numeric, stationCapacityProblem, stationEditData } from "./stationEditForm";
 import { EmptyState, SetupPager } from "../../shared/components/ui";
-import { BulkImportButton } from "../../BulkImportDialog";
+import { BulkImportButton } from "../imports/BulkImportDialog";
 type Context = StationContestOption & { contestTitle: string };
 type Agent = { id: string; fullName: string; email: string };
 type Link = { id: string; userId: string; user: Agent };

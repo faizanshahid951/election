@@ -1,4 +1,4 @@
-import { stationSort } from "./stationTiles";
+import { stationSort } from "../results/stationTiles";
 
 export type ConstituencyGroupRow = {
   contestId: string;

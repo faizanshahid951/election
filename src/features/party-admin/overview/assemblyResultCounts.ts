@@ -1,4 +1,4 @@
-import type { HalqaStanding } from "./candidateOverviewMath";
+import type { HalqaStanding } from "../../results/candidateOverviewMath";
 
 export type AssemblyResultCounts = {
   ahead: number;

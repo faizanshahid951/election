@@ -1,4 +1,4 @@
-import type { HalqaStanding } from "./candidateOverviewMath";
+import type { HalqaStanding } from "../../results/candidateOverviewMath";
 import { assemblyResultSummary } from "./assemblyResultCounts";
 
 type ResultCopy = {
