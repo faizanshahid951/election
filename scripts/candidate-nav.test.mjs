@@ -89,7 +89,7 @@ assert.ok(candidateRoutes.includes('path="stations/create" element={<Navigate to
 assert.ok(candidateStations.includes("/candidate/stations/${row.id}"));
 assert.ok(stationsUi.includes("Reported Candidate Votes"));
 
-const agentsUi = readFileSync(join(root, "src/AgentDirectory.tsx"), "utf8");
+const agentsUi = readFileSync(join(root, "src/features/agent-directory/AgentDirectory.tsx"), "utf8");
 assert.ok(agentsUi.includes("Polling Agents"));
 assert.ok(agentsUi.includes("Email / Contact"));
 assert.ok(agentsUi.includes('<span className="agent-directory-label">Station</span>'));

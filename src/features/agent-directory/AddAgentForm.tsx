@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, authStorage } from "./shared/api/api";
+import { api, authStorage } from "../../shared/api/api";
 import { agentPhoneError } from "./phoneNumber";
-import { compareStationNumbers } from "./features/registry/stationFilters";
-import { useCandidateContest } from "./candidateContest";
+import { compareStationNumbers } from "../registry/stationFilters";
+import { useCandidateContest } from "../candidate/candidateContest";
 
 type StationOption = { id: string; stationNumber: string; name: string };
 

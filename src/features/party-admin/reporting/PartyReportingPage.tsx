@@ -4,7 +4,7 @@ import { useShell } from "../../../app/layout/AppShell";
 import { alignLiveSubscriptions, watchContests } from "../../../shared/live/liveResults";
 import { readOverviewMemory } from "../../../overviewMemory";
 import { freshPartyDashboard, loadPartyDashboard, partyScopeKey } from "../partyDashboard";
-import { resolvePartyOverviewElection } from "../../../partyElectionDefault";
+import { resolvePartyOverviewElection } from "../partyElectionDefault";
 import {
   partyReportingCoverage,
   partyReportingTiles,

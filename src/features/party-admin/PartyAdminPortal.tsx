@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, authStorage } from "../../shared/api/api";
-import { AddCandidateForm } from "../../AddCandidateForm";
-import { AgentDirectory } from "../../AgentDirectory";
+import { AddCandidateForm } from "./AddCandidateForm";
+import { AgentDirectory } from "../agent-directory/AgentDirectory";
 import { alignLiveSubscriptions, watchContests } from "../../shared/live/liveResults";
 import { cachedPartyDashboard, loadPartyDashboard, partyScopeKey } from "./partyDashboard";
 import type { ComparisonRow, PartyRow } from "./partyHalqaData";

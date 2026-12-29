@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import { api, authStorage } from "./shared/api/api";
+import { api, authStorage } from "../../shared/api/api";
 import { agentPhoneError } from "./phoneNumber";
-import { compareStationNumbers } from "./features/registry/stationFilters";
-import { useCandidateContest } from "./candidateContest";
+import { compareStationNumbers } from "../registry/stationFilters";
+import { useCandidateContest } from "../candidate/candidateContest";
 import { AddAgentForm } from "./AddAgentForm";
-import { EmptyState } from "./shared/components/ui";
+import { EmptyState } from "../../shared/components/ui";
 
 type AgentRow = {
   id: string;

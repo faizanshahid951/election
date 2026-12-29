@@ -1,5 +1,5 @@
-import { AgentDirectory } from "../../AgentDirectory";
-import { AddAgentForm } from "../../AddAgentForm";
+import { AgentDirectory } from "../agent-directory/AgentDirectory";
+import { AddAgentForm } from "../agent-directory/AddAgentForm";
 import { CandidateOverview } from "./CandidateOverview";
 
 interface CandidatePortalProps {

@@ -6,7 +6,7 @@ import { liveVoteTotals, shareOfRegisteredVoters, type HalqaStanding as Standing
 import { GeographicReporting } from "../../../GeographicReporting";
 // Temporary preview: overview section is commented out below.
 // import { StationOverview } from "../../../StationOverview";
-import { resolvePartyOverviewElection } from "../../../partyElectionDefault";
+import { resolvePartyOverviewElection } from "../partyElectionDefault";
 import { readOverviewMemory, writeOverviewMemory } from "../../../overviewMemory";
 import { CountUpStrong } from "../../../overviewCountUp";
 import { PERFORMANCE_TILE } from "../../../performanceColors";

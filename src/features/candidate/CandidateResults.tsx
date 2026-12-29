@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../shared/api/api";
-import { useCandidateContest } from "../../candidateContest";
+import { useCandidateContest } from "./candidateContest";
 import { watchContests } from "../../shared/live/liveResults";
 import { EmptyState } from "../../shared/components/ui";
 

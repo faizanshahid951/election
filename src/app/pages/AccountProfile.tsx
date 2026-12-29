@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { AuthUser } from "../../shared/api/api";
 import { api } from "../../shared/api/api";
-import { useCandidateContest } from "../../candidateContest";
+import { useCandidateContest } from "../../features/candidate/candidateContest";
 
 type Language = "EN" | "UR";
 

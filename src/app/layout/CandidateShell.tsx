@@ -3,7 +3,7 @@ import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { Icon } from "../../shared/components/Icon";
 import { API_BASE } from "../../shared/api/api";
 import { ConnectionStatus, type LinkState } from "../../shared/components/ConnectionStatus";
-import { CandidateContestProvider, useCandidateContest } from "../../candidateContest";
+import { CandidateContestProvider, useCandidateContest } from "../../features/candidate/candidateContest";
 import { NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "../routing/routing";
 import { useAppSidebar } from "./useAppSidebar";
 import { ThemeToggle } from "../../shared/components/ThemeToggle";
