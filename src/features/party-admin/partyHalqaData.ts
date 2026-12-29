@@ -1,6 +1,6 @@
-import type { HalqaStanding } from "./candidateOverviewMath";
-import { constituencyCountingIsFinal } from "./countingFinal";
-import { stationSort } from "./stationTiles";
+import type { HalqaStanding } from "../../candidateOverviewMath";
+import { constituencyCountingIsFinal } from "../../countingFinal";
+import { stationSort } from "../../stationTiles";
 
 export type ComparisonRow = {
   contestId: string;

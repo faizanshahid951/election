@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useShell } from "./AppShell";
 import { alignLiveSubscriptions, watchContests } from "./liveResults";
 import { readOverviewMemory } from "./overviewMemory";
-import { freshPartyDashboard, loadPartyDashboard, partyScopeKey } from "./partyDashboard";
+import { freshPartyDashboard, loadPartyDashboard, partyScopeKey } from "./features/party-admin/partyDashboard";
 import { resolvePartyOverviewElection } from "./partyElectionDefault";
 import {
   partyReportingCoverage,
@@ -12,7 +12,7 @@ import {
   type ComparisonRow,
   type PartyReportingTile,
   type PartyRow,
-} from "./partyHalqaData";
+} from "./features/party-admin/partyHalqaData";
 
 const TEXT = {
   EN: {

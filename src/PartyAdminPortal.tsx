@@ -3,9 +3,9 @@ import { api, authStorage } from "./api";
 import { AddCandidateForm } from "./AddCandidateForm";
 import { AgentDirectory } from "./AgentDirectory";
 import { alignLiveSubscriptions, watchContests } from "./liveResults";
-import { cachedPartyDashboard, loadPartyDashboard, partyScopeKey } from "./partyDashboard";
-import type { ComparisonRow, PartyRow } from "./partyHalqaData";
-import { PartyHalqaMap } from "./PartyHalqaMap";
+import { cachedPartyDashboard, loadPartyDashboard, partyScopeKey } from "./features/party-admin/partyDashboard";
+import type { ComparisonRow, PartyRow } from "./features/party-admin/partyHalqaData";
+import { PartyHalqaMap } from "./features/party-admin/overview/PartyHalqaMap";
 
 interface PartyAdminPortalProps {
   notify: (msg: string) => void;
