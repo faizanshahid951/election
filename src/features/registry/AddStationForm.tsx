@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { api } from "./shared/api/api";
+import { api } from "../../shared/api/api";
 import {
   closedElection,
   constituencyOptions,

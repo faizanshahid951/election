@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { watchContests } from "../../shared/live/liveResults";
 import { Link } from "react-router-dom";
-import { AddStationForm } from "../../AddStationForm";
+import { AddStationForm } from "./AddStationForm";
 import { api, authStorage } from "../../shared/api/api";
-import { compareStationNumbers, filterStations, stationReportingProgress } from "../../stationFilters";
-import type { StationContestOption } from "../../stationFormOptions";
+import { compareStationNumbers, filterStations, stationReportingProgress } from "./stationFilters";
+import type { StationContestOption } from "./stationFormOptions";
 import { numericStationFields as numeric, stationCapacityProblem, stationEditData } from "./stationEditForm";
 import { EmptyState, SetupPager } from "../../shared/components/ui";
 import { BulkImportButton } from "../../BulkImportDialog";

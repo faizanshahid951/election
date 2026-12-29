@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { api } from "./shared/api/api";
-import { useAuth } from "./app/providers/AuthContext";
-import { Icon } from "./shared/components/Icon";
+import { api } from "../../shared/api/api";
+import { useAuth } from "../../app/providers/AuthContext";
+import { Icon } from "../../shared/components/Icon";
 import {
   actionFilterOptions,
   formatActionTitle,

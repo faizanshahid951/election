@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, authStorage, signOutSession, tryRefresh, type AuthUser, type SessionDeadlines } from "../../shared/api/api";
-import { clearAgentDraft, clearOtherAgentDrafts } from "../../agentDraft";
+import { clearAgentDraft, clearOtherAgentDrafts } from "../../features/agent/agentDraft";
 import { ROLE_HOME } from "../routing/routing";
 
 const LOGOUT_HOME_KEY = "ec-logout-home";

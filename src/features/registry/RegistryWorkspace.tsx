@@ -4,7 +4,7 @@ import { api, authStorage } from "../../shared/api/api";
 import { EmptyState, SetupBadge, SetupPager } from "../../shared/components/ui";
 import { useShell } from "../../app/layout/AppShell";
 import { BulkImportButton } from "../../BulkImportDialog";
-import { normalizeConstituencyCode } from "../../constituencyRules";
+import { normalizeConstituencyCode } from "./constituencyRules";
 import { validateConstituencyUpdate, validateNewConstituency } from "./constituencyFormValidation";
 import { rolePrefix } from "../../app/routing/routing";
 import { writeOverviewMemory } from "../../overviewMemory";

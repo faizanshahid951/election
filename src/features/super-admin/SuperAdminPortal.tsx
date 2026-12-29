@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
 import { EmptyState, SetupBadge, SetupPager } from "../../shared/components/ui";
-import { AddPartyForm } from "../../AddPartyForm";
+import { AddPartyForm } from "./AddPartyForm";
 import { BulkImportButton } from "../../BulkImportDialog";
 
 type PartyAdminUser = {

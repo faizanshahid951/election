@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, authStorage } from "./shared/api/api";
 import { agentPhoneError } from "./phoneNumber";
-import { compareStationNumbers } from "./stationFilters";
+import { compareStationNumbers } from "./features/registry/stationFilters";
 import { useCandidateContest } from "./candidateContest";
 import { AddAgentForm } from "./AddAgentForm";
 import { EmptyState } from "./shared/components/ui";

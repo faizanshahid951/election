@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { api } from "./shared/api/api";
+import { api } from "../../shared/api/api";
 
 export type PartyEditTarget = {
   id: string;

@@ -1,4 +1,4 @@
-import { constituencyPrefixProblem, optionalVoterCount } from "../../constituencyRules";
+import { constituencyPrefixProblem, optionalVoterCount } from "./constituencyRules";
 
 type AssemblyChoice = { code?: string | null; name: string };
 

@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api, authStorage, AuthUser } from "../../shared/api/api";
 import { AuthLayout, AuthPasswordToggle } from "./AuthLayout";
-import { PASSWORD_MIN_LENGTH, passwordPolicyError } from "../../passwordPolicy";
+import { PASSWORD_MIN_LENGTH, passwordPolicyError } from "./passwordPolicy";
 
 interface AuthModalProps {
   onSuccess: (user: AuthUser) => void;

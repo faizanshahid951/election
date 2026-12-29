@@ -4,7 +4,7 @@ import { api, authStorage } from "../../shared/api/api";
 import { useAuth } from "../../app/providers/AuthContext";
 import { AuthLayout, AuthPasswordToggle } from "./AuthLayout";
 import { ROLE_HOME, type Role } from "../../app/routing/routing";
-import { PASSWORD_MIN_LENGTH, passwordPolicyError } from "../../passwordPolicy";
+import { PASSWORD_MIN_LENGTH, passwordPolicyError } from "./passwordPolicy";
 
 const GENERIC_SENT =
   "If an account exists for this email, password reset instructions will be sent.";

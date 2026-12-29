@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, authStorage } from "./shared/api/api";
 import { agentPhoneError } from "./phoneNumber";
-import { compareStationNumbers } from "./stationFilters";
+import { compareStationNumbers } from "./features/registry/stationFilters";
 import { useCandidateContest } from "./candidateContest";
 
 type StationOption = { id: string; stationNumber: string; name: string };
