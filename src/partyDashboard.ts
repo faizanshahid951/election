@@ -1,5 +1,5 @@
 import { api, authStorage } from "./api";
-import type { ComparisonRow, PartyRow } from "./PartyHalqaMap";
+import type { ComparisonRow, PartyRow } from "./partyHalqaData";
 
 export type PartyDashboardPayload = {
   comparison: ComparisonRow[];

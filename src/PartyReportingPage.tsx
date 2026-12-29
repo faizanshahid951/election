@@ -12,7 +12,7 @@ import {
   type ComparisonRow,
   type PartyReportingTile,
   type PartyRow,
-} from "./PartyHalqaMap";
+} from "./partyHalqaData";
 
 const TEXT = {
   EN: {

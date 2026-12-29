@@ -4,7 +4,8 @@ import { AddCandidateForm } from "./AddCandidateForm";
 import { AgentDirectory } from "./AgentDirectory";
 import { alignLiveSubscriptions, watchContests } from "./liveResults";
 import { cachedPartyDashboard, loadPartyDashboard, partyScopeKey } from "./partyDashboard";
-import { PartyHalqaMap, type ComparisonRow, type PartyRow } from "./PartyHalqaMap";
+import type { ComparisonRow, PartyRow } from "./partyHalqaData";
+import { PartyHalqaMap } from "./PartyHalqaMap";
 
 interface PartyAdminPortalProps {
   notify: (msg: string) => void;
