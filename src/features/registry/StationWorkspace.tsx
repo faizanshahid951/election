@@ -2,7 +2,7 @@ import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode 
 import { watchContests } from "../../liveResults";
 import { Link } from "react-router-dom";
 import { AddStationForm } from "../../AddStationForm";
-import { api, authStorage } from "../../api";
+import { api, authStorage } from "../../shared/api/api";
 import { compareStationNumbers, filterStations, stationReportingProgress } from "../../stationFilters";
 import type { StationContestOption } from "../../stationFormOptions";
 import { numericStationFields as numeric, stationCapacityProblem, stationEditData } from "./stationEditForm";

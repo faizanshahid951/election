@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api } from "../../api";
+import { api } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
 import { EmptyState, SetupBadge, SetupPager } from "../../ui";
 import { AddPartyForm } from "../../AddPartyForm";

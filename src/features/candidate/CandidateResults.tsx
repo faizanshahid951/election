@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { api } from "../../api";
+import { api } from "../../shared/api/api";
 import { useCandidateContest } from "../../candidateContest";
 import { watchContests } from "../../liveResults";
 import { EmptyState } from "../../ui";

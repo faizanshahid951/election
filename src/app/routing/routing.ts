@@ -1,4 +1,4 @@
-import type { AuthUser } from "../../api";
+import type { AuthUser } from "../../shared/api/api";
 
 export type Role = AuthUser["role"];
 

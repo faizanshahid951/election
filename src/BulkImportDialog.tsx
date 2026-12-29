@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api } from "./api";
+import { api } from "./shared/api/api";
 import { useShell } from "./app/layout/AppShell";
 
 const PARTY_PAGE_SIZE = 20;

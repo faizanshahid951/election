@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api";
+import { api } from "./shared/api/api";
 import { BulkImportButton } from "./BulkImportDialog";
 import { alignLiveSubscriptions, watchContests } from "./liveResults";
 import { EmptyState } from "./ui";

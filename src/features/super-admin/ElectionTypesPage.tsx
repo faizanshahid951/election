@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { api } from "../../api";
+import { api } from "../../shared/api/api";
 import { EmptyState } from "../../ui";
 
 type CategoryRow = { id: string; code: string; name: string; description?: string | null; electionCount: number };

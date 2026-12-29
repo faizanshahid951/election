@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { api } from "./shared/api/api";
 import { chooseContest } from "./candidateContestChoice";
 
 export type RegisteredContest = {

@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, authStorage } from "./api";
+import { api, authStorage } from "./shared/api/api";
 import { agentPhoneError } from "./phoneNumber";
 import { compareStationNumbers } from "./stationFilters";
 import { useCandidateContest } from "./candidateContest";

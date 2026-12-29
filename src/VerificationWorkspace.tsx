@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { api } from "./api";
+import { api } from "./shared/api/api";
 
 type ReviewRow = {
   id: string;

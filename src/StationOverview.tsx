@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "./api";
+import { api } from "./shared/api/api";
 import { alignLiveSubscriptions, watchContests } from "./liveResults";
 import { useShell } from "./app/layout/AppShell";
 import { formatTileMargin } from "./candidateOverviewMath";

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { api, authStorage } from "../../api";
+import { api, authStorage } from "../../shared/api/api";
 import { EmptyState, SetupBadge, SetupPager } from "../../ui";
 import { useShell } from "../../app/layout/AppShell";
 import { BulkImportButton } from "../../BulkImportDialog";

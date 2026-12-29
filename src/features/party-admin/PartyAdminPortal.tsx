@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { api, authStorage } from "../../api";
+import { api, authStorage } from "../../shared/api/api";
 import { AddCandidateForm } from "../../AddCandidateForm";
 import { AgentDirectory } from "../../AgentDirectory";
 import { alignLiveSubscriptions, watchContests } from "../../liveResults";

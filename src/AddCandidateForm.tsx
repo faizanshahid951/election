@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, authStorage } from "./api";
+import { api, authStorage } from "./shared/api/api";
 
 type ElectionTypeOption = { id: string; name: string; active?: boolean };
 type ElectionOption = {

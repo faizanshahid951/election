@@ -5,7 +5,7 @@ import { PartyCandidateDirectory } from "./PartyCandidateDirectory";
 import { RoleResults } from "./RoleResults";
 import { CandidateResults } from "./features/candidate/CandidateResults";
 import { VerificationWorkspace } from "./VerificationWorkspace";
-import { authStorage } from "./api";
+import { authStorage } from "./shared/api/api";
 import { lazy, Suspense, type ReactNode } from "react";
 
 const GovernanceView = lazy(() =>

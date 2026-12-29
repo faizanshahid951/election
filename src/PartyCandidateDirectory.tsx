@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { api, authStorage } from "./api";
+import { api, authStorage } from "./shared/api/api";
 import { assemblyLabel } from "./constituencyGroups";
 import { AddCandidateForm, type CandidateEditTarget } from "./AddCandidateForm";
 import { CandidateImport } from "./CandidateImport";

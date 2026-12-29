@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { api } from "./api";
+import { api } from "./shared/api/api";
 import { AuditActivityLog } from "./AuditActivityLog";
 
 type Props = {

@@ -1,5 +1,5 @@
 import { io, type Socket } from "socket.io-client";
-import { API_BASE, authStorage } from "./api";
+import { API_BASE, authStorage } from "./shared/api/api";
 import { RESULT_DEBOUNCE_MS, RESULT_FALLBACK_MS, createRefreshCoordinator, shouldFallbackPoll } from "./liveRefresh";
 
 function socketTarget(token: string) {
