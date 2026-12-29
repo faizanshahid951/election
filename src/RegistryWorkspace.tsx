@@ -4,7 +4,8 @@ import { api, authStorage } from "./api";
 import { EmptyState, SetupBadge, SetupPager } from "./ui";
 import { useShell } from "./AppShell";
 import { BulkImportButton } from "./BulkImportDialog";
-import { constituencyPrefixProblem, normalizeConstituencyCode, optionalVoterCount } from "./constituencyRules";
+import { normalizeConstituencyCode } from "./constituencyRules";
+import { validateConstituencyUpdate, validateNewConstituency } from "./constituencyFormValidation";
 import { rolePrefix } from "./routing";
 import { writeOverviewMemory } from "./overviewMemory";
 
@@ -524,28 +525,10 @@ function ConstituencyCreateDrawer({
     if (busy) return;
     const election = elections.find((row) => row.id === electionId);
     const types = election?.assemblies || [];
-    const problems: Record<string, string> = {};
-    if (!electionId) problems.electionId = "Election is required.";
-    else if (!types.length) problems.electionId = "This election has no assemblies.";
-    if (!electionTypeId) problems.electionTypeId = "Assembly is required.";
-    else if (!types.some((type) => type.code === electionTypeId)) problems.electionTypeId = "Choose an assembly selected for this election.";
-    if (!code.trim()) problems.code = "Constituency code is required.";
-    if (!seatName.trim()) problems.name = "Constituency name is required.";
-    if (!province) problems.province = "Province is required.";
-    if (!district.trim()) problems.district = "District is required.";
-    if (!/^[1-9]\d*$/.test(registeredVoters.trim())) problems.registeredVoters = "Registered voters must be a positive whole number.";
-    const maleCount = optionalVoterCount(maleRegisteredVoters);
-    const femaleCount = optionalVoterCount(femaleRegisteredVoters);
-    if (maleRegisteredVoters.trim() && maleCount === undefined) problems.maleRegisteredVoters = "Male registered voters must be a whole number of zero or more.";
-    if (femaleRegisteredVoters.trim() && femaleCount === undefined) problems.femaleRegisteredVoters = "Female registered voters must be a whole number of zero or more.";
-    if (!problems.registeredVoters && maleCount != null && femaleCount != null && maleCount + femaleCount !== Number(registeredVoters.trim())) {
-      problems.registeredVoters = "Male and female registered voters must add up to the total registered voters.";
-    }
-    const typeName = types.find((type) => type.code === electionTypeId)?.name || "";
-    if (!problems.code && !problems.province && !problems.electionTypeId && typeName) {
-      const prefix = constituencyPrefixProblem(code, province, typeName);
-      if (prefix) problems.code = prefix;
-    }
+    const { problems, maleCount, femaleCount } = validateNewConstituency(
+      { electionId, electionTypeId, code, seatName, province, district, registeredVoters, maleRegisteredVoters, femaleRegisteredVoters },
+      types,
+    );
     setFieldErrors(problems);
     setError("");
     if (Object.keys(problems).length) return;
@@ -1663,27 +1646,21 @@ function ConstituencyDetail({
     const male = String(data.maleRegisteredVoters || "");
     const female = String(data.femaleRegisteredVoters || "");
     const extent = String(data.extentOfConstituency || "");
-    const problems: Record<string, string> = {};
-    if (!code.trim()) problems.code = "Constituency code is required.";
-    if (!seatName.trim()) problems.name = "Constituency name is required.";
-    if (!province) problems.province = "Province is required.";
-    if (!district.trim()) problems.district = "District is required.";
     const keepsLegacyAssembly = !seat.assemblyBody && !electionTypeId;
-    if (!electionTypeId && seat.assemblyBody) problems.electionTypeId = "Assembly is required.";
-    else if (electionTypeId && !typeChoices.some((type) => type.code === electionTypeId)) problems.electionTypeId = "Choose an assembly selected for this election.";
-    if (!/^[1-9]\d*$/.test(voters)) problems.registeredVoters = "Registered voters must be a positive whole number.";
-    const maleCount = optionalVoterCount(male);
-    const femaleCount = optionalVoterCount(female);
-    if (male.trim() && maleCount === undefined) problems.maleRegisteredVoters = "Male registered voters must be a whole number of zero or more.";
-    if (female.trim() && femaleCount === undefined) problems.femaleRegisteredVoters = "Female registered voters must be a whole number of zero or more.";
-    if (!problems.registeredVoters && maleCount != null && femaleCount != null && maleCount + femaleCount !== Number(voters)) {
-      problems.registeredVoters = "Male and female registered voters must add up to the total registered voters.";
-    }
-    const typeName = typeChoices.find((type) => type.code === electionTypeId)?.name || seat.assemblyBody?.name || seat.electionType?.name || "";
-    if (!problems.code && !problems.province && typeName) {
-      const prefix = constituencyPrefixProblem(code, province, typeName);
-      if (prefix) problems.code = prefix;
-    }
+    const { problems, maleCount, femaleCount } = validateConstituencyUpdate(
+      {
+        electionTypeId,
+        code,
+        seatName,
+        province,
+        district,
+        registeredVoters: voters,
+        maleRegisteredVoters: male,
+        femaleRegisteredVoters: female,
+      },
+      typeChoices,
+      seat,
+    );
     setFieldErrors(problems);
     setFormError("");
     if (Object.keys(problems).length) return;
