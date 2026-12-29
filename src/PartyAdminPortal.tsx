@@ -3,6 +3,7 @@ import { api, authStorage } from "./api";
 import { AddCandidateForm } from "./AddCandidateForm";
 import { AgentDirectory } from "./AgentDirectory";
 import { alignLiveSubscriptions, watchContests } from "./liveResults";
+import { cachedPartyDashboard, loadPartyDashboard, partyScopeKey } from "./partyDashboard";
 import { PartyHalqaMap, type ComparisonRow, type PartyRow } from "./PartyHalqaMap";
 
 interface PartyAdminPortalProps {
@@ -10,15 +11,7 @@ interface PartyAdminPortalProps {
   mode?: "dashboard" | "candidate-requests" | "create-candidate" | "agents";
 }
 
-type DashboardPayload = { comparison: ComparisonRow[]; party: PartyRow[] };
-
 const pendingInflight = new Map<string, Promise<any>>();
-const dashboardInflight = new Map<string, Promise<DashboardPayload>>();
-const dashboardCache = new Map<string, DashboardPayload>();
-
-function partyScopeKey() {
-  return authStorage.getUser()?.id || "anonymous";
-}
 
 function loadPending(scope: string) {
   const existing = pendingInflight.get(scope);
@@ -30,35 +23,9 @@ function loadPending(scope: string) {
   return request;
 }
 
-function loadDashboard(scope: string, fresh: boolean) {
-  if (!fresh) {
-    const cached = dashboardCache.get(scope);
-    if (cached) return Promise.resolve(cached);
-  }
-  const existing = dashboardInflight.get(scope);
-  if (existing) return existing;
-  const request = Promise.all([
-    api.get("/results/comparison/constituencies"),
-    api.get("/results/party-reported/party"),
-  ]).then(([comparison, party]) => {
-    const payload = {
-      comparison: Array.isArray(comparison?.rows) ? comparison.rows : [],
-      party: Array.isArray(party?.rows) ? party.rows : [],
-    };
-    dashboardCache.set(scope, payload);
-    return payload;
-  }).finally(() => {
-    if (dashboardInflight.get(scope) === request) dashboardInflight.delete(scope);
-  });
-  dashboardInflight.set(scope, request);
-  return request;
-}
-
 if (typeof window !== "undefined") {
   window.addEventListener("ec-session-ended", () => {
     pendingInflight.clear();
-    dashboardInflight.clear();
-    dashboardCache.clear();
   });
 }
 
@@ -66,7 +33,7 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [contestSelection, setContestSelection] = useState<Record<string,string>>({});
   const [loading, setLoading] = useState(false);
-  const cachedDashboard = dashboardCache.get(partyScopeKey());
+  const cachedDashboard = cachedPartyDashboard();
   const [comparisonRows, setComparisonRows] = useState<ComparisonRow[] | null>(cachedDashboard?.comparison || null);
   const [partyRows, setPartyRows] = useState<PartyRow[] | null>(cachedDashboard?.party || null);
   const [dashboardError, setDashboardError] = useState("");
@@ -104,7 +71,7 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
     const scope = partyScopeKey();
     const load = (fresh = false) => {
       const token = ++epoch;
-      return loadDashboard(scope, fresh)
+      return loadPartyDashboard(scope, fresh)
         .then((payload) => {
           if (cancelled || token !== epoch || partyScopeKey() !== scope) return;
           setComparisonRows(payload.comparison);
