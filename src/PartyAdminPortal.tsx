@@ -60,7 +60,7 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
   };
 
   useEffect(() => {
-    if (mode === "create-candidate") return;
+    if (mode === "create-candidate" || mode === "dashboard") return;
     fetchPending();
   }, [mode]);
 

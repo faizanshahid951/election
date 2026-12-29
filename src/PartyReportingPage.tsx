@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { api } from "./api";
 import { useShell } from "./AppShell";
 import { alignLiveSubscriptions, watchContests } from "./liveResults";
 import { readOverviewMemory } from "./overviewMemory";
+import { freshPartyDashboard, loadPartyDashboard, partyScopeKey } from "./partyDashboard";
 import { resolvePartyOverviewElection } from "./partyElectionDefault";
 import {
   partyReportingCoverage,
@@ -199,8 +199,8 @@ export function PartyReportingPage() {
   const { language } = useShell();
   const text = TEXT[language];
   const [params] = useSearchParams();
-  const [partyRows, setPartyRows] = useState<PartyRow[] | null>(null);
-  const [comparisonRows, setComparisonRows] = useState<ComparisonRow[] | null>(null);
+  const [partyRows, setPartyRows] = useState<PartyRow[] | null>(() => freshPartyDashboard()?.party ?? null);
+  const [comparisonRows, setComparisonRows] = useState<ComparisonRow[] | null>(() => freshPartyDashboard()?.comparison ?? null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<ReportFilter>("all");
   const memory = readOverviewMemory("party");
@@ -221,30 +221,29 @@ export function PartyReportingPage() {
   useEffect(() => {
     let cancelled = false;
     let epoch = 0;
-    const load = () => {
+    const scope = partyScopeKey();
+    const load = (fresh = false) => {
       const token = ++epoch;
-      return Promise.all([
-        api.get("/results/comparison/constituencies"),
-        api.get("/results/party-reported/party"),
-      ])
-        .then(([comparison, party]) => {
-          if (cancelled || token !== epoch) return;
-          setComparisonRows(Array.isArray(comparison?.rows) ? comparison.rows : []);
-          setPartyRows(Array.isArray(party?.rows) ? party.rows : []);
+      const cached = fresh ? undefined : freshPartyDashboard(scope);
+      return (cached ? Promise.resolve(cached) : loadPartyDashboard(scope, true))
+        .then((payload) => {
+          if (cancelled || token !== epoch || partyScopeKey() !== scope) return;
+          setComparisonRows(payload.comparison);
+          setPartyRows(payload.party);
           setError("");
         })
         .catch((err: unknown) => {
-          if (cancelled || token !== epoch) return;
+          if (cancelled || token !== epoch || partyScopeKey() !== scope) return;
           setError(err instanceof Error ? err.message : text.loadError);
         });
     };
-    void load();
+    void load(false);
     const stopWatch = watchContests(() => {
       const ids = new Set<string>();
       for (const row of partyRef.current || []) ids.add(row.contestId);
       for (const row of comparisonRef.current || []) ids.add(row.contestId);
       return [...ids];
-    }, load);
+    }, () => load(true));
     return () => {
       cancelled = true;
       stopWatch();
