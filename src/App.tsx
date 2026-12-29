@@ -11,7 +11,7 @@ import {
   RoleDashboard,
 } from "./pages";
 import { AccountSetupPage, ChangePasswordPage, ForgotPasswordPage, PasswordResetSuccessPage, ResetPasswordPage } from "./AuthPasswordPages";
-import { AgentSubmitVotesPage } from "./AgentSubmitVotesPage";
+import { AgentSubmitVotesPage } from "./features/agent/AgentSubmitVotesPage";
 import { ContestantWorkspace } from "./ContestantWorkspace";
 import { HalqaDetailPage } from "./HalqaDetailPage";
 import { PartyReportingPage } from "./features/party-admin/reporting/PartyReportingPage";

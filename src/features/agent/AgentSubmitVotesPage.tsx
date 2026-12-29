@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, authStorage } from "./api";
-import { compareStationNumbers } from "./stationFilters";
-import { clearAgentDraft, loadAgentDraft, saveAgentDraft } from "./agentDraft";
-import { useAuth } from "./AuthContext";
-import { Icon } from "./Icon";
+import { api, authStorage } from "../../api";
+import { compareStationNumbers } from "../../stationFilters";
+import { clearAgentDraft, loadAgentDraft, saveAgentDraft } from "../../agentDraft";
+import { useAuth } from "../../AuthContext";
+import { Icon } from "../../Icon";
 
 type ContestCandidate = {
   id: string;
