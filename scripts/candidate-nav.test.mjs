@@ -79,7 +79,7 @@ assert.ok(candidateShell.includes("<HeaderBrand to={ROLE_HOME[role]} />"), "cand
 assert.match(headerBrand, /<Link [^>]*to=\{to\} aria-label="Election Command home">/);
 assert.ok(headerBrand.includes("<strong>Election Command</strong>"));
 
-const stationsUi = readFileSync(join(root, "src/StationWorkspace.tsx"), "utf8");
+const stationsUi = readFileSync(join(root, "src/features/registry/StationWorkspace.tsx"), "utf8");
 const candidateStations = stationsUi.slice(stationsUi.indexOf("function CandidateStationBoard"), stationsUi.indexOf("function PartyStationList"));
 assert.ok(candidateStations.includes('className="candidate-station-badge" title={row.stationNumber}>{row.stationNumber}'));
 assert.ok(stationsUi.includes('canImportStations = writable && role === "SUPER_ADMIN"'));

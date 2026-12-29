@@ -1,4 +1,4 @@
-import type { StationContestOption } from "./stationFormOptions";
+import type { StationContestOption } from "../../stationFormOptions";
 
 export const numericStationFields = ["latitude", "longitude", "registeredVoters"];
 

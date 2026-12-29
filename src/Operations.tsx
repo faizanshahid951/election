@@ -1,6 +1,6 @@
 import { ElectionTypesPage } from "./features/super-admin/ElectionTypesPage";
-import { StationWorkspace } from "./StationWorkspace";
-import { ConstituencyCreatePage, RegistryWorkspace } from "./RegistryWorkspace";
+import { StationWorkspace } from "./features/registry/StationWorkspace";
+import { ConstituencyCreatePage, RegistryWorkspace } from "./features/registry/RegistryWorkspace";
 import { PartyCandidateDirectory } from "./PartyCandidateDirectory";
 import { RoleResults } from "./RoleResults";
 import { CandidateResults } from "./features/candidate/CandidateResults";

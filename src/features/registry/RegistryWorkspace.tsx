@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { api, authStorage } from "./api";
-import { EmptyState, SetupBadge, SetupPager } from "./ui";
-import { useShell } from "./AppShell";
-import { BulkImportButton } from "./BulkImportDialog";
-import { normalizeConstituencyCode } from "./constituencyRules";
+import { api, authStorage } from "../../api";
+import { EmptyState, SetupBadge, SetupPager } from "../../ui";
+import { useShell } from "../../AppShell";
+import { BulkImportButton } from "../../BulkImportDialog";
+import { normalizeConstituencyCode } from "../../constituencyRules";
 import { validateConstituencyUpdate, validateNewConstituency } from "./constituencyFormValidation";
-import { rolePrefix } from "./routing";
-import { writeOverviewMemory } from "./overviewMemory";
+import { rolePrefix } from "../../routing";
+import { writeOverviewMemory } from "../../overviewMemory";
 
 type Area = "elections" | "constituencies";
 type Catalog = Area;
