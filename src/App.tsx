@@ -13,7 +13,7 @@ import {
 import { AccountSetupPage, ChangePasswordPage, ForgotPasswordPage, PasswordResetSuccessPage, ResetPasswordPage } from "./features/auth/AuthPasswordPages";
 import { AgentSubmitVotesPage } from "./features/agent/AgentSubmitVotesPage";
 import { ContestantWorkspace } from "./ContestantWorkspace";
-import { HalqaDetailPage } from "./HalqaDetailPage";
+import { HalqaDetailPage } from "./features/results/HalqaDetailPage";
 import { PartyReportingPage } from "./features/party-admin/reporting/PartyReportingPage";
 import { NotFound, Unauthorized } from "./NotFound";
 import { RequireAuth, RequireRole } from "./RequireAuth";

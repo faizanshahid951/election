@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams, useLocation } from "react-router-dom";
-import { api, authStorage } from "./api";
-import { useShell } from "./AppShell";
-import { Icon } from "./Icon";
-import { formatTileMargin, precisePercent, type HalqaStanding as Standing } from "./candidateOverviewMath";
-import { watchContests } from "./liveResults";
-import { readHalqaScroll, writeHalqaScroll } from "./overviewMemory";
-import { stationCandidatePlace, stationSort } from "./stationTiles";
-import { FinalMark } from "./FinalMark";
-import { PERFORMANCE_TILE } from "./performanceColors";
-import { whatsappNumber } from "./whatsappPhone";
+import { api, authStorage } from "../../api";
+import { useShell } from "../../AppShell";
+import { Icon } from "../../Icon";
+import { formatTileMargin, precisePercent, type HalqaStanding as Standing } from "../../candidateOverviewMath";
+import { watchContests } from "../../liveResults";
+import { readHalqaScroll, writeHalqaScroll } from "../../overviewMemory";
+import { stationCandidatePlace, stationSort } from "../../stationTiles";
+import { FinalMark } from "../../FinalMark";
+import { PERFORMANCE_TILE } from "../../performanceColors";
+import { whatsappNumber } from "../../whatsappPhone";
 
 type Contestant = {
   contestantId: string;
