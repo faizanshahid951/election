@@ -4,7 +4,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const routing = readFileSync(join(root, "src/routing.ts"), "utf8");
+const routing = readFileSync(join(root, "src/app/routing/routing.ts"), "utf8");
 const app = readFileSync(join(root, "src/App.tsx"), "utf8");
 const shell = readFileSync(join(root, "src/app/layout/AppShell.tsx"), "utf8");
 const candidateShell = readFileSync(join(root, "src/app/layout/CandidateShell.tsx"), "utf8");

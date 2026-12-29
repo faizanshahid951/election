@@ -15,9 +15,9 @@ import { AgentSubmitVotesPage } from "./features/agent/AgentSubmitVotesPage";
 import { ContestantWorkspace } from "./ContestantWorkspace";
 import { HalqaDetailPage } from "./features/results/HalqaDetailPage";
 import { PartyReportingPage } from "./features/party-admin/reporting/PartyReportingPage";
-import { NotFound, Unauthorized } from "./NotFound";
-import { RequireAuth, RequireRole } from "./RequireAuth";
-import { RouteError } from "./RouteError";
+import { NotFound, Unauthorized } from "./app/routing/NotFound";
+import { RequireAuth, RequireRole } from "./app/routing/RequireAuth";
+import { RouteError } from "./app/routing/RouteError";
 
 export default function App() {
   return (

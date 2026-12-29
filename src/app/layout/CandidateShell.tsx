@@ -4,7 +4,7 @@ import { Icon } from "../../shared/components/Icon";
 import { API_BASE } from "../../api";
 import { ConnectionStatus, type LinkState } from "../../shared/components/ConnectionStatus";
 import { CandidateContestProvider, useCandidateContest } from "../../candidateContest";
-import { NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "../../routing";
+import { NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "../routing/routing";
 import { useAppSidebar } from "./useAppSidebar";
 import { ThemeToggle } from "../../shared/components/ThemeToggle";
 import { HeaderBrand } from "../../shared/components/HeaderBrand";

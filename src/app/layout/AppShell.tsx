@@ -6,7 +6,7 @@ import { API_BASE, api } from "../../api";
 import { holdResultsConnection } from "../../liveResults";
 import { ConnectionStatus, type LinkState } from "../../shared/components/ConnectionStatus";
 import { CandidateShell } from "./CandidateShell";
-import { NAV_BY_ROLE, ROLE_HOME, profilePath } from "../../routing";
+import { NAV_BY_ROLE, ROLE_HOME, profilePath } from "../routing/routing";
 import { useAppSidebar } from "./useAppSidebar";
 import { ThemeToggle } from "../../shared/components/ThemeToggle";
 import { BrandLogo } from "../../shared/components/BrandLogo";

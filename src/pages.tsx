@@ -9,8 +9,8 @@ import { OverviewDashboard } from "./features/super-admin/OverviewDashboard";
 import { PartyAdminPortal } from "./features/party-admin/PartyAdminPortal";
 import { SuperAdminPortal } from "./features/super-admin/SuperAdminPortal";
 import { useShell } from "./app/layout/AppShell";
-import { AuthLoading } from "./NotFound";
-import { ROLE_HOME, safeNext, type Role } from "./routing";
+import { AuthLoading } from "./app/routing/NotFound";
+import { ROLE_HOME, safeNext, type Role } from "./app/routing/routing";
 import { AccountProfile } from "./AccountProfile";
 
 const OperationsView = lazy(() =>

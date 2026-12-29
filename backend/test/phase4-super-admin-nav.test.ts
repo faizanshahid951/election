@@ -50,7 +50,7 @@ function stopServer(child: ChildProcess) {
 }
 
 async function main() {
-  const routing = fs.readFileSync(path.join(root, 'src/routing.ts'), 'utf8');
+  const routing = fs.readFileSync(path.join(root, 'src/app/routing/routing.ts'), 'utf8');
   const superNav = routing.split('SUPER_ADMIN: [')[1].split('PARTY_ADMIN:')[0];
   const labels = [...superNav.matchAll(/label: "([^"]+)"/g)].map((match) => match[1]);
   record(

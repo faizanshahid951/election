@@ -1,5 +1,5 @@
 import { Navigate, Outlet, useLocation, useOutletContext } from "react-router-dom";
-import { logoutHomePending, useAuth } from "./AuthContext";
+import { logoutHomePending, useAuth } from "../../AuthContext";
 import { AuthLoading, Unauthorized } from "./NotFound";
 import type { Role } from "./routing";
 
