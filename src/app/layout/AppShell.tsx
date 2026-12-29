@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
-import { useAuth } from "../../AuthContext";
+import { useAuth } from "../providers/AuthContext";
 import { Icon } from "../../shared/components/Icon";
 import { API_BASE, api } from "../../api";
 import { holdResultsConnection } from "../../liveResults";

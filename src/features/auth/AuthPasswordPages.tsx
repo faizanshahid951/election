@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { api, authStorage } from "../../api";
-import { useAuth } from "../../AuthContext";
+import { useAuth } from "../../app/providers/AuthContext";
 import { AuthLayout, AuthPasswordToggle } from "./AuthLayout";
 import { ROLE_HOME, type Role } from "../../app/routing/routing";
 import { PASSWORD_MIN_LENGTH, passwordPolicyError } from "../../passwordPolicy";
