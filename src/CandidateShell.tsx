@@ -7,7 +7,7 @@ import { CandidateContestProvider, useCandidateContest } from "./candidateContes
 import { NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
 import { ThemeToggle } from "./ThemeToggle";
-import { BrandLogo } from "./BrandLogo";
+import { HeaderBrand } from "./HeaderBrand";
 import type { AuthUser } from "./api";
 
 function partyAbbreviation(code: string | null | undefined, name: string) {
@@ -134,12 +134,7 @@ function CandidateFrame({
             >
               <Icon name="menu" />
             </button>
-            <Link className="candidate-header-brand" to={ROLE_HOME[role]} aria-label="Election Command home">
-              <BrandLogo />
-              <span>
-                <strong>Election Command</strong>
-              </span>
-            </Link>
+            <HeaderBrand to={ROLE_HOME[role]} />
           </div>
           <div className="topbar-actions">
             <ConnectionStatus state={link} language={language} />

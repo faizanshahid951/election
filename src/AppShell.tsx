@@ -10,6 +10,7 @@ import { NAV_BY_ROLE, ROLE_HOME, profilePath } from "./routing";
 import { useAppSidebar } from "./useAppSidebar";
 import { ThemeToggle } from "./ThemeToggle";
 import { BrandLogo } from "./BrandLogo";
+import { HeaderBrand } from "./HeaderBrand";
 
 export type ShellContext = {
   notify: (msg: string) => void;
@@ -181,12 +182,7 @@ export function AppShell() {
         <div className="agent-submit-shell">
           <header className="topbar agent-submit-topbar">
             <div className="topbar-left">
-              <Link className="candidate-header-brand" to={ROLE_HOME[user.role]} aria-label="Election Command home">
-                <BrandLogo />
-                <span>
-                  <strong>Election Command</strong>
-                </span>
-              </Link>
+              <HeaderBrand to={ROLE_HOME[user.role]} />
             </div>
             <div className="topbar-actions">
               <ConnectionStatus state={link} language={language} />
