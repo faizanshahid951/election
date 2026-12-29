@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams, useLocation } from "react-router-dom";
 import { api, authStorage } from "../../api";
-import { useShell } from "../../AppShell";
+import { useShell } from "../../app/layout/AppShell";
 import { Icon } from "../../shared/components/Icon";
 import { formatTileMargin, precisePercent, type HalqaStanding as Standing } from "../../candidateOverviewMath";
 import { watchContests } from "../../liveResults";

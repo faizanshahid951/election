@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
-import { AppShell } from "./AppShell";
+import { AppShell } from "./app/layout/AppShell";
 import {
   HomeRedirect,
   LegacyActivateRedirect,

@@ -8,7 +8,7 @@ import { CandidatePortal } from "./features/candidate/CandidatePortal";
 import { OverviewDashboard } from "./features/super-admin/OverviewDashboard";
 import { PartyAdminPortal } from "./features/party-admin/PartyAdminPortal";
 import { SuperAdminPortal } from "./features/super-admin/SuperAdminPortal";
-import { useShell } from "./AppShell";
+import { useShell } from "./app/layout/AppShell";
 import { AuthLoading } from "./NotFound";
 import { ROLE_HOME, safeNext, type Role } from "./routing";
 import { AccountProfile } from "./AccountProfile";

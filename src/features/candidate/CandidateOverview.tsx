@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, authStorage } from "../../api";
-import { useShell } from "../../AppShell";
+import { useShell } from "../../app/layout/AppShell";
 import { formatTileMargin, groupHalqas, liveVoteTotals, overviewTotals, shareOfRegisteredVoters, type HalqaStanding } from "../../candidateOverviewMath";
 import { constituencyCountingIsFinal } from "../../countingFinal";
 import { ConstituencyTile } from "../../ConstituencyTile";

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "./api";
 import { alignLiveSubscriptions, watchContests } from "./liveResults";
-import { useShell } from "./AppShell";
+import { useShell } from "./app/layout/AppShell";
 import { formatTileMargin } from "./candidateOverviewMath";
 import { FinalMark } from "./FinalMark";
 import { stationCandidatePlace, stationSort, type TileKind } from "./stationTiles";

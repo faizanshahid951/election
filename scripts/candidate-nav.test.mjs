@@ -6,8 +6,8 @@ import { fileURLToPath } from "node:url";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const routing = readFileSync(join(root, "src/routing.ts"), "utf8");
 const app = readFileSync(join(root, "src/App.tsx"), "utf8");
-const shell = readFileSync(join(root, "src/AppShell.tsx"), "utf8");
-const candidateShell = readFileSync(join(root, "src/CandidateShell.tsx"), "utf8");
+const shell = readFileSync(join(root, "src/app/layout/AppShell.tsx"), "utf8");
+const candidateShell = readFileSync(join(root, "src/app/layout/CandidateShell.tsx"), "utf8");
 
 const navStart = routing.indexOf("export const NAV_BY_ROLE");
 const candidateNavStart = routing.indexOf("CANDIDATE: [", navStart);
@@ -73,7 +73,7 @@ const headerBrand = readFileSync(join(root, "src/shared/components/HeaderBrand.t
 const roleHome = routing.slice(routing.indexOf("export const ROLE_HOME"), routing.indexOf("};", routing.indexOf("export const ROLE_HOME")));
 assert.match(shell, /if \(user\.role === "CANDIDATE"\) \{\s*return \(\s*<ShellProvider [^>]*>\s*<CandidateShell user=\{user\}/);
 assert.ok(roleHome.includes('CANDIDATE: "/candidate/dashboard"'));
-assert.ok(candidateShell.includes('import { HeaderBrand } from "./shared/components/HeaderBrand";'));
+assert.ok(candidateShell.includes('import { HeaderBrand } from "../../shared/components/HeaderBrand";'));
 assert.ok(candidateShell.includes("const role = user.role as Role;"));
 assert.ok(candidateShell.includes("<HeaderBrand to={ROLE_HOME[role]} />"), "candidate header should link to the Candidate home route");
 assert.match(headerBrand, /<Link [^>]*to=\{to\} aria-label="Election Command home">/);

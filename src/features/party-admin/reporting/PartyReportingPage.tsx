@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useShell } from "../../../AppShell";
+import { useShell } from "../../../app/layout/AppShell";
 import { alignLiveSubscriptions, watchContests } from "../../../liveResults";
 import { readOverviewMemory } from "../../../overviewMemory";
 import { freshPartyDashboard, loadPartyDashboard, partyScopeKey } from "../partyDashboard";

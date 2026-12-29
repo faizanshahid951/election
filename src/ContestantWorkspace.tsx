@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "./api";
 import { ImportDrawer, ImportFileSection, importPreviewLabel } from "./ImportDrawer";
-import { useShell } from "./AppShell";
+import { useShell } from "./app/layout/AppShell";
 import { defaultPartyElectionId } from "./partyElectionDefault";
 import { EmptyState, SetupBadge, SetupPager } from "./ui";
 
