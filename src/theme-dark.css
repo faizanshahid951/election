@@ -3816,7 +3816,7 @@ html[data-theme="dark"] .agent-drawer-form label span {
   color: var(--muted);
 }
 
-html[data-theme="dark"] .agent-drawer-form input,
+html[data-theme="dark"] .agent-drawer-form input:not([type="checkbox"]):not([type="radio"]),
 html[data-theme="dark"] .agent-drawer-form select,
 html[data-theme="dark"] .agent-drawer-form textarea {
   border: 1px solid var(--line);
@@ -3824,7 +3824,7 @@ html[data-theme="dark"] .agent-drawer-form textarea {
   background: var(--surface);
 }
 
-html[data-theme="dark"] .agent-drawer-form input:focus,
+html[data-theme="dark"] .agent-drawer-form input:not([type="checkbox"]):not([type="radio"]):focus,
 html[data-theme="dark"] .agent-drawer-form select:focus,
 html[data-theme="dark"] .agent-drawer-form textarea:focus {
   box-shadow: 0 0 0 3px var(--line);

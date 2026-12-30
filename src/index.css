@@ -4203,11 +4203,17 @@ tbody tr:hover {
   font-weight: 500;
 }
 .candidate-multi-list input,
-.candidate-multi-group input {
+.candidate-multi-group input,
+.agent-drawer-form .candidate-multi-list input[type="checkbox"],
+.agent-drawer-form .candidate-multi-group input[type="checkbox"] {
   width: 16px;
+  min-width: 16px;
+  max-width: 16px;
   height: 16px;
-  margin-top: 2px;
+  margin: 2px 0 0;
+  padding: 0;
   flex: 0 0 auto;
+  accent-color: #087b64;
 }
 .candidate-multi-group strong {
   display: block;
@@ -9329,7 +9335,7 @@ tbody tr:hover {
   font-size: 13px;
   font-weight: 600;
 }
-.agent-drawer-form input,
+.agent-drawer-form input:not([type="checkbox"]):not([type="radio"]),
 .agent-drawer-form select,
 .agent-drawer-form textarea {
   width: 100%;
@@ -9351,7 +9357,7 @@ tbody tr:hover {
   line-height: 1.45;
   resize: vertical;
 }
-.agent-drawer-form input:focus,
+.agent-drawer-form input:not([type="checkbox"]):not([type="radio"]):focus,
 .agent-drawer-form select:focus,
 .agent-drawer-form textarea:focus {
   outline: 0;
