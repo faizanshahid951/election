@@ -1,0 +1,18 @@
+export const NAV_UR: Record<string, string> = {
+  Workspace: "ورک اسپیس",
+  Administration: "انتظام",
+  Overview: "جائزہ",
+  Parties: "پارٹیاں",
+  Elections: "انتخابات",
+  "Categories & Assemblies": "اقسام اور اسمبلیاں",
+  Constituencies: "حلقے",
+  Candidates: "امیدوار",
+  "Ballot list": "بیلٹ فہرست",
+  "Polling Stations": "پولنگ اسٹیشن",
+  "Polling Agents": "پولنگ ایجنٹس",
+  "Election Results": "الیکشن نتائج",
+  "Activity Log": "سرگرمی لاگ",
+  "Collapse sidebar": "سائیڈبار بند کریں",
+  "Expand sidebar": "سائیڈبار کھولیں",
+  Logout: "لاگ آؤٹ",
+};

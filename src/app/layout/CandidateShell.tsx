@@ -8,6 +8,7 @@ import { NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "../routing/routi
 import { useAppSidebar } from "./useAppSidebar";
 import { ThemeToggle } from "../../shared/components/ThemeToggle";
 import { HeaderBrand } from "../../shared/components/HeaderBrand";
+import { NAV_UR } from "./navLabels";
 import type { AuthUser } from "../../shared/api/api";
 
 function partyAbbreviation(code: string | null | undefined, name: string) {
@@ -38,6 +39,7 @@ function CandidateFrame({
   const items = NAV_BY_ROLE.CANDIDATE;
   const role = user.role as Role;
   const selection = useCandidateContest();
+  const navLabel = (label: string) => (language === "UR" ? NAV_UR[label] || label : label);
 
   useEffect(() => {
     setMenuOpen(false);
@@ -76,7 +78,7 @@ function CandidateFrame({
   }, []);
 
   return (
-    <div className={`app candidate-app ${collapsed ? "is-collapsed" : ""}`}>
+    <div className={`app candidate-app ${collapsed ? "is-collapsed" : ""} ${language === "UR" ? "urdu-mode" : ""}`}>
       <aside id="app-sidebar" className={`sidebar ${drawerOpen ? "mobile-open" : ""}`}>
         <div className="sidebar-mobile-bar">
           <button type="button" className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
@@ -101,19 +103,19 @@ function CandidateFrame({
               key={item.to}
               to={item.to}
               end={item.end}
-              title={collapsed ? item.label : undefined}
+              title={collapsed ? navLabel(item.label) : undefined}
               className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
               onClick={closeDrawer}
             >
               <Icon name={item.icon} size={19} />
-              <span>{item.label}</span>
+              <span>{navLabel(item.label)}</span>
             </NavLink>
           ))}
         </nav>
         <div className="sidebar-bottom">
           <button type="button" className="collapse-button" onClick={toggleSidebar} aria-expanded={!collapsed} aria-controls="app-sidebar">
             <Icon name="chevron" size={17} />
-            <span>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span>
+            <span>{navLabel(collapsed ? "Expand sidebar" : "Collapse sidebar")}</span>
           </button>
         </div>
       </aside>

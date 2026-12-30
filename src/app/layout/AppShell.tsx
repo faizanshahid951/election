@@ -8,6 +8,7 @@ import { ConnectionStatus, type LinkState } from "../../shared/components/Connec
 import { CandidateShell } from "./CandidateShell";
 import { NAV_BY_ROLE, ROLE_HOME, profilePath } from "../routing/routing";
 import { useAppSidebar } from "./useAppSidebar";
+import { NAV_UR } from "./navLabels";
 import { ThemeToggle } from "../../shared/components/ThemeToggle";
 import { BrandLogo } from "../../shared/components/BrandLogo";
 import { HeaderBrand } from "../../shared/components/HeaderBrand";
@@ -42,19 +43,6 @@ function partyAbbreviation(code: string | null | undefined, name: string) {
   return (letters || name).slice(0, 4);
 }
 
-const SUPER_ADMIN_UR: Record<string, string> = {
-  Workspace: "ورک اسپیس",
-  Administration: "انتظام",
-  Overview: "جائزہ",
-  Parties: "پارٹیاں",
-  Elections: "انتخابات",
-  "Categories & Assemblies": "اقسام اور اسمبلیاں",
-  Constituencies: "حلقے",
-  "Polling Stations": "پولنگ اسٹیشن",
-  "Activity Log": "سرگرمی لاگ",
-  "Collapse sidebar": "سائیڈبار بند کریں",
-  "Expand sidebar": "سائیڈبار کھولیں",
-};
 
 const ShellReactContext = createContext<ShellContext | null>(null);
 
@@ -165,8 +153,7 @@ export function AppShell() {
 
   if (!user) return null;
   const items = NAV_BY_ROLE[user.role];
-  const superAdminUrdu = user.role === "SUPER_ADMIN" && language === "UR";
-  const navLabel = (label: string) => (superAdminUrdu ? SUPER_ADMIN_UR[label] || label : label);
+  const navLabel = (label: string) => (language === "UR" ? NAV_UR[label] || label : label);
   const agentChrome = user.role === "POLLING_AGENT";
   if (user.role === "CANDIDATE") {
     return (
@@ -305,10 +292,10 @@ export function AppShell() {
               onClick={() => {
                 void signOut().then(() => notify("Signed out successfully.")).catch(() => notify("Logout could not be completed."));
               }}
-              title="Logout"
-              aria-label="Logout"
+              title={navLabel("Logout")}
+              aria-label={navLabel("Logout")}
             >
-              Logout
+              {navLabel("Logout")}
             </button>
           </div>
         </header>
