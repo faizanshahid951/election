@@ -50,7 +50,7 @@ function stopServer(child: ChildProcess) {
 }
 
 async function main() {
-  const routing = fs.readFileSync(path.join(root, 'src/routing.ts'), 'utf8');
+  const routing = fs.readFileSync(path.join(root, 'src/app/routing/routing.ts'), 'utf8');
   const superNav = routing.split('SUPER_ADMIN: [')[1].split('PARTY_ADMIN:')[0];
   const labels = [...superNav.matchAll(/label: "([^"]+)"/g)].map((match) => match[1]);
   record(
@@ -82,7 +82,7 @@ async function main() {
       superRoutes.includes('path="stations" element={<OpsPage view="Polling Stations"') &&
       superRoutes.includes('path="activity-log" element={<OpsPage view="Activity Log"'),
   );
-  const overview = fs.readFileSync(path.join(root, 'src/OverviewDashboard.tsx'), 'utf8');
+  const overview = fs.readFileSync(path.join(root, 'src/features/super-admin/OverviewDashboard.tsx'), 'utf8');
   record('Overview no longer renders result coverage or the seat map', !overview.includes('SeatCommandMap') && !overview.includes('Reporting coverage') && !overview.includes('Org. votes'));
   record(
     'Overview shows four setup cards and unfinished setup counts',

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { api } from "./api";
-import { AuditActivityLog } from "./AuditActivityLog";
+import { api } from "./shared/api/api";
+import { AuditActivityLog } from "./features/super-admin/AuditActivityLog";
 
 type Props = {
   activeView: string;

@@ -17,8 +17,8 @@ const { createUnverifiedContestantIdentity } = await import(pathToFileURL(path.j
 const rules = await import(pathToFileURL(path.join(backend, "src/registry/constituency-rules.ts")).href);
 const { constituencyPrefixProblem, constituencyVoterProblem } = rules;
 const { constituencyTile, voteSummary } = await import(pathToFileURL(path.join(backend, "src/results/tile-standing.ts")).href);
-const { stationCandidatePlace } = await import(pathToFileURL(path.join(root, "src/stationTiles.ts")).href);
-const { overviewTotals } = await import(pathToFileURL(path.join(root, "src/candidateOverviewMath.ts")).href);
+const { stationCandidatePlace } = await import(pathToFileURL(path.join(root, "src/features/results/stationTiles.ts")).href);
+const { overviewTotals } = await import(pathToFileURL(path.join(root, "src/features/results/candidateOverviewMath.ts")).href);
 
 const prisma = new PrismaClient();
 const ELECTION_ID = "fcc71d9f-a391-4449-9315-7d602eeb8374";

@@ -1,5 +1,5 @@
 import { Navigate, Route, Routes, useSearchParams } from "react-router-dom";
-import { AppShell } from "./AppShell";
+import { AppShell } from "./app/layout/AppShell";
 import {
   HomeRedirect,
   LegacyActivateRedirect,
@@ -10,14 +10,14 @@ import {
   RegistrationStatusPage,
   RoleDashboard,
 } from "./pages";
-import { AccountSetupPage, ChangePasswordPage, ForgotPasswordPage, PasswordResetSuccessPage, ResetPasswordPage } from "./AuthPasswordPages";
-import { AgentSubmitVotesPage } from "./AgentSubmitVotesPage";
-import { ContestantWorkspace } from "./ContestantWorkspace";
-import { HalqaDetailPage } from "./HalqaDetailPage";
-import { PartyReportingPage } from "./PartyReportingPage";
-import { NotFound, Unauthorized } from "./NotFound";
-import { RequireAuth, RequireRole } from "./RequireAuth";
-import { RouteError } from "./RouteError";
+import { AccountSetupPage, ChangePasswordPage, ForgotPasswordPage, PasswordResetSuccessPage, ResetPasswordPage } from "./features/auth/AuthPasswordPages";
+import { AgentSubmitVotesPage } from "./features/agent/AgentSubmitVotesPage";
+import { ContestantWorkspace } from "./features/party-admin/ContestantWorkspace";
+import { HalqaDetailPage } from "./features/results/HalqaDetailPage";
+import { PartyReportingPage } from "./features/party-admin/reporting/PartyReportingPage";
+import { NotFound, Unauthorized } from "./app/routing/NotFound";
+import { RequireAuth, RequireRole } from "./app/routing/RequireAuth";
+import { RouteError } from "./app/routing/RouteError";
 
 export default function App() {
   return (

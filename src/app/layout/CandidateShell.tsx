@@ -1,0 +1,208 @@
+import { useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
+import { Icon } from "../../shared/components/Icon";
+import { API_BASE } from "../../shared/api/api";
+import { ConnectionStatus, type LinkState } from "../../shared/components/ConnectionStatus";
+import { CandidateContestProvider, useCandidateContest } from "../../features/candidate/candidateContest";
+import { NAV_BY_ROLE, ROLE_HOME, profilePath, type Role } from "../routing/routing";
+import { useAppSidebar } from "./useAppSidebar";
+import { ThemeToggle } from "../../shared/components/ThemeToggle";
+import { HeaderBrand } from "../../shared/components/HeaderBrand";
+import type { AuthUser } from "../../shared/api/api";
+
+function partyAbbreviation(code: string | null | undefined, name: string) {
+  const stored = code?.trim();
+  if (stored) return stored;
+  const letters = name.split(/\s+/).map((word) => word[0]).filter(Boolean).join("");
+  return (letters || name).slice(0, 4);
+}
+
+function CandidateFrame({
+  user,
+  toast,
+  notify,
+  signOut,
+  language,
+}: {
+  user: AuthUser;
+  toast: string;
+  notify: (message: string) => void;
+  signOut: () => Promise<void>;
+  language: "EN" | "UR";
+}) {
+  const location = useLocation();
+  const { drawerOpen, collapsed, expanded, menuRef: navButtonRef, closeDrawer, toggleSidebar } = useAppSidebar(location.pathname);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [link, setLink] = useState<LinkState>("up");
+  const menuRef = useRef<HTMLDivElement>(null);
+  const items = NAV_BY_ROLE.CANDIDATE;
+  const role = user.role as Role;
+  const selection = useCandidateContest();
+
+  useEffect(() => {
+    setMenuOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    let cancelled = false;
+    let down = false;
+    const ping = async () => {
+      if (down) setLink("reconnecting");
+      try {
+        const res = await fetch(`${API_BASE}/health/ready`);
+        const data = res.ok ? await res.json().catch(() => null) : null;
+        const ok = Boolean(res.ok && data?.status === "ok");
+        down = !ok;
+        if (!cancelled) setLink(ok ? "up" : "down");
+      } catch {
+        down = true;
+        if (!cancelled) setLink("down");
+      }
+    };
+    void ping();
+    const timer = window.setInterval(() => void ping(), 20000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    function onPointer(event: MouseEvent) {
+      if (!menuRef.current?.contains(event.target as Node)) setMenuOpen(false);
+    }
+    document.addEventListener("mousedown", onPointer);
+    return () => document.removeEventListener("mousedown", onPointer);
+  }, []);
+
+  return (
+    <div className={`app candidate-app ${collapsed ? "is-collapsed" : ""}`}>
+      <aside id="app-sidebar" className={`sidebar ${drawerOpen ? "mobile-open" : ""}`}>
+        <div className="sidebar-mobile-bar">
+          <button type="button" className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
+            <Icon name="close" />
+          </button>
+        </div>
+        <div
+          className="election-context"
+          title={`${user.organizationName || user.fullName || "Your party"}, Candidate`}
+        >
+          <span className={`election-context-mark${(user.organizationCode || "").trim().length > 4 ? " is-compact" : ""}`}>
+            {partyAbbreviation(user.organizationCode, user.organizationName || user.fullName || "Candidate")}
+          </span>
+          <div>
+            <strong>{user.organizationName || user.fullName || "Candidate"}</strong>
+            <small>Candidate</small>
+          </div>
+        </div>
+        <nav className="main-nav" aria-label="Candidate navigation">
+          {items.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.end}
+              title={collapsed ? item.label : undefined}
+              className={({ isActive }) => `nav-item ${isActive ? "active" : ""}`}
+              onClick={closeDrawer}
+            >
+              <Icon name={item.icon} size={19} />
+              <span>{item.label}</span>
+            </NavLink>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <button type="button" className="collapse-button" onClick={toggleSidebar} aria-expanded={!collapsed} aria-controls="app-sidebar">
+            <Icon name="chevron" size={17} />
+            <span>{collapsed ? "Expand sidebar" : "Collapse sidebar"}</span>
+          </button>
+        </div>
+      </aside>
+      {drawerOpen ? (
+        <button className="scrim" aria-label="Close navigation" onClick={closeDrawer} />
+      ) : null}
+      <div className="workspace">
+        <header className="topbar candidate-topbar">
+          <div className="topbar-left">
+            <button
+              type="button"
+              ref={navButtonRef}
+              className="icon-button menu-button"
+              onClick={toggleSidebar}
+              aria-expanded={expanded}
+              aria-controls="app-sidebar"
+              aria-label={expanded ? "Collapse navigation" : "Open navigation"}
+            >
+              <Icon name="menu" />
+            </button>
+            <HeaderBrand to={ROLE_HOME[role]} />
+          </div>
+          <div className="topbar-actions">
+            <ConnectionStatus state={link} language={language} />
+            <ThemeToggle language={language} />
+            <div className="candidate-account" ref={menuRef}>
+              <button
+                type="button"
+                className="profile-button candidate-account-trigger"
+                aria-expanded={menuOpen}
+                aria-haspopup="menu"
+                onClick={() => setMenuOpen((open) => !open)}
+              >
+                <span className="avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
+                <span className="profile-copy">
+                  <strong>{user.fullName}</strong>
+                  <small>Candidate</small>
+                </span>
+              </button>
+              {menuOpen ? (
+                <div className="candidate-account-menu" role="menu">
+                  <Link role="menuitem" to={profilePath(role)} onClick={() => setMenuOpen(false)}>
+                    Profile
+                  </Link>
+                  <Link role="menuitem" to="/forgot-password" onClick={() => setMenuOpen(false)}>
+                    Change Password
+                  </Link>
+                </div>
+              ) : null}
+            </div>
+            <button
+              type="button"
+              className="logout-button"
+              onClick={() => {
+                void signOut().then(() => notify("Signed out successfully.")).catch(() => notify("Logout could not be completed."));
+              }}
+              title="Logout"
+              aria-label="Logout"
+            >
+              Logout
+            </button>
+          </div>
+        </header>
+        <main>
+          <Outlet key={selection?.contestId || "contest"} />
+        </main>
+      </div>
+      {toast ? (
+        <div className="toast" role="status" aria-live="polite">
+          <span>
+            <Icon name="check" size={16} />
+          </span>
+          {toast}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+export function CandidateShell(props: {
+  user: AuthUser;
+  toast: string;
+  notify: (message: string) => void;
+  signOut: () => Promise<void>;
+  language: "EN" | "UR";
+}) {
+  return (
+    <CandidateContestProvider userId={props.user.id} assignedContestId={props.user.candidateProfile?.assignedContestId}>
+      <CandidateFrame {...props} />
+    </CandidateContestProvider>
+  );
+}

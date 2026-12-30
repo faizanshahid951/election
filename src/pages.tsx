@@ -1,17 +1,17 @@
 import { lazy, Suspense, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { AuthLayout } from "./AuthLayout";
-import { AuthModal } from "./AuthModal";
-import { clearLogoutHome, logoutHomePending, useAuth } from "./AuthContext";
-import { armOverviewCountUp } from "./overviewCountUp";
-import { CandidatePortal } from "./CandidatePortal";
-import { OverviewDashboard } from "./OverviewDashboard";
-import { PartyAdminPortal } from "./PartyAdminPortal";
-import { SuperAdminPortal } from "./SuperAdminPortal";
-import { useShell } from "./AppShell";
-import { AuthLoading } from "./NotFound";
-import { ROLE_HOME, safeNext, type Role } from "./routing";
-import { AccountProfile } from "./AccountProfile";
+import { AuthLayout } from "./features/auth/AuthLayout";
+import { AuthModal } from "./features/auth/AuthModal";
+import { clearLogoutHome, logoutHomePending, useAuth } from "./app/providers/AuthContext";
+import { armOverviewCountUp } from "./shared/components/overviewCountUp";
+import { CandidatePortal } from "./features/candidate/CandidatePortal";
+import { OverviewDashboard } from "./features/super-admin/OverviewDashboard";
+import { PartyAdminPortal } from "./features/party-admin/PartyAdminPortal";
+import { SuperAdminPortal } from "./features/super-admin/SuperAdminPortal";
+import { useShell } from "./app/layout/AppShell";
+import { AuthLoading } from "./app/routing/NotFound";
+import { ROLE_HOME, safeNext, type Role } from "./app/routing/routing";
+import { AccountProfile } from "./app/pages/AccountProfile";
 
 const OperationsView = lazy(() =>
   import("./Operations").then((module) => ({ default: module.OperationsView })),

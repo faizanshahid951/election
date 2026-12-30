@@ -74,7 +74,7 @@ function once(socket: { once: (event: string, fn: (payload: unknown) => void) =>
 async function main() {
   const password = process.env.SUPER_ADMIN_PASSWORD;
   if (!password) throw new Error('SUPER_ADMIN_PASSWORD required');
-  const choiceSource = fs.readFileSync(path.join(__dirname, '../../src/candidateContestChoice.ts'), 'utf8');
+  const choiceSource = fs.readFileSync(path.join(__dirname, '../../src/features/candidate/candidateContestChoice.ts'), 'utf8');
   record(
     'A reloaded tab keeps its constituency and ignores an unregistered stored id',
     choiceSource.includes('if (stored && ids.includes(stored)) return stored;') &&

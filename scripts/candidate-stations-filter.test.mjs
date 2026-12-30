@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { filterStations, stationReportingProgress } from "../src/stationFilters.ts";
+import { filterStations, stationReportingProgress } from "../src/features/registry/stationFilters.ts";
 
 const stations = [
   {
