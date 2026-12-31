@@ -155,6 +155,8 @@ const TEXT = {
     showLess: "Show less",
     marginChart: "Margin by halqa",
     marginOutside: "Waiting and disputed",
+    leadingIn: "Leading in",
+    ofHalqas: "of {count} halqas",
   },
   UR: {
     overview: "الیکشن کا جائزہ",
@@ -269,6 +271,8 @@ const TEXT = {
     showLess: "کم دکھائیں",
     marginChart: "حلقہ وار فرق",
     marginOutside: "انتظار اور متنازع",
+    leadingIn: "آگے",
+    ofHalqas: "{count} حلقوں میں سے",
   },
 } as const;
 
@@ -572,6 +576,7 @@ export function PartyHalqaMap({
             </header>
             <PartyHalqaMarginChart
               rows={chartRows}
+              standing={standing}
               text={text}
               selectedContestId={selectedContestId}
               onOpen={(contestId) => openHalqa(`/party-admin/dashboard/contests/${contestId}`)}

@@ -5299,6 +5299,20 @@ html[data-theme="dark"] .party-margin-chart h3 {
   color: var(--text-strong);
 }
 
+html[data-theme="dark"] .party-margin-chart-standings {
+  border-color: #245246;
+  background: var(--standing-card-ahead);
+}
+
+html[data-theme="dark"] .party-margin-chart-standings span,
+html[data-theme="dark"] .party-margin-chart-standings p {
+  color: #c5ddd4;
+}
+
+html[data-theme="dark"] .party-margin-chart-standings strong {
+  color: #7dceb6;
+}
+
 html[data-theme="dark"] .party-margin-chart-code,
 html[data-theme="dark"] .party-margin-chart-outside,
 html[data-theme="dark"] .party-margin-chart-axis span,

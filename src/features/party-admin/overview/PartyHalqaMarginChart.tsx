@@ -1,10 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { CountUpStrong } from "../../../shared/components/overviewCountUp";
 import { formatTileMargin, type HalqaStanding } from "../../results/candidateOverviewMath";
 import { halqaTileStatus, type HalqaTile } from "../partyHalqaData";
+import {
+  marginChartStandingBreakdown,
+  marginChartStandingTotal,
+  type MarginChartStandingCounts,
+} from "./marginChartStandings";
 
 export type MarginChartCopy = {
   marginChart: string;
   marginOutside: string;
+  leadingIn: string;
+  ofHalqas: string;
   candidate: string;
   reportedStations: string;
   votesCount: string;
@@ -24,9 +32,27 @@ type ChartRow = {
 };
 
 let chartEntrancePlayed = false;
+const ENTRANCE_STAGGER_MS = 18;
+const ENTRANCE_STAGGER_CAP = 24;
+
+export function armChartEntrance() {
+  chartEntrancePlayed = false;
+}
 
 function plotSize() {
   return window.matchMedia("(max-width: 720px)").matches ? 128 : 168;
+}
+
+function reducedMotion() {
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function entranceDelay(index: number) {
+  return `${Math.min(index, ENTRANCE_STAGGER_CAP) * ENTRANCE_STAGGER_MS}ms`;
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("ec-session-ended", armChartEntrance);
 }
 
 function hasNumericMargin(row: HalqaTile) {
@@ -93,11 +119,13 @@ function summaryLabel(row: HalqaTile, kind: ChartKind, text: MarginChartCopy) {
 
 export function PartyHalqaMarginChart({
   rows,
+  standing,
   text,
   selectedContestId,
   onOpen,
 }: {
   rows: HalqaTile[];
+  standing: MarginChartStandingCounts;
   text: MarginChartCopy;
   selectedContestId: string;
   onOpen: (contestId: string) => void;
@@ -107,8 +135,9 @@ export function PartyHalqaMarginChart({
   const half = plot / 2;
   const scale = axisMax(items);
   const ticks = [scale, scale / 2, 0, -scale / 2, -scale];
-  const reduceMotion = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  const [entering, setEntering] = useState(() => !chartEntrancePlayed && !reduceMotion);
+  const reduceMotion = typeof window !== "undefined" && reducedMotion();
+  const hasChartData = items.length > 0;
+  const [entering, setEntering] = useState(() => hasChartData && !chartEntrancePlayed && !reduceMotion);
   const [activeId, setActiveId] = useState("");
   const [tip, setTip] = useState<{ contestId: string; left: number; top: number } | null>(null);
   const chartRef = useRef<HTMLElement>(null);
@@ -116,6 +145,7 @@ export function PartyHalqaMarginChart({
   const summaryId = activeId || selectedContestId;
   const summaryItem = summaryId ? items.find((item) => item.row.contestId === summaryId) : null;
   const tipItem = tip ? items.find((item) => item.row.contestId === tip.contestId) : null;
+  const standingTotal = marginChartStandingTotal(standing);
 
   useEffect(() => {
     if (activeId && !items.some((item) => item.row.contestId === activeId)) setActiveId("");
@@ -130,11 +160,35 @@ export function PartyHalqaMarginChart({
     return () => media.removeEventListener("change", sync);
   }, []);
 
+  useLayoutEffect(() => {
+    if (entering || chartEntrancePlayed || reduceMotion || !hasChartData) return;
+    setEntering(true);
+  }, [entering, hasChartData, reduceMotion]);
+
   useEffect(() => {
     if (!entering) return;
     chartEntrancePlayed = true;
-    const timer = window.setTimeout(() => setEntering(false), 1500);
-    return () => window.clearTimeout(timer);
+    const root = chartRef.current;
+    if (!root) {
+      setEntering(false);
+      return;
+    }
+    const bars = root.querySelectorAll<HTMLElement>(
+      ".party-margin-chart-bar.is-lead .party-margin-chart-col i, .party-margin-chart-bar.is-deficit .party-margin-chart-col i",
+    );
+    if (bars.length === 0) {
+      setEntering(false);
+      return;
+    }
+    let remaining = bars.length;
+    const finish = () => setEntering(false);
+    const onEnd = (event: AnimationEvent) => {
+      if (event.animationName !== "party-margin-grow") return;
+      remaining -= 1;
+      if (remaining <= 0) finish();
+    };
+    root.addEventListener("animationend", onEnd);
+    return () => root.removeEventListener("animationend", onEnd);
   }, [entering]);
 
   const tickTop = (value: number) => half - (value / scale) * half;
@@ -150,11 +204,17 @@ export function PartyHalqaMarginChart({
   };
 
   return (
-    <section ref={chartRef} className={`party-margin-chart${entering ? " is-entering" : ""}`} aria-label={text.marginChart} dir="ltr">
+    <section ref={chartRef} className={`party-margin-chart${entering ? " is-entering" : ""}`} aria-label={text.marginChart}>
       <header>
         <h3>{text.marginChart}</h3>
+        <div className="party-margin-chart-standings" aria-label={`${text.leadingIn} ${standing.ahead} ${text.ofHalqas.replace("{count}", String(standingTotal))}`}>
+          <span>{text.leadingIn}</span>
+          <CountUpStrong text={String(standing.ahead)} />
+          <span>{text.ofHalqas.replace("{count}", String(standingTotal))}</span>
+          <p>{marginChartStandingBreakdown(standing, text)}</p>
+        </div>
       </header>
-      <div className="party-margin-chart-body">
+      <div className="party-margin-chart-body" dir="ltr">
         <div className="party-margin-chart-axis" style={{ height: plot }} aria-hidden="true">
           {ticks.map((tick) => (
             <span key={tick} style={{ top: tickTop(tick) }}>{formatAxis(tick)}</span>
@@ -211,9 +271,9 @@ export function PartyHalqaMarginChart({
                       <i
                         style={
                           item.kind === "lead"
-                            ? { height, bottom: half }
+                            ? { height, bottom: half, animationDelay: entering ? entranceDelay(index) : undefined }
                             : item.kind === "deficit"
-                              ? { height, top: half }
+                              ? { height, top: half, animationDelay: entering ? entranceDelay(index) : undefined }
                               : { height, top: half - height / 2 }
                         }
                       />

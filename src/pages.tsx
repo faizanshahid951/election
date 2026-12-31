@@ -4,6 +4,7 @@ import { AuthLayout } from "./features/auth/AuthLayout";
 import { AuthModal } from "./features/auth/AuthModal";
 import { clearLogoutHome, logoutHomePending, useAuth } from "./app/providers/AuthContext";
 import { armOverviewCountUp } from "./shared/components/overviewCountUp";
+import { armChartEntrance } from "./features/party-admin/overview/PartyHalqaMarginChart";
 import { CandidatePortal } from "./features/candidate/CandidatePortal";
 import { OverviewDashboard } from "./features/super-admin/OverviewDashboard";
 import { PartyAdminPortal } from "./features/party-admin/PartyAdminPortal";
@@ -61,6 +62,7 @@ export function PublicAuthPage() {
         onSuccess={(nextUser) => {
           if (forceHome) clearLogoutHome();
           if (nextUser.role === "PARTY_ADMIN" || nextUser.role === "CANDIDATE") armOverviewCountUp();
+          if (nextUser.role === "PARTY_ADMIN") armChartEntrance();
           setUser(nextUser);
           if (nextUser.mustChangePassword) {
             navigate("/change-password", { replace: true });
