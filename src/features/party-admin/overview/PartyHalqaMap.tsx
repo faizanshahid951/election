@@ -11,6 +11,7 @@ import { readOverviewMemory, writeOverviewMemory } from "../../results/overviewM
 import { CountUpStrong } from "../../../shared/components/overviewCountUp";
 import { PERFORMANCE_TILE } from "../../results/performanceColors";
 import { PartyConstituencyGroups } from "./PartyConstituencyGroups";
+import { PartyHalqaMarginChart } from "./PartyHalqaMarginChart";
 import { FinalMark } from "../../results/FinalMark";
 import {
   mergePartyHalqaTiles,
@@ -152,6 +153,8 @@ const TEXT = {
     reportedOfStations: "reported",
     showMore: "Show more",
     showLess: "Show less",
+    marginChart: "Margin by halqa",
+    marginOutside: "Waiting and disputed",
   },
   UR: {
     overview: "الیکشن کا جائزہ",
@@ -264,6 +267,8 @@ const TEXT = {
     reportedOfStations: "رپورٹ شدہ",
     showMore: "مزید دکھائیں",
     showLess: "کم دکھائیں",
+    marginChart: "حلقہ وار فرق",
+    marginOutside: "انتظار اور متنازع",
   },
 } as const;
 
@@ -303,6 +308,7 @@ export function PartyHalqaMap({
   const [typeId, setTypeId] = useState(memory.typeId || "all");
   const [province, setProvince] = useState(memory.province || "all");
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>({});
+  const [selectedContestId, setSelectedContestId] = useState(memory.selectedContestId || "");
   const mobileLayout = useMobileOverview();
 
   useEffect(() => {
@@ -313,8 +319,9 @@ export function PartyHalqaMap({
       candidateId,
       query,
       standing: standingFilter,
+      selectedContestId,
     });
-  }, [electionId, typeId, province, candidateId, query, standingFilter]);
+  }, [electionId, typeId, province, candidateId, query, standingFilter, selectedContestId]);
 
   useEffect(() => {
     const saved = readOverviewMemory("party");
@@ -328,7 +335,10 @@ export function PartyHalqaMap({
 
   function openHalqa(path: string) {
     const scroller = document.querySelector(".party-command-scroll");
+    const contestId = path.split("/contests/")[1]?.split("/")[0] || "";
+    if (contestId) setSelectedContestId(contestId);
     writeOverviewMemory("party", {
+      selectedContestId: contestId || selectedContestId,
       scroll: window.scrollY,
       tileScroll: scroller instanceof HTMLElement ? scroller.scrollTop : 0,
     });
@@ -433,6 +443,10 @@ export function PartyHalqaMap({
   }).toString()}`;
 
   const revealAllTiles = Boolean(needle) || candidateActive !== "all" || Boolean(standingFilter);
+  const chartRows = useMemo(
+    () => (standingFilter ? visible.filter((row) => row.state === standingFilter) : visible),
+    [visible, standingFilter],
+  );
   const groupPreview = (groupId: string, rows: HalqaTile[]) => {
     const canToggle = mobileLayout && !revealAllTiles && rows.length > MOBILE_TILE_PREVIEW;
     const expanded = Boolean(expandedGroups[groupId]);
@@ -443,6 +457,11 @@ export function PartyHalqaMap({
     };
   };
   const toggleGroup = (groupId: string) => setExpandedGroups((current) => ({ ...current, [groupId]: !current[groupId] }));
+
+  useEffect(() => {
+    if (!selectedContestId) return;
+    if (!chartRows.some((row) => row.contestId === selectedContestId)) setSelectedContestId("");
+  }, [chartRows, selectedContestId]);
 
   return (
     <div className="party-command" dir={language === "UR" ? "rtl" : "ltr"}>
@@ -521,7 +540,7 @@ export function PartyHalqaMap({
             ))}
           </section>
 
-          <section className="party-command-map is-inline-legend" aria-label={text.constituencies}>
+          <section className="party-command-map is-inline-legend is-margin-chart" aria-label={text.constituencies}>
             <header>
               <div className="party-command-map-heading">
                 <h2>{text.constituencies}</h2>
@@ -551,6 +570,12 @@ export function PartyHalqaMap({
                 />
               </div>
             </header>
+            <PartyHalqaMarginChart
+              rows={chartRows}
+              text={text}
+              selectedContestId={selectedContestId}
+              onOpen={(contestId) => openHalqa(`/party-admin/dashboard/contests/${contestId}`)}
+            />
             <div className="party-command-map-body">
               <div className="party-command-scroll">
                 <PartyConstituencyGroups
@@ -561,6 +586,7 @@ export function PartyHalqaMap({
                   groupPreview={groupPreview}
                   onToggleGroup={toggleGroup}
                   onOpenHalqa={openHalqa}
+                  selectedContestId={selectedContestId}
                 />
               </div>
             </div>

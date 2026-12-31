@@ -6,6 +6,7 @@ export type OverviewMemory = {
   candidateId?: string;
   query?: string;
   standing?: string;
+  selectedContestId?: string;
   scroll?: number;
   tileScroll?: number;
 };

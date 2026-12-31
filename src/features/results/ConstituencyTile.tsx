@@ -14,6 +14,8 @@ type ConstituencyTileProps = {
   color: string;
   ariaLabel: string;
   onClick: () => void;
+  contestId?: string;
+  selected?: boolean;
 };
 
 export function ConstituencyTile({
@@ -29,6 +31,8 @@ export function ConstituencyTile({
   color,
   ariaLabel,
   onClick,
+  contestId,
+  selected,
 }: ConstituencyTileProps) {
   const coverage = reportingCoverageLabel(reportedStations, totalStations);
   const name = candidateName.trim() || "—";
@@ -38,9 +42,10 @@ export function ConstituencyTile({
     <div className="party-command-seat">
       <button
         type="button"
-        className={`party-command-tile cand-halqa-tile${rank.length > 4 ? " is-compact" : ""}${dimmed ? " is-dimmed" : ""}${countingFinal ? " is-final" : ""}`}
+        className={`party-command-tile cand-halqa-tile${rank.length > 4 ? " is-compact" : ""}${dimmed ? " is-dimmed" : ""}${countingFinal ? " is-final" : ""}${selected ? " is-selected" : ""}`}
         style={{ background, color }}
         aria-label={`${ariaLabel}, ${coverage} reported`}
+        data-contest-id={contestId}
         onClick={onClick}
       >
         <span className={`constituency-code${code.length > 8 ? " is-long" : ""}`}>{code}</span>

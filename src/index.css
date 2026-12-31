@@ -15199,8 +15199,9 @@ tbody tr:hover {
   background: #fff;
 }
 @media (min-width: 1101px) {
-  .party-command-map.is-inline-legend {
-    max-height: 800px;
+  .party-command-map.is-inline-legend,
+  .party-command-map.is-inline-legend.is-margin-chart {
+    max-height: 980px;
   }
 }
 .party-command-map header {
@@ -15291,6 +15292,231 @@ tbody tr:hover {
   align-items: center;
   gap: 8px;
   min-width: 0;
+}
+.party-margin-chart {
+  position: relative;
+  flex: none;
+  margin: 0 0 12px;
+  min-width: 0;
+}
+.party-margin-chart header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin-bottom: 6px;
+}
+.party-margin-chart h3 {
+  margin: 0;
+  color: #17313b;
+  font-size: 13px;
+  font-weight: 750;
+}
+.party-margin-chart-note {
+  margin: 0;
+  color: #5d7178;
+  font-size: 12px;
+}
+.party-margin-chart-body {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr);
+  gap: 6px;
+  align-items: start;
+  min-width: 0;
+  padding-top: 22px;
+}
+.party-margin-chart-axis {
+  position: relative;
+  min-width: 0;
+  overflow: visible;
+}
+.party-margin-chart-axis span {
+  position: absolute;
+  right: 0;
+  transform: translateY(-50%);
+  color: #5d7178;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1;
+  white-space: nowrap;
+}
+.party-margin-chart-scroll {
+  position: relative;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 4px 16px;
+}
+.party-margin-chart-plot {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+}
+.party-margin-chart-grid {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 0;
+  border-top: 1px dashed #d7e0dc;
+  pointer-events: none;
+}
+.party-margin-chart-grid.is-zero {
+  border-top: 1px solid #8aa0a8;
+}
+.party-margin-chart-slot {
+  position: relative;
+  flex: 1 0 18px;
+  min-width: 18px;
+}
+.party-margin-chart-slot.is-split {
+  margin-inline-start: 8px;
+  padding-inline-start: 6px;
+  border-inline-start: 1px dashed #d7e0dc;
+}
+.party-margin-chart-outside {
+  position: absolute;
+  top: -22px;
+  left: 0;
+  color: #5d7178;
+  font-size: 10px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.party-margin-chart-bar {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+  min-width: 18px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: #17313b;
+  cursor: pointer;
+}
+.party-margin-chart-bar:focus,
+.party-margin-chart-bar:focus-visible {
+  outline: 2px solid #0b9275;
+  outline-offset: 2px;
+  border-radius: 4px;
+  box-shadow: 0 0 0 2px #0b9275;
+}
+.party-margin-chart-bar.is-selected .party-margin-chart-col {
+  background: #eef3f1;
+  border-radius: 4px;
+}
+.party-margin-chart-col {
+  position: relative;
+  display: block;
+  width: 14px;
+}
+.party-margin-chart-col i {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  border-radius: 2px;
+  background: var(--standing-ahead);
+  transition: filter 160ms ease, opacity 160ms ease;
+}
+.party-margin-chart-bar:hover .party-margin-chart-col i,
+.party-margin-chart-bar:focus-visible .party-margin-chart-col i {
+  filter: brightness(1.12);
+}
+.party-margin-chart.is-entering .party-margin-chart-bar.is-lead .party-margin-chart-col i {
+  transform-origin: bottom center;
+  animation: party-margin-grow 1500ms cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+.party-margin-chart.is-entering .party-margin-chart-bar.is-deficit .party-margin-chart-col i {
+  transform-origin: top center;
+  animation: party-margin-grow 1500ms cubic-bezier(0.33, 1, 0.68, 1) both;
+}
+@keyframes party-margin-grow {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+.party-margin-chart-bar.is-deficit .party-margin-chart-col i {
+  background: var(--standing-behind);
+}
+.party-margin-chart-bar.is-tie .party-margin-chart-col i {
+  background: var(--standing-equal);
+}
+.party-margin-chart-bar.is-waiting .party-margin-chart-col i,
+.party-margin-chart-bar.is-marker.is-waiting .party-margin-chart-col i {
+  background: repeating-linear-gradient(
+    -45deg,
+    #94a3b8,
+    #94a3b8 2px,
+    #e2e8f0 2px,
+    #e2e8f0 4px
+  );
+  border: 1px solid #64748b;
+}
+.party-margin-chart-bar.is-disputed .party-margin-chart-col i {
+  background: var(--standing-disputed);
+}
+.party-margin-chart-bar.is-marker:not(.is-waiting):not(.is-disputed) .party-margin-chart-col i {
+  background: #94a3b8;
+}
+.party-margin-chart-code {
+  display: none;
+}
+.party-margin-chart-summary {
+  margin: 6px 0 0;
+  color: #5d7178;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.35;
+  text-align: right;
+}
+.party-margin-chart-tip {
+  position: absolute;
+  z-index: 3;
+  display: grid;
+  gap: 1px;
+  min-width: 140px;
+  padding: 6px 8px;
+  border-radius: 6px;
+  background: #17313b;
+  color: #fff;
+  font-size: 11px;
+  line-height: 1.35;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - 8px));
+  white-space: nowrap;
+}
+.party-margin-chart-tip strong {
+  font-size: 12px;
+}
+@media (max-width: 720px) {
+  .party-margin-chart {
+    margin-bottom: 10px;
+  }
+  .party-margin-chart-body {
+    grid-template-columns: 46px minmax(0, 1fr);
+  }
+  .party-margin-chart-scroll {
+    overflow-x: auto;
+  }
+  .party-margin-chart-slot,
+  .party-margin-chart-bar {
+    min-width: 20px;
+  }
+  .party-margin-chart-col {
+    width: 13px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .party-margin-chart-col i,
+  .party-margin-chart.is-entering .party-margin-chart-bar.is-lead .party-margin-chart-col i,
+  .party-margin-chart.is-entering .party-margin-chart-bar.is-deficit .party-margin-chart-col i {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
 }
 .party-command-map-tools select,
 .party-command-map header input {

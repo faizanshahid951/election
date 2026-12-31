@@ -5295,6 +5295,44 @@ html[data-theme="dark"] .party-command-map header input {
   color: var(--text-strong);
 }
 
+html[data-theme="dark"] .party-margin-chart h3 {
+  color: var(--text-strong);
+}
+
+html[data-theme="dark"] .party-margin-chart-code,
+html[data-theme="dark"] .party-margin-chart-outside,
+html[data-theme="dark"] .party-margin-chart-axis span,
+html[data-theme="dark"] .party-margin-chart-summary {
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .party-margin-chart-grid {
+  border-top-color: #2a3c44;
+}
+
+html[data-theme="dark"] .party-margin-chart-grid.is-zero {
+  border-top-color: #6d838c;
+}
+
+html[data-theme="dark"] .party-margin-chart-slot.is-split {
+  border-inline-start-color: var(--line);
+}
+
+html[data-theme="dark"] .party-margin-chart-bar {
+  color: var(--text-strong);
+}
+
+html[data-theme="dark"] .party-margin-chart-bar.is-selected .party-margin-chart-col {
+  background: #1c2c33;
+}
+
+html[data-theme="dark"] .party-margin-chart-tip {
+  background: #0f1a1e;
+  color: var(--text-strong);
+  border: 1px solid var(--line);
+}
+
+
 html[data-theme="dark"] .party-command-legend p {
   color: var(--text);
 }

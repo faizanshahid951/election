@@ -29,6 +29,7 @@ type PartyConstituencyGroupsProps = {
   groupPreview: (groupId: string, rows: HalqaTile[]) => GroupPreview;
   onToggleGroup: (groupId: string) => void;
   onOpenHalqa: (path: string) => void;
+  selectedContestId?: string;
 };
 
 function countLabel(value: number | null | undefined) {
@@ -49,6 +50,7 @@ export function PartyConstituencyGroups({
   groupPreview,
   onToggleGroup,
   onOpenHalqa,
+  selectedContestId = "",
 }: PartyConstituencyGroupsProps) {
   const groups = useMemo(
     () => constituencySections(tiles, text.provincialAssemblies),
@@ -63,6 +65,8 @@ export function PartyConstituencyGroups({
         return (
           <ConstituencyTile
             key={row.contestId}
+            contestId={row.contestId}
+            selected={selectedContestId === row.contestId}
             code={row.code}
             rank={row.position}
             margin={formatTileMargin(row.margin, row.state)}
