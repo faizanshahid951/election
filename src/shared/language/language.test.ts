@@ -6,6 +6,7 @@ import {
   applyLanguage,
   isEnglishOnlyAuthPath,
   isLanguage,
+  languageForPath,
   readStoredLanguage,
   saveLanguage,
 } from "./language.ts";
@@ -81,6 +82,9 @@ assert.equal(documentElement.dir, "rtl");
 assert.equal(isEnglishOnlyAuthPath("/login"), true);
 assert.equal(isEnglishOnlyAuthPath("/forgot-password"), true);
 assert.equal(isEnglishOnlyAuthPath("/party-admin/dashboard"), false);
+assert.equal(languageForPath("UR", "/login"), "EN");
+assert.equal(languageForPath("UR", "/party-admin/dashboard"), "UR");
+assert.equal(languageForPath("EN", "/candidate/stations"), "EN");
 
 store.set(LANGUAGE_STORAGE_KEY, "UR");
 applyDocumentLanguage("UR", "/login");

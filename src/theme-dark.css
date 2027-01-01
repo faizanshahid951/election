@@ -2707,8 +2707,7 @@ html[data-theme="dark"] .station-workspace label {
   color: var(--muted);
 }
 
-html[data-theme="dark"] .station-workspace label :is(input,
-html[data-theme="dark"] select),
+html[data-theme="dark"] .station-workspace label :is(input, select),
 html[data-theme="dark"] .station-workspace select {
   border: 1px solid var(--line);
   background: var(--surface);

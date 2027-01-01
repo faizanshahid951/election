@@ -37,6 +37,10 @@ export function isEnglishOnlyAuthPath(pathname: string) {
   return ENGLISH_ONLY_AUTH_PATHS.has(pathname);
 }
 
+export function languageForPath(language: Language, pathname: string): Language {
+  return isEnglishOnlyAuthPath(pathname) ? DEFAULT_LANGUAGE : language;
+}
+
 export function applyLanguage(language: Language) {
   const root = document.documentElement;
   const urdu = language === "UR";
@@ -45,7 +49,7 @@ export function applyLanguage(language: Language) {
 }
 
 export function applyDocumentLanguage(language: Language, pathname = "") {
-  applyLanguage(isEnglishOnlyAuthPath(pathname) ? "EN" : language);
+  applyLanguage(languageForPath(language, pathname));
 }
 
 export function saveLanguage(language: Language) {

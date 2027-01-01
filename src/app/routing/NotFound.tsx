@@ -1,5 +1,6 @@
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { useLanguage } from "../providers/LanguageContext";
+import { languageForPath } from "../../shared/language/language";
 import { sharedText } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";
 
@@ -37,9 +38,11 @@ export function Unauthorized() {
 
 export function AuthLoading() {
   const { language } = useLanguage();
-  const text = sharedText(language);
+  const { pathname } = useLocation();
+  const displayLanguage = languageForPath(language, pathname);
+  const text = sharedText(displayLanguage);
   return (
-    <div className="route-loading" role="status" dir={pageDir(language)}>
+    <div className="route-loading" role="status" dir={pageDir(displayLanguage)}>
       <span />
       <strong>{text.checkingSession}</strong>
     </div>
