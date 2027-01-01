@@ -4,6 +4,18 @@ import { compareStationNumbers } from "../registry/stationFilters";
 import { clearAgentDraft, loadAgentDraft, saveAgentDraft } from "./agentDraft";
 import { useAuth } from "../../app/providers/AuthContext";
 import { Icon } from "../../shared/components/Icon";
+import { useShell } from "../../app/layout/AppShell";
+import { pageDir } from "../../shared/language/uiText";
+import type { Language } from "../../shared/language/language";
+import {
+  agentAffiliationText,
+  agentCountingLabel,
+  agentForm45Label,
+  agentHumanStatus,
+  agentSubmitText,
+  agentVoteText,
+  fill,
+} from "./agentSubmitLabels";
 
 type ContestCandidate = {
   id: string;
@@ -117,9 +129,6 @@ type CountingStatusResponse = {
 
 type CorrectStep = "idle" | "form" | "confirm";
 
-const COUNTING_COMPLETE_WARNING =
-  "Confirm that you have finished reporting newly counted votes for this polling station. After confirmation, normal vote additions will be locked. You may still upload Form-45 evidence and request an authorized correction.";
-
 function partyCandidate(assignment: Assignment, organizationId?: string | null): ContestCandidate | null {
   const candidates = assignment.contest?.candidates || [];
   const assignedProfileId = assignment.assignedByUser?.candidateProfile?.id;
@@ -161,14 +170,12 @@ function addedAmount(row: PartySubmission) {
   return voteCount(row);
 }
 
-function affiliationText(row: { affiliation?: string | null; partyName?: string | null }) {
-  if (row.affiliation === "OWN_PARTY") return row.partyName || "Your party";
-  if (row.affiliation === "INDEPENDENT") return "Independent";
-  return row.partyName || "Opposing party";
+function affiliationText(row: { affiliation?: string | null; partyName?: string | null }, language: Language = "EN") {
+  return agentAffiliationText(row, language);
 }
 
-function voteText(value: number | null | undefined) {
-  return value === null || value === undefined ? "Not reported" : String(value);
+function voteText(value: number | null | undefined, language: Language = "EN") {
+  return agentVoteText(value, language);
 }
 
 function percentText(votes: number | null, share: string | null | undefined, total: number) {
@@ -180,18 +187,19 @@ function percentText(votes: number | null, share: string | null | undefined, tot
   return fraction === 0 ? `${whole}%` : `${whole}.${fraction}%`;
 }
 
-function stationVoteCap(reported: number, registered: number | null | undefined) {
+function stationVoteCap(reported: number, registered: number | null | undefined, language: Language = "EN") {
   if (typeof registered !== "number" || reported <= registered) return "";
-  return `Reported votes (${reported}) cannot exceed this polling station's registered voters (${registered}).`;
+  return fill(agentSubmitText(language).voteCap, { reported, registered });
 }
 
-function collectAdditions(rows: CountingContestant[], raw: Record<string, string>) {
+function collectAdditions(rows: CountingContestant[], raw: Record<string, string>, language: Language = "EN") {
+  const text = agentSubmitText(language);
   const changes: { row: CountingContestant; added: number; updated: number }[] = [];
   for (const row of rows) {
     const value = (raw[row.id] ?? "").trim();
     if (!value) continue;
     if (!/^\d+$/.test(value)) {
-      return { ok: false as const, message: `Enter a whole number for ${row.displayName}, or leave the field blank.` };
+      return { ok: false as const, message: fill(text.wholeNumber, { name: row.displayName }) };
     }
     const added = Number(value);
     const base = row.cumulativeVotes ?? 0;
@@ -200,7 +208,7 @@ function collectAdditions(rows: CountingContestant[], raw: Record<string, string
   if (!changes.some((change) => change.added > 0 || change.row.cumulativeVotes === null)) {
     return {
       ok: false as const,
-      message: "Enter new votes for at least one contestant. A blank field is skipped, and zero does not reset a recorded total.",
+      message: text.needVotes,
     };
   }
   return { ok: true as const, changes };
@@ -213,12 +221,9 @@ function projectedVoteTotal(rows: CountingContestant[], changes: { row: Counting
   }, 0);
 }
 
-function humanStatus(row?: PartySubmission | null) {
-  if (!row) return "Not reported";
-  const status = row.numericalStatus || "";
-  if (status === "PROVISIONAL_ACCEPTED") return "Provisional";
-  if (status === "SUPERSEDED") return "Superseded";
-  return status.replace(/_/g, " ") || "Provisional";
+function humanStatus(row?: PartySubmission | null, language: Language = "EN") {
+  if (!row) return agentSubmitText(language).notReported;
+  return agentHumanStatus(row.numericalStatus, language);
 }
 
 function formatTime(value?: string | null) {
@@ -231,9 +236,10 @@ function formatTime(value?: string | null) {
 const PHOTO_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 const PHOTO_MAX_BYTES = 8 * 1024 * 1024;
 
-function validatePhoto(file: File): string {
-  if (!PHOTO_TYPES.has(file.type)) return "Form-45 evidence must be a JPEG, PNG, or WebP image.";
-  if (file.size > PHOTO_MAX_BYTES) return "Form-45 evidence must be 8 MB or smaller.";
+function validatePhoto(file: File, language: Language = "EN"): string {
+  const text = agentSubmitText(language);
+  if (!PHOTO_TYPES.has(file.type)) return text.photoType;
+  if (file.size > PHOTO_MAX_BYTES) return text.photoSize;
   return "";
 }
 
@@ -267,42 +273,49 @@ function rotateFinalIdempotencyKey(assignmentId: string) {
   return next;
 }
 
-function FinalContestantTable({ review }: { review: FinalReview }) {
+function FinalContestantTable({ review, language }: { review: FinalReview; language: Language }) {
+  const text = agentSubmitText(language);
   return (
     <>
       <div className="agent-history-table-wrap">
         <table className="addition-review">
           <thead>
             <tr>
-              <th>Ballot</th>
-              <th>Candidate</th>
-              <th>Affiliation</th>
-              <th>Votes</th>
-              <th>Share</th>
+              <th>{text.ballot}</th>
+              <th>{text.candidate}</th>
+              <th>{text.affiliation}</th>
+              <th>{text.votesCol}</th>
+              <th>{text.share}</th>
             </tr>
           </thead>
           <tbody>
             {review.contestants.map((row) => (
               <tr key={row.id}>
-                <td>{row.ballotNumber ?? "—"}</td>
+                <td dir="ltr">{row.ballotNumber ?? "—"}</td>
                 <td>{row.displayName}</td>
                 <td>
-                  {row.affiliation === "INDEPENDENT" ? "Independent" : row.partyName || row.affiliation || "—"}
+                  {row.affiliation === "INDEPENDENT" ? text.independent : row.partyName || row.affiliation || "—"}
                   {row.symbol ? ` · ${row.symbol}` : ""}
                 </td>
-                <td>{voteText(row.votes)}</td>
-                <td>{row.voteShare ? `${row.voteShare}%` : "—"}</td>
+                <td dir="ltr">{voteText(row.votes, language)}</td>
+                <td dir="ltr">{row.voteShare ? `${row.voteShare}%` : "—"}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p className="agent-preview-line">
-        Total valid candidate votes: <strong>{review.totalValidCandidateVotes}</strong>
+        {text.totalValid} <strong dir="ltr">{review.totalValidCandidateVotes}</strong>
       </p>
       {review.comparison.complete ? (
         <p className="agent-card-copy">
-          {review.comparison.standingLabel}. {review.comparison.comparisonScope}. Vote difference {review.comparison.voteDifference}. Highest other total {review.comparison.highestOpponentVotes ?? "—"}. Vote-share difference {review.comparison.voteShareDifference ?? "unavailable"} percentage points.
+          {fill(text.comparisonLine, {
+            standing: review.comparison.standingLabel || "",
+            scope: review.comparison.comparisonScope,
+            diff: review.comparison.voteDifference ?? "—",
+            other: review.comparison.highestOpponentVotes ?? "—",
+            share: review.comparison.voteShareDifference ?? text.unavailable,
+          })}
         </p>
       ) : null}
     </>
@@ -324,13 +337,14 @@ function rotateCorrectionIdempotencyKey(assignmentId: string) {
   return next;
 }
 
-function parseCumulativeVotes(raw: string): { ok: true; value: number } | { ok: false; message: string } {
+function parseCumulativeVotes(raw: string, language: Language = "EN"): { ok: true; value: number } | { ok: false; message: string } {
+  const text = agentSubmitText(language);
   const trimmed = raw.trim();
-  if (!trimmed) return { ok: false, message: "Enter the corrected cumulative vote total." };
-  if (!/^\d+$/.test(trimmed)) return { ok: false, message: "Votes must be a non-negative whole number." };
+  if (!trimmed) return { ok: false, message: text.correctedTotal };
+  if (!/^\d+$/.test(trimmed)) return { ok: false, message: text.nonNegative };
   const value = Number(trimmed);
-  if (!Number.isInteger(value) || value < 0) return { ok: false, message: "Votes must be a non-negative whole number." };
-  if (value > 100_000_000) return { ok: false, message: "That vote count is too large to submit." };
+  if (!Number.isInteger(value) || value < 0) return { ok: false, message: text.nonNegative };
+  if (value > 100_000_000) return { ok: false, message: text.tooLarge };
   return { ok: true, value };
 }
 
@@ -349,10 +363,11 @@ function form45Presentation(counting?: CountingStatusResponse | null) {
   return { label: "Not attached", tone: "" };
 }
 
-function historySentence(row: PartySubmission) {
-  if (row.voteEventKind === "CORRECTION") return "Corrected a recorded total";
-  if (row.voteEventKind === "INITIAL") return `Recorded the first votes (+${addedAmount(row)})`;
-  return `Added ${addedAmount(row)} new votes`;
+function historySentence(row: PartySubmission, language: Language = "EN") {
+  const text = agentSubmitText(language);
+  if (row.voteEventKind === "CORRECTION") return text.correctedHistory;
+  if (row.voteEventKind === "INITIAL") return fill(text.firstVotes, { n: addedAmount(row) });
+  return fill(text.addedVotes, { n: addedAmount(row) });
 }
 
 function reportMeta(election: string, stationName: string, constituencyName: string, constituencyCode: string, candidate: string, electionType = "") {
@@ -407,6 +422,10 @@ type FinalReview = {
 
 export function AgentSubmitVotesPage() {
   const { user } = useAuth();
+  const { language } = useShell();
+  const text = agentSubmitText(language);
+  const languageRef = useRef(language);
+  languageRef.current = language;
   const profile = user || authStorage.getUser();
   const restored = useRef(user ? loadAgentDraft(user.id) : null).current;
   const [assignments, setAssignments] = useState<Assignment[]>([]);
@@ -496,7 +515,7 @@ export function AgentSubmitVotesPage() {
       return status;
     } catch (err: unknown) {
       if (!keepExisting) setCounting(null);
-      setCountingError(err instanceof Error ? err.message : "Could not load counting status.");
+      setCountingError(err instanceof Error ? err.message : agentSubmitText(languageRef.current).countingFailed);
       return null;
     }
   }, []);
@@ -520,16 +539,16 @@ export function AgentSubmitVotesPage() {
       if (resolvedId) {
         const status = await refreshCounting(resolvedId, background);
         if (background && !status) {
-          setError("The displayed data needs refreshing.");
+          setError(agentSubmitText(languageRef.current).refreshNeeded);
           return false;
         }
       }
       setError("");
       return true;
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Could not load your assignment.";
+      const message = err instanceof Error ? err.message : agentSubmitText(languageRef.current).loadFailed;
       if (background && deskReadyRef.current) {
-        setError(`The displayed data needs refreshing. ${message}`);
+        setError(`${agentSubmitText(languageRef.current).refreshNeeded} ${message}`);
       } else {
         setError(message);
       }
@@ -634,7 +653,7 @@ export function AgentSubmitVotesPage() {
         : voteCount(existing);
   const reportedAny = contestantRows.some((row) => row.cumulativeVotes !== null) || Boolean(existing) || (countingComplete && finalResultRows.some((row) => row.votes !== null));
   const previousTotal = counting?.cumulativeVotes ?? 0;
-  const parsedAdditions = collectAdditions(contestantRows, additions);
+  const parsedAdditions = collectAdditions(contestantRows, additions, language);
   const reviewTotal = parsedAdditions.ok ? projectedVoteTotal(contestantRows, parsedAdditions.changes) : totalReported;
   const evidenceFiles = counting?.evidenceFiles?.length
     ? counting.evidenceFiles
@@ -648,21 +667,37 @@ export function AgentSubmitVotesPage() {
   const blockReason = !assignment
     ? ""
     : electionStatus === "DRAFT"
-      ? "This election is still a draft."
+      ? text.draftElection
       : electionStatus === "POLLING_CONCLUDED" || electionStatus === "ARCHIVED"
-        ? "This election is closed."
+        ? text.closedElection
         : !electionOpen
-          ? "This election is not open for results."
+          ? text.notOpen
           : !votesLocked && contestantRows.length === 0 && rosterState === "unpublished"
-            ? "Your party has not published the contestant list yet."
+            ? text.unpublished
             : !votesLocked && contestantRows.length === 0 && countingError
               ? countingError
               : !votesLocked && contestantRows.length === 0 && rosterState === "published"
-                ? "The contestant list is not available for this station yet."
+                ? text.listUnavailable
                 : "";
   const waitingForList =
     Boolean(assignment) && electionOpen && !votesLocked && contestantRows.length === 0 && !blockReason && rosterState === "unknown";
   const canEnterVotes = Boolean(assignment) && electionOpen && !votesLocked && contestantRows.length > 0 && !blockReason;
+
+  useEffect(() => {
+    setFieldError((current) => {
+      if (!current) return current;
+      const parsed = collectAdditions(contestantRows, additions, language);
+      if (!parsed.ok) return parsed.message;
+      return stationVoteCap(projectedVoteTotal(contestantRows, parsed.changes), counting?.registeredVoters, language);
+    });
+    setCorrectFieldError((current) => {
+      if (!current) return current;
+      const parsed = parseCumulativeVotes(correctedVotes, language);
+      if (!parsed.ok) return parsed.message;
+      if (correctReason.trim().length < 3) return agentSubmitText(language).reasonShort;
+      return current;
+    });
+  }, [language]);
 
   useEffect(() => {
     if (!latestEvidence?.id || !latestEvidence.submissionId || pendingPhoto) return;
@@ -745,7 +780,7 @@ export function AgentSubmitVotesPage() {
       setPendingPhoto(null);
       return;
     }
-    const issue = validatePhoto(file);
+    const issue = validatePhoto(file, language);
     if (issue) {
       setPendingPhoto(null);
       setPhotoError(issue);
@@ -755,7 +790,7 @@ export function AgentSubmitVotesPage() {
   }
 
   async function uploadPhoto(submissionId: string, file: File) {
-    const issue = validatePhoto(file);
+    const issue = validatePhoto(file, language);
     if (issue) {
       setPhotoError(issue);
       return false;
@@ -780,11 +815,11 @@ export function AgentSubmitVotesPage() {
       setAttachedNow(true);
       setPendingPhoto(null);
       setUploadProgress(100);
-      setPhotoMessage(saved.message || "Form-45 photo attached. Vote counts were not changed.");
+      setPhotoMessage(saved.message || text.photoAttached);
       if (assignmentId) await refreshCounting(assignmentId);
       return true;
     } catch (err: unknown) {
-      setPhotoError(err instanceof Error ? err.message : "Photo upload failed.");
+      setPhotoError(err instanceof Error ? err.message : text.uploadFailed);
       return false;
     } finally {
       setUploadingPhoto(false);
@@ -798,19 +833,19 @@ export function AgentSubmitVotesPage() {
       const url = URL.createObjectURL(blob);
       window.open(url, "_blank", "noopener,noreferrer");
     } catch (err: unknown) {
-      setPhotoError(err instanceof Error ? err.message : "Could not open the photo.");
+      setPhotoError(err instanceof Error ? err.message : text.openFailed);
     }
   }
 
   function onReview() {
     if (!canEnterVotes || submitting || error) return;
-    const parsed = collectAdditions(contestantRows, additions);
+    const parsed = collectAdditions(contestantRows, additions, language);
     if (!parsed.ok) {
       setFieldError(parsed.message);
       return;
     }
     const projected = projectedVoteTotal(contestantRows, parsed.changes);
-    const capMessage = stationVoteCap(projected, counting?.registeredVoters);
+    const capMessage = stationVoteCap(projected, counting?.registeredVoters, language);
     if (capMessage) {
       setFieldError(capMessage);
       return;
@@ -822,14 +857,14 @@ export function AgentSubmitVotesPage() {
 
   async function onConfirm() {
     if (!assignment || !canEnterVotes || submittingRef.current || error) return;
-    const parsed = collectAdditions(contestantRows, additions);
+    const parsed = collectAdditions(contestantRows, additions, language);
     if (!parsed.ok) {
       setFieldError(parsed.message);
       setStep("form");
       return;
     }
     const projected = projectedVoteTotal(contestantRows, parsed.changes);
-    const capMessage = stationVoteCap(projected, counting?.registeredVoters);
+    const capMessage = stationVoteCap(projected, counting?.registeredVoters, language);
     if (capMessage) {
       setSubmitError(capMessage);
       setStep("form");
@@ -852,11 +887,11 @@ export function AgentSubmitVotesPage() {
       setSubmitError("");
       setFieldError("");
       setStep("form");
-      setCompleteMessage(saved.message || "Provisional votes added.");
+      setCompleteMessage(saved.message || text.votesAdded);
       if (user) clearAgentDraft(user.id);
       await load(true);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Submission failed.";
+      const message = err instanceof Error ? err.message : text.submitFailed;
       setSubmitError(message);
       if (message.includes("latest cumulative")) setStep("form");
       await load(true);
@@ -876,7 +911,7 @@ export function AgentSubmitVotesPage() {
       setFinalReview(review);
       setCompleteOpen(true);
     } catch (err: unknown) {
-      setCompleteError(err instanceof Error ? err.message : "Could not load the final review.");
+      setCompleteError(err instanceof Error ? err.message : text.reviewFailed);
     } finally {
       setCompleting(false);
     }
@@ -885,10 +920,10 @@ export function AgentSubmitVotesPage() {
   async function onConfirmCountingComplete() {
     if (!assignment || !finalReview || finalReview.alreadyAccepted || error) return;
     if (!finalReview.provisionalResultId || finalReview.provisionalVersion == null) {
-      setCompleteError("Accepted result version is missing. Refresh and try again.");
+      setCompleteError(text.versionMissing);
       return;
     }
-    const capMessage = stationVoteCap(finalReview.totalValidCandidateVotes, counting?.registeredVoters);
+    const capMessage = stationVoteCap(finalReview.totalValidCandidateVotes, counting?.registeredVoters, language);
     if (capMessage) {
       setCompleteError(capMessage);
       return;
@@ -906,18 +941,18 @@ export function AgentSubmitVotesPage() {
       rotateFinalIdempotencyKey(assignment.id);
       setAcceptedReview(result);
       setCompleteOpen(false);
-      setCompleteMessage(result.message || "Final station result accepted. New vote additions are now locked.");
+      setCompleteMessage(result.message || text.finalAccepted);
       if (user) clearAgentDraft(user.id);
       const finalId = result.submissionId || result.id;
       if (pendingPhoto && finalId) await uploadPhoto(finalId, pendingPhoto);
       await load(true);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Could not confirm the final result.";
+      const message = err instanceof Error ? err.message : text.confirmFailed;
       if (message.includes("latest cumulative total") || message.includes("changed")) {
         try {
           const review = (await api.get(`/agents/results/final-review?assignmentId=${encodeURIComponent(assignment.id)}`)) as FinalReview;
           setFinalReview(review);
-          setCompleteError("The totals changed. Review the updated counts, then confirm again.");
+          setCompleteError(text.totalsChanged);
         } catch {
           setCompleteError(message);
         }
@@ -932,7 +967,7 @@ export function AgentSubmitVotesPage() {
 
   async function onCorrectConfirm() {
     if (!assignment || !counting?.canCorrect || counting.currentVersion == null || error) return;
-    const parsed = parseCumulativeVotes(correctedVotes);
+    const parsed = parseCumulativeVotes(correctedVotes, language);
     if (!parsed.ok) {
       setCorrectFieldError(parsed.message);
       setCorrectStep("form");
@@ -940,7 +975,7 @@ export function AgentSubmitVotesPage() {
     }
     const reason = correctReason.trim();
     if (reason.length < 3) {
-      setCorrectFieldError("Enter a reason of at least 3 characters.");
+      setCorrectFieldError(text.reasonShort);
       setCorrectStep("form");
       return;
     }
@@ -948,7 +983,7 @@ export function AgentSubmitVotesPage() {
       (total, row) => total + (row.id === correctContestantId ? parsed.value : row.cumulativeVotes ?? 0),
       0,
     );
-    const capMessage = stationVoteCap(projected, counting.registeredVoters);
+    const capMessage = stationVoteCap(projected, counting.registeredVoters, language);
     if (capMessage) {
       setCorrectFieldError(capMessage);
       setCorrectStep("form");
@@ -991,12 +1026,12 @@ export function AgentSubmitVotesPage() {
       if (user) clearAgentDraft(user.id);
       setCorrectMessage(
         finalLocked
-          ? "Result corrected. The contestant total was replaced. Verification returned to Pending Review, and counting stays completed."
-          : "Provisional count corrected. The earlier submission remains in the history.",
+          ? text.resultCorrected
+          : text.provisionalCorrected,
       );
       await load(true);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Correction failed.";
+      const message = err instanceof Error ? err.message : text.correctionFailed;
       setCorrectError(message);
       await load(true);
     } finally {
@@ -1015,15 +1050,15 @@ export function AgentSubmitVotesPage() {
   const evidenceCard = (
     <section className="agent-card agent-capture" aria-labelledby="form45-title">
       <div className="agent-card-head">
-        <h2 id="form45-title">Form-45</h2>
-        <span className={`agent-status ${form45Status.tone}`}>{form45Status.label}</span>
+        <h2 id="form45-title">{text.form45}</h2>
+        <span className={`agent-status ${form45Status.tone}`}>{agentForm45Label(form45Status.label, language)}</span>
       </div>
       {evidenceFiles.length ? (
         <ul className="agent-evidence-list">
           {evidenceFiles.map((file) => (
             <li key={file.id}>
               <button type="button" className="button secondary" onClick={() => void openPhoto(file.submissionId, file.id)}>
-                View Attached Evidence · {formatTime(file.createdAt)}
+                {fill(text.viewEvidence, { time: formatTime(file.createdAt) })}
               </button>
             </li>
           ))}
@@ -1047,23 +1082,23 @@ export function AgentSubmitVotesPage() {
         onClick={() => fileInputRef.current?.click()}
       >
         {pendingPhoto && photoPreview ? (
-          <img src={photoPreview} alt="Selected Form-45 preview" />
+          <img src={photoPreview} alt={text.selectedPreview} />
         ) : uploadedPreview ? (
-          <img src={uploadedPreview} alt="Uploaded Form-45 preview" />
+          <img src={uploadedPreview} alt={text.uploadedPreview} />
         ) : (
           <Icon name="camera" size={28} />
         )}
-        <span>{form45Status.label === "Not attached" ? "Choose photo" : "Replace photo"}</span>
+        <span>{form45Status.label === "Not attached" ? text.choosePhoto : text.replacePhoto}</span>
       </button>
-      <p className="agent-help">JPEG, PNG, or WebP, up to 8 MB.</p>
+      <p className="agent-help">{text.photoHint}</p>
       {pendingPhoto ? (
         <div className="agent-preview">
           <p>
-            Selected: <strong>{pendingPhoto.name}</strong>
+            {text.selected} <strong dir="ltr">{pendingPhoto.name}</strong>
           </p>
           <div className="agent-inline-actions">
             <button type="button" className="button secondary" onClick={clearPendingPhoto} disabled={uploadingPhoto}>
-              Remove selection
+              {text.removeSelection}
             </button>
             {uploadTargetId ? (
               <button
@@ -1072,25 +1107,25 @@ export function AgentSubmitVotesPage() {
                 disabled={uploadingPhoto}
                 onClick={() => void uploadPhoto(uploadTargetId, pendingPhoto)}
               >
-                {uploadingPhoto ? "Uploading…" : form45Status.label === "Not attached" ? "Upload Form-45" : "Replace photo"}
+                {uploadingPhoto ? text.uploading : form45Status.label === "Not attached" ? text.uploadForm45 : text.replacePhoto}
               </button>
             ) : (
-              <p className="agent-help">This photo is attached when the final station result is accepted. It is not sent with new vote counts.</p>
+              <p className="agent-help">{text.photoLater}</p>
             )}
           </div>
         </div>
       ) : null}
       {uploadingPhoto || uploadProgress !== null ? (
         <div className="agent-progress">
-          <div className="agent-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress || 0} aria-label="Form-45 upload progress">
+          <div className="agent-progress-track" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={uploadProgress || 0} aria-label={text.uploadProgress}>
             <span style={{ width: `${uploadProgress || 0}%` }} />
           </div>
-          <p>{uploadingPhoto ? `Uploading… ${uploadProgress || 0}%` : uploadProgress === 100 ? "Upload complete" : null}</p>
+          <p>{uploadingPhoto ? `${text.uploading} ${uploadProgress || 0}%` : uploadProgress === 100 ? text.uploadComplete : null}</p>
         </div>
       ) : null}
       {photoError ? (
         <p className="agent-error" role="alert">
-          {photoError} Try the upload again.
+          {photoError} {text.tryUploadAgain}
         </p>
       ) : null}
       {photoMessage ? (
@@ -1112,7 +1147,7 @@ export function AgentSubmitVotesPage() {
   const stationName = counting?.pollingStationName || assignment?.pollingStation.name || "";
   const assignedCandidate = counting?.assignedCandidate || candidate?.candidateName || "";
   const correctionPanel = counting?.canCorrect ? (
-    <section className="agent-correction" aria-label="Correct Result">
+    <section className="agent-correction" aria-label={text.correctResult}>
       {correctMessage ? (
         <p className="agent-ok" role="status">
           {correctMessage}
@@ -1122,62 +1157,62 @@ export function AgentSubmitVotesPage() {
         <>
           <dl className="agent-preview-facts">
             <div>
-              <dt>Polling station</dt>
+              <dt>{text.pollingStation}</dt>
               <dd>
-                {counting.pollingStationNumber} · {counting.pollingStationName}
+                <span dir="ltr">{counting.pollingStationNumber}</span> · {counting.pollingStationName}
               </dd>
             </div>
             <div>
-              <dt>Contestant</dt>
+              <dt>{text.contestant}</dt>
               <dd>{correctionRows.find((row) => row.id === correctContestantId)?.displayName}</dd>
             </div>
             <div>
-              <dt>Current vote count</dt>
-              <dd>{voteText(correctionRows.find((row) => row.id === correctContestantId)?.cumulativeVotes)}</dd>
+              <dt>{text.currentCount}</dt>
+              <dd dir="ltr">{voteText(correctionRows.find((row) => row.id === correctContestantId)?.cumulativeVotes, language)}</dd>
             </div>
             <div>
-              <dt>Corrected total</dt>
-              <dd>{correctedVotes}</dd>
+              <dt>{text.correctedTotalLabel}</dt>
+              <dd dir="ltr">{correctedVotes}</dd>
             </div>
             <div>
-              <dt>Difference</dt>
-              <dd>{Number(correctedVotes) - (correctionRows.find((row) => row.id === correctContestantId)?.cumulativeVotes ?? 0)}</dd>
+              <dt>{text.difference}</dt>
+              <dd dir="ltr">{Number(correctedVotes) - (correctionRows.find((row) => row.id === correctContestantId)?.cumulativeVotes ?? 0)}</dd>
             </div>
             <div>
-              <dt>Reason</dt>
+              <dt>{text.reason}</dt>
               <dd>{correctReason}</dd>
             </div>
           </dl>
           {correctError ? <p className="agent-error" role="alert">{correctError}</p> : null}
           <div className="agent-actions">
-            <button type="button" className="button secondary" onClick={() => setCorrectStep("form")} disabled={correcting}>Back</button>
+            <button type="button" className="button secondary" onClick={() => setCorrectStep("form")} disabled={correcting}>{text.back}</button>
             <button type="button" className="button primary" onClick={() => void onCorrectConfirm()} disabled={correcting || Boolean(error)}>
-              {correcting ? "Saving correction…" : "Save Correction"}
+              {correcting ? text.savingCorrection : text.saveCorrection}
             </button>
           </div>
         </>
       ) : correctStep === "form" ? (
         <>
           <label className="agent-station-select">
-            <span>Contestant</span>
+            <span>{text.contestant}</span>
             <select value={correctContestantId} onChange={(event) => setCorrectContestantId(event.target.value)}>
-              <option value="">Select a contestant</option>
+              <option value="">{text.selectContestant}</option>
               {correctionRows
                 .filter((row) => row.cumulativeVotes !== null)
                 .map((row) => (
                   <option key={row.id} value={row.id}>
-                    {row.ballotNumber ?? "—"}. {row.displayName} · {voteText(row.cumulativeVotes)}
+                    {row.ballotNumber ?? "—"}. {row.displayName} · {voteText(row.cumulativeVotes, language)}
                   </option>
                 ))}
             </select>
           </label>
           {correctContestantId ? (
             <p className="agent-card-copy">
-              Current vote count: <strong>{voteText(correctionRows.find((row) => row.id === correctContestantId)?.cumulativeVotes)}</strong>
+              {text.currentCountLine} <strong dir="ltr">{voteText(correctionRows.find((row) => row.id === correctContestantId)?.cumulativeVotes, language)}</strong>
             </p>
           ) : null}
           <label className="agent-vote-field agent-vote-field-sm">
-            <span>Corrected total</span>
+            <span>{text.correctedTotalLabel}</span>
             <input
               inputMode="numeric"
               pattern="[0-9]*"
@@ -1190,7 +1225,7 @@ export function AgentSubmitVotesPage() {
             />
           </label>
           <label className="agent-station-select">
-            <span>Reason for correction</span>
+            <span>{text.reasonForCorrection}</span>
             <textarea
               rows={3}
               value={correctReason}
@@ -1213,10 +1248,10 @@ export function AgentSubmitVotesPage() {
                 setCorrectFieldError("");
               }}
             >
-              Cancel
+              {text.cancel}
             </button>
             <button type="button" className="button primary" onClick={() => void onCorrectConfirm()} disabled={correcting || Boolean(error)}>
-              {correcting ? "Saving correction…" : "Save Correction"}
+              {correcting ? text.savingCorrection : text.saveCorrection}
             </button>
           </div>
         </>
@@ -1232,7 +1267,7 @@ export function AgentSubmitVotesPage() {
           }}
           disabled={step === "review" || submitting || Boolean(error)}
         >
-          {counting.finalStationResultAccepted ? "Correct Result" : "Correct Count"}
+          {counting.finalStationResultAccepted ? text.correctResult : text.correctCount}
         </button>
       )}
     </section>
@@ -1248,29 +1283,29 @@ export function AgentSubmitVotesPage() {
   );
 
   return (
-    <div className="agent-desk">
+    <div className="agent-desk" dir={pageDir(language)}>
       <header className="agent-report-head">
         <div>
-          <h1 id="agent-vote-title">{stationNumber ? `Station ${stationNumber}` : "Your station"}</h1>
+          <h1 id="agent-vote-title">{stationNumber ? <>{language === "UR" ? "اسٹیشن " : "Station "}<span dir="ltr">{stationNumber}</span></> : text.yourStation}</h1>
           {stationName ? <p className="agent-station-name">{stationName}</p> : null}
-          {metaLine ? <p className="agent-meta-line">{metaLine}</p> : null}
+          {metaLine ? <p className="agent-meta-line" dir="ltr">{metaLine}</p> : null}
         </div>
       </header>
 
       {loading ? (
         <div className="agent-card" role="status">
-          <p>Loading your assignment…</p>
+          <p>{text.loading}</p>
         </div>
       ) : error && !assignments.length ? (
         <div className="agent-card" role="alert">
           <p>{error}</p>
           <button type="button" className="button primary" onClick={() => void load()}>
-            Retry
+            {text.retry}
           </button>
         </div>
       ) : !assignments.length ? (
         <div className="agent-card" role="status">
-          <p>No authorized polling station is assigned to your account.</p>
+          <p>{text.noAssignment}</p>
         </div>
       ) : (
         <>
@@ -1278,29 +1313,29 @@ export function AgentSubmitVotesPage() {
             <div className="agent-card" role="alert">
               <p>{error}</p>
               <button type="button" className="button primary" onClick={() => void load(true)}>
-                Retry
+                {text.retry}
               </button>
             </div>
           ) : null}
           <div className="agent-pills" role="status">
             <span className={`agent-pill${reportedAny ? " is-ok" : ""}`}>
-              <span>Votes</span>
-              <strong>{reportedAny ? totalReported : "Not reported"}</strong>
+              <span>{text.votes}</span>
+              <strong dir="ltr">{reportedAny ? totalReported : text.notReported}</strong>
             </span>
             {typeof counting?.registeredVoters === "number" ? (
               <span className="agent-pill">
-                <span>Registered voters</span>
-                <strong>{counting.registeredVoters}</strong>
+                <span>{text.registeredVoters}</span>
+                <strong dir="ltr">{counting.registeredVoters}</strong>
               </span>
             ) : null}
             <span className={`agent-pill${form45Status.tone ? ` ${form45Status.tone}` : ""}${form45Status.label === "Attached" ? " is-ok" : ""}`}>
-              <span>Form-45</span>
-              <strong>{form45Status.label}</strong>
+              <span>{text.form45}</span>
+              <strong>{agentForm45Label(form45Status.label, language)}</strong>
             </span>
           </div>
           {assignments.length > 1 ? (
             <label className="agent-station-select">
-              <span>Authorized polling station</span>
+              <span>{text.authorizedStation}</span>
               <select value={assignmentId} onChange={(event) => onStationChange(event.target.value)} disabled={step === "review"}>
                 {[...assignments].sort((left, right) => compareStationNumbers(left.pollingStation.stationNumber, right.pollingStation.stationNumber)).map((row) => (
                   <option key={row.id} value={row.id}>
@@ -1314,9 +1349,9 @@ export function AgentSubmitVotesPage() {
             <div className="agent-desk-main">
             <section className={`agent-card agent-card-primary${votesLocked ? " agent-card-final" : ""}${blockReason && blockReason !== countingError ? " agent-state-card" : ""}`} aria-labelledby="vote-reporting-title">
               <div className="agent-card-head">
-                <h2 id="vote-reporting-title">{canEnterVotes ? "Add new votes" : votesLocked ? "Final Station Results" : "Votes"}</h2>
+                <h2 id="vote-reporting-title">{canEnterVotes ? text.addNewVotes : votesLocked ? text.finalResults : text.votes}</h2>
                 {counting && !blockReason ? (
-                  <span className={`agent-status ${countingStatusTone(counting.countingStatus)}`}>{counting.countingStatusLabel}</span>
+                  <span className={`agent-status ${countingStatusTone(counting.countingStatus)}`}>{agentCountingLabel(counting.countingStatusLabel, language)}</span>
                 ) : null}
               </div>
               {completeMessage ? (
@@ -1329,7 +1364,7 @@ export function AgentSubmitVotesPage() {
                   {completeError}
                 </p>
               ) : null}
-              {waitingForList ? <p className="agent-help">Checking the contestant list…</p> : null}
+              {waitingForList ? <p className="agent-help">{text.checkingList}</p> : null}
               {blockReason ? (
                 blockReason === countingError ? (
                   <>
@@ -1337,7 +1372,7 @@ export function AgentSubmitVotesPage() {
                       {countingError}
                     </p>
                     <button type="button" className="button secondary" onClick={() => void refreshCounting(assignmentId)}>
-                      Try again
+                      {text.tryAgain}
                     </button>
                   </>
                 ) : (
@@ -1346,12 +1381,12 @@ export function AgentSubmitVotesPage() {
               ) : null}
               {votesLocked && !blockReason ? (
                 <>
-                  <p className="agent-final-note">New vote additions stay locked.</p>
+                  <p className="agent-final-note">{text.lockedNote}</p>
                   {finalResultRows.length ? (
                     <ul className="final-results">
                       {finalResultRows.map((row) => {
                         const own = row.affiliation === "OWN_PARTY" || row.id === counting?.ownContestantId;
-                        const detail = [affiliationText(row), row.symbol].filter(Boolean).join(" · ");
+                        const detail = [affiliationText(row, language), row.symbol].filter(Boolean).join(" · ");
                         return (
                           <li key={row.id} className={own ? "is-own" : undefined}>
                             <div className="final-result-name">
@@ -1359,15 +1394,15 @@ export function AgentSubmitVotesPage() {
                               {detail ? <small>{detail}</small> : null}
                             </div>
                             <div className="final-result-votes">
-                              <strong>{voteText(row.votes)}</strong>
-                              <span>{percentText(row.votes, row.share, finalResultTotal)}</span>
+                              <strong dir="ltr">{voteText(row.votes, language)}</strong>
+                              <span dir="ltr">{percentText(row.votes, row.share, finalResultTotal)}</span>
                             </div>
                           </li>
                         );
                       })}
                     </ul>
                   ) : null}
-                  <p className="final-results-total"><span>Total reported votes</span><strong>{finalResultRows.length ? finalResultTotal : "—"}</strong></p>
+                  <p className="final-results-total"><span>{text.totalReported}</span><strong dir="ltr">{finalResultRows.length ? finalResultTotal : "—"}</strong></p>
                   {correctionPanel}
                 </>
               ) : null}
@@ -1379,12 +1414,12 @@ export function AgentSubmitVotesPage() {
                   }}
                   noValidate
                 >
-                  <p className="agent-help">Add only the new votes. Leave a name blank to skip it. Zero does not change the total.</p>
+                  <p className="agent-help">{text.addHelp}</p>
                   <ol className="addition-list">
                     {contestantRows.map((row) => {
                       const raw = additions[row.id] ?? "";
                       const added = /^\d+$/.test(raw) ? Number(raw) : null;
-                      const updated = added === null ? voteText(row.cumulativeVotes) : (row.cumulativeVotes ?? 0) + added;
+                      const updated = added === null ? voteText(row.cumulativeVotes, language) : (row.cumulativeVotes ?? 0) + added;
                       return (
                         <li key={row.id} className={row.id === counting?.ownContestantId ? "is-own" : undefined}>
                           <div className="addition-name">
@@ -1392,18 +1427,18 @@ export function AgentSubmitVotesPage() {
                               {row.ballotNumber ?? "—"}. {row.displayName}
                             </strong>
                             <small>
-                              {affiliationText(row)}
+                              {affiliationText(row, language)}
                               {row.symbol ? ` · ${row.symbol}` : ""}
-                              {" · "}Previous {voteText(row.cumulativeVotes)}
-                              {added !== null ? ` · After this entry ${updated}` : ""}
+                              {" · "}{fill(text.previous, { value: voteText(row.cumulativeVotes, language) })}
+                              {added !== null ? ` · ${fill(text.afterEntry, { value: updated })}` : ""}
                             </small>
                           </div>
                           <label>
-                            <span className="agent-sr">New votes</span>
+                            <span className="agent-sr">{text.newVotes}</span>
                             <input
                               inputMode="numeric"
                               autoComplete="off"
-                              aria-label={`New votes for ${row.displayName}`}
+                              aria-label={fill(text.newVotesFor, { name: row.displayName })}
                               value={raw}
                               disabled={submitting || Boolean(error)}
                               onChange={(event) => {
@@ -1427,18 +1462,18 @@ export function AgentSubmitVotesPage() {
                     </p>
                   ) : null}
                   <button type="submit" className="button primary agent-primary-btn" disabled={submitting || Boolean(error)}>
-                    Review & Add Votes
+                    {text.reviewAdd}
                   </button>
                 </form>
               ) : null}
             </section>
             {counting?.canComplete || counting?.countingStatus === "COMPLETED" ? (
               <section className="agent-card agent-finalize" aria-labelledby="complete-counting-title">
-                <h2 id="complete-counting-title">Complete Counting</h2>
+                <h2 id="complete-counting-title">{text.completeCounting}</h2>
                 <p className="agent-card-copy">
                   {counting.countingStatus === "COMPLETED"
-                    ? "Counting is complete. Additions stay locked."
-                    : `Current status: ${counting.countingStatusLabel}. Marking counting complete locks ordinary vote additions. It does not upload Form-45 or certify the result.`}
+                    ? text.countingCompleteLocked
+                    : fill(text.countingStatusCopy, { status: agentCountingLabel(counting.countingStatusLabel, language) })}
                 </p>
                 {counting.canComplete ? (
                   <button
@@ -1447,26 +1482,26 @@ export function AgentSubmitVotesPage() {
                     onClick={openCompleteDialog}
                     disabled={step === "review" || submitting || completing || Boolean(error)}
                   >
-                    Mark Counting Complete
+                    {text.markComplete}
                   </button>
                 ) : null}
               </section>
             ) : null}
             {stationHistory.length ? (
             <section className="agent-card agent-history">
-              <h2>Earlier submissions</h2>
+              <h2>{text.earlier}</h2>
               <ul className="agent-history-list">
                 {stationHistory.map((row) => (
                   <li key={row.id}>
-                    <strong>{historySentence(row)}</strong>
+                    <strong>{historySentence(row, language)}</strong>
                     <span>
-                      {formatTime(row.submissionTime)} · {humanStatus(row)}
+                      {formatTime(row.submissionTime)} · {humanStatus(row, language)}
                     </span>
                     {row.voteEntries && row.voteEntries.length > 1 ? (
                       <ul className="addition-history">
                         {row.voteEntries.map((entry) => (
                           <li key={entry.contestCandidateId}>
-                            {entry.contestCandidate?.candidateName || "Contestant"}: {entry.votesReceived}
+                            {entry.contestCandidate?.candidateName || text.contestant}: <span dir="ltr">{entry.votesReceived}</span>
                           </li>
                         ))}
                       </ul>
@@ -1485,29 +1520,29 @@ export function AgentSubmitVotesPage() {
 
           {step === "review" && canEnterVotes && parsedAdditions.ok ? (
             <div className="agent-review-layer" role="dialog" aria-modal="true" aria-labelledby="review-votes-title">
-              <button type="button" className="agent-review-scrim" aria-label="Back to vote entry" onClick={() => { if (!submitting) setStep("form"); }} />
+              <button type="button" className="agent-review-scrim" aria-label={text.backToEntry} onClick={() => { if (!submitting) setStep("form"); }} />
               <div className="agent-review-dialog">
-                <h2 id="review-votes-title">Review new votes</h2>
-                <p>Check the new votes and the updated totals before confirming.</p>
+                <h2 id="review-votes-title">{text.reviewNew}</h2>
+                <p>{text.reviewHelp}</p>
                 <ul className="agent-review-cards">
                   {parsedAdditions.changes.map((change) => (
                     <li key={change.row.id}>
                       <strong>{change.row.ballotNumber ?? "—"}. {change.row.displayName}</strong>
-                      <small>{affiliationText(change.row)}{change.row.symbol ? ` · ${change.row.symbol}` : ""}</small>
-                      <span>Previous <b>{voteText(change.row.cumulativeVotes)}</b></span>
-                      <span>New Votes <b>+{change.added}</b></span>
-                      <span>Updated Total <b>{change.updated}</b></span>
+                      <small>{affiliationText(change.row, language)}{change.row.symbol ? ` · ${change.row.symbol}` : ""}</small>
+                      <span>{text.previousLabel} <b dir="ltr">{voteText(change.row.cumulativeVotes, language)}</b></span>
+                      <span>{text.newVotesLabel} <b dir="ltr">+{change.added}</b></span>
+                      <span>{text.updatedTotal} <b dir="ltr">{change.updated}</b></span>
                     </li>
                   ))}
                 </ul>
-                <p className="agent-review-total">Updated Total Reported Votes: <strong>{reviewTotal}</strong></p>
+                <p className="agent-review-total">{text.updatedReported} <strong dir="ltr">{reviewTotal}</strong></p>
                 {submitError ? <p className="agent-error" role="alert">{submitError}</p> : null}
                 <div className="agent-review-actions">
                   <button type="button" className="button secondary" onClick={() => setStep("form")} disabled={submitting}>
-                    Back
+                    {text.back}
                   </button>
                   <button type="button" className="button primary" onClick={() => void onConfirm()} disabled={submitting || Boolean(error)}>
-                    {submitting ? "Adding votes…" : "Confirm & Add Votes"}
+                    {submitting ? text.adding : text.confirmAdd}
                   </button>
                 </div>
               </div>
@@ -1515,44 +1550,44 @@ export function AgentSubmitVotesPage() {
           ) : null}
           {completeOpen && finalReview ? (
             <div className="agent-complete-modal-layer" role="dialog" aria-modal="true" aria-labelledby="agent-complete-title">
-              <button type="button" className="agent-complete-modal-scrim" aria-label="Close dialog" onClick={() => setCompleteOpen(false)} />
+              <button type="button" className="agent-complete-modal-scrim" aria-label={text.closeDialog} onClick={() => setCompleteOpen(false)} />
               <div className="agent-complete-modal is-wide">
-                <h2 id="agent-complete-title">Review final station result</h2>
-                <p className="agent-complete-warning">{COUNTING_COMPLETE_WARNING} These are the latest accepted totals. You do not re-enter them.</p>
+                <h2 id="agent-complete-title">{text.reviewFinal}</h2>
+                <p className="agent-complete-warning">{text.completeWarning} {text.latestTotals}</p>
                 <dl className="agent-preview-facts">
                   <div>
-                    <dt>Election</dt>
+                    <dt>{text.election}</dt>
                     <dd>{finalReview.election}</dd>
                   </div>
                   <div>
-                    <dt>Constituency</dt>
-                    <dd>{finalReview.constituency}</dd>
+                    <dt>{text.constituency}</dt>
+                    <dd dir="ltr">{finalReview.constituency}</dd>
                   </div>
                   <div>
-                    <dt>Polling station</dt>
+                    <dt>{text.pollingStation}</dt>
                     <dd>
-                      {finalReview.pollingStationNumber} · {finalReview.pollingStationName}
+                      <span dir="ltr">{finalReview.pollingStationNumber}</span> · {finalReview.pollingStationName}
                     </dd>
                   </div>
                   <div>
-                    <dt>Agent</dt>
-                    <dd>{finalReview.agentName || "Polling Agent"}</dd>
+                    <dt>{text.agent}</dt>
+                    <dd>{finalReview.agentName || text.pollingAgent}</dd>
                   </div>
                   <div>
-                    <dt>Published roster version</dt>
-                    <dd>{finalReview.rosterVersion ?? "—"}</dd>
+                    <dt>{text.rosterVersion}</dt>
+                    <dd dir="ltr">{finalReview.rosterVersion ?? "—"}</dd>
                   </div>
                   <div>
-                    <dt>Form-45 evidence</dt>
-                    <dd>{finalReview.evidenceStatus || "Form-45 Pending"}</dd>
+                    <dt>{text.form45Evidence}</dt>
+                    <dd>{agentForm45Label(finalReview.evidenceStatus || "Form-45 Pending", language)}</dd>
                   </div>
                 </dl>
                 {finalReview.missingContestants?.length ? (
                   <p className="agent-error" role="alert">
-                    These contestants are still unreported. Enter a count or an explicit zero before confirming: {finalReview.missingContestants.join(", ")}.
+                    {fill(text.missingContestants, { names: finalReview.missingContestants.join(", ") })}
                   </p>
                 ) : null}
-                <FinalContestantTable review={finalReview} />
+                <FinalContestantTable review={finalReview} language={language} />
                 {completeError ? (
                   <p className="agent-error" role="alert">
                     {completeError}
@@ -1560,10 +1595,10 @@ export function AgentSubmitVotesPage() {
                 ) : null}
                 <div className="agent-actions">
                   <button type="button" className="button secondary" onClick={() => setCompleteOpen(false)} disabled={completing}>
-                    Cancel
+                    {text.cancel}
                   </button>
                   <button type="button" className="button primary" onClick={() => void onConfirmCountingComplete()} disabled={completing || Boolean(error) || finalReview.alreadyAccepted || finalReview.readyToFinalize === false}>
-                    {completing ? "Confirming…" : "Confirm Final Result"}
+                    {completing ? text.confirming : text.confirmFinal}
                   </button>
                 </div>
               </div>

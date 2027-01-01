@@ -177,24 +177,25 @@ export function AppShell() {
             </div>
             <div className="topbar-actions">
               <ConnectionStatus state={link} language={language} />
+              <LanguageToggle />
               <ThemeToggle language={language} />
-              <Link className="profile-button" to={profilePath(user.role)} title="Open profile">
+              <Link className="profile-button" to={profilePath(user.role)} title={sharedText(language).openProfile}>
                 <span className="avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
                 <span className="profile-copy">
                   <strong>{user.fullName}</strong>
-                  <small>Polling Agent</small>
+                  <small>{ROLE_LABEL[language].POLLING_AGENT}</small>
                 </span>
               </Link>
               <button
                 type="button"
                 className="logout-button"
                 onClick={() => {
-                  void signOut().catch(() => notify("Logout could not be completed."));
+                  void signOut().catch(() => notify(sharedText(language).logoutFailed));
                 }}
-                title="Logout"
-                aria-label="Logout"
+                title={navLabel("Logout")}
+                aria-label={navLabel("Logout")}
               >
-                Logout
+                {navLabel("Logout")}
               </button>
             </div>
           </header>

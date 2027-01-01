@@ -2321,6 +2321,9 @@ tbody tr:hover {
   .profile-button > .icon {
     display: none;
   }
+  .agent-submit-topbar .language {
+    display: flex;
+  }
   .sidebar-language {
     display: block;
     margin-bottom: 8px;
@@ -9271,6 +9274,9 @@ tbody tr:hover {
 .agent-submit-topbar .logout-button {
   flex: none;
 }
+.agent-submit-topbar .language {
+  display: flex;
+}
 .agent-submit-main {
   padding: 28px 24px 48px;
   max-width: 1200px;
@@ -10928,6 +10934,11 @@ tbody tr:hover {
   }
   .agent-submit-topbar .candidate-header-brand strong {
     font-size: 14px;
+  }
+}
+@media (max-width: 380px) {
+  .agent-submit-topbar .candidate-header-brand span:last-child {
+    display: none;
   }
 }
 
