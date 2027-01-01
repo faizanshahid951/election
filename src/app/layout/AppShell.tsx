@@ -9,6 +9,7 @@ import { CandidateShell } from "./CandidateShell";
 import { NAV_BY_ROLE, ROLE_HOME, profilePath } from "../routing/routing";
 import { useAppSidebar } from "./useAppSidebar";
 import { NAV_UR } from "./navLabels";
+import { LanguageToggle } from "../../shared/components/LanguageToggle";
 import { ThemeToggle } from "../../shared/components/ThemeToggle";
 import { BrandLogo } from "../../shared/components/BrandLogo";
 import { HeaderBrand } from "../../shared/components/HeaderBrand";
@@ -64,7 +65,7 @@ export function AppShell() {
   const { user, signOut } = useAuth();
   const location = useLocation();
   const { drawerOpen, collapsed, expanded, menuRef, closeDrawer, toggleSidebar } = useAppSidebar(location.pathname);
-  const { language, setLanguage } = useLanguage();
+  const { language } = useLanguage();
   const [toast, setToast] = useState("");
   const [live, setLive] = useState<Record<string, unknown> | null>(null);
   const [liveError, setLiveError] = useState("");
@@ -258,6 +259,9 @@ export function AppShell() {
           ))}
         </nav>
         <div className="sidebar-bottom">
+          <div className="sidebar-language">
+            <LanguageToggle />
+          </div>
           <button className="collapse-button" onClick={toggleSidebar} aria-expanded={!collapsed} aria-controls="app-sidebar">
             <Icon name="chevron" size={17} />
             <span>{navLabel(collapsed ? "Expand sidebar" : "Collapse sidebar")}</span>
@@ -280,10 +284,7 @@ export function AppShell() {
           </div>
           <div className="topbar-actions">
             <ConnectionStatus state={link} language={language} />
-            <button className="language" onClick={() => setLanguage(language === "EN" ? "UR" : "EN")}>
-              <span className={language === "EN" ? "active" : ""}>EN</span>
-              <span className={language === "UR" ? "active" : ""}>اردو</span>
-            </button>
+            <LanguageToggle />
             <ThemeToggle language={language} />
             <Link className="profile-button" to={profilePath(user.role)} title="Open profile" aria-label="Open profile">
               <span className="avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
