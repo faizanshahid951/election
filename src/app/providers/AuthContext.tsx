@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, authStorage, signOutSession, tryRefresh, type AuthUser, type SessionDeadlines } from "../../shared/api/api";
+import { normalizeAuthUser } from "../../shared/api/normalizeAuthUser";
 import { clearAgentDraft, clearOtherAgentDrafts } from "../../features/agent/agentDraft";
 import { ROLE_HOME } from "../routing/routing";
 
@@ -42,9 +43,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   userRef.current = user;
 
   const setUser = useCallback((next: AuthUser | null) => {
-    if (next) clearOtherAgentDrafts(next.id);
-    authStorage.setUser(next);
-    setUserState(next);
+    const normalized = next ? normalizeAuthUser(next) : null;
+    if (normalized) clearOtherAgentDrafts(normalized.id);
+    authStorage.setUser(normalized);
+    setUserState(normalized);
   }, []);
 
   const setSession = useCallback((next: SessionDeadlines | null) => {
@@ -61,12 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!ok || cancelled) return;
         const me = await api.get("/auth/me");
         if (cancelled) return;
-        const next = {
-          ...me,
-          organizationName: me.organization?.name,
-          organizationCode: me.organization?.code ?? null,
-          mustChangePassword: Boolean(me.mustChangePassword),
-        };
+        const next = normalizeAuthUser(me);
         clearOtherAgentDrafts(next.id);
         authStorage.setUser(next);
         setUserState(next);
@@ -88,7 +85,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onAccountChanged = (event: Event) => {
-      const next = (event as CustomEvent<AuthUser>).detail;
+      const next = normalizeAuthUser((event as CustomEvent<AuthUser>).detail);
       if (!next?.id) return;
       const current = userRef.current;
       if (current?.id === next.id && !next.mustChangePassword) {

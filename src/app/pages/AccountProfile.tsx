@@ -84,9 +84,14 @@ type AgentAssignment = {
   contest?: { constituency?: { code?: string | null; name?: string | null } | null } | null;
 };
 
-function initials(name: string) {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  const letters = parts.length > 1 ? `${parts[0][0]}${parts[parts.length - 1][0]}` : name.slice(0, 2);
+function displayName(user: AuthUser) {
+  return user.fullName?.trim() || user.name?.trim() || user.email || "Account";
+}
+
+function initials(name: string | null | undefined) {
+  const value = (name || "").trim();
+  const parts = value.split(/\s+/).filter(Boolean);
+  const letters = parts.length > 1 ? `${parts[0][0]}${parts[parts.length - 1][0]}` : value.slice(0, 2);
   return letters.toUpperCase() || "EC";
 }
 
@@ -115,10 +120,11 @@ function Field({ label, value }: { label: string; value: string }) {
 }
 
 export function AccountProfile({ user, language }: { user: AuthUser; language: Language }) {
-  const text = TEXT[language];
+  const text = TEXT[language] || TEXT.EN;
   const role = text.roles[user.role] || user.role;
   const status = text.statuses[user.status] || user.status;
   const partyName = user.organizationName || text.none;
+  const name = displayName(user);
   const party = user.organizationCode && user.organizationName
     ? `${user.organizationCode} · ${user.organizationName}`
     : partyName;
@@ -157,9 +163,9 @@ export function AccountProfile({ user, language }: { user: AuthUser; language: L
   return (
     <section className="profile-sheet" aria-labelledby="profile-title">
       <header className="profile-sheet-head">
-        <span className="profile-sheet-avatar" aria-hidden="true">{initials(user.fullName)}</span>
+        <span className="profile-sheet-avatar" aria-hidden="true">{initials(name)}</span>
         <div>
-          <h1 id="profile-title">{user.fullName}</h1>
+          <h1 id="profile-title">{name}</h1>
           <p>{role}</p>
           <span className={user.status === "ACTIVE" ? undefined : "is-muted"}>{status}</span>
         </div>
@@ -168,7 +174,7 @@ export function AccountProfile({ user, language }: { user: AuthUser; language: L
       <section aria-labelledby="profile-personal">
         <h2 id="profile-personal">{text.personal}</h2>
         <dl className="profile-fields">
-          <Field label={text.fullName} value={user.fullName || text.none} />
+          <Field label={text.fullName} value={name || text.none} />
           <Field label={text.username} value={user.username || text.none} />
           <Field label={text.email} value={user.email || text.none} />
           <Field label={text.phone} value={user.phone || text.none} />

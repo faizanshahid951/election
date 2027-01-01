@@ -1,14 +1,25 @@
+import { normalizeAuthUser } from './normalizeAuthUser';
+
+export { normalizeAuthUser };
+
 export interface AuthUser {
   id: string;
   email: string;
   username?: string | null;
   fullName: string;
+  name?: string | null;
   role: 'SUPER_ADMIN' | 'PARTY_ADMIN' | 'CANDIDATE' | 'POLLING_AGENT';
   status: string;
   mustChangePassword?: boolean;
   organizationId?: string | null;
   organizationName?: string | null;
   organizationCode?: string | null;
+  organization?: {
+    id?: string;
+    name?: string | null;
+    code?: string | null;
+    status?: string;
+  } | null;
   phone?: string | null;
   lastLoginAt?: string | null;
   candidateProfile?: {
@@ -166,12 +177,7 @@ async function publishSharedAccount() {
   });
   if (!res.ok) return;
   const me = await res.json();
-  const next: AuthUser = {
-    ...me,
-    organizationName: me.organization?.name ?? me.organizationName ?? null,
-    organizationCode: me.organization?.code ?? me.organizationCode ?? null,
-    mustChangePassword: Boolean(me.mustChangePassword),
-  };
+  const next = normalizeAuthUser(me);
   authStorage.setUser(next);
   if (me.session) {
     sessionDeadlines = me.session;
@@ -197,7 +203,7 @@ export const authStorage = {
     sessionChannel?.postMessage({ type: 'account', epoch: sessionEpoch });
   },
   setUser: (user: AuthUser | null) => {
-    inMemoryUser = user;
+    inMemoryUser = user ? normalizeAuthUser(user) : null;
   },
   clear: () => {
     inMemoryAccessToken = null;
