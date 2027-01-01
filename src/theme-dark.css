@@ -52,7 +52,7 @@ html[data-theme="dark"] main {
 
 html[data-theme="dark"] .sidebar {
   background: #0a161c;
-  border-right-color: #1c2d35;
+  border-inline-end-color: #1c2d35;
 }
 
 html[data-theme="dark"] input,
@@ -328,7 +328,7 @@ html[data-theme="dark"] .filter-bar {
 }
 
 html[data-theme="dark"] .select-box {
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   background: var(--surface);
 }
 
@@ -566,7 +566,7 @@ html[data-theme="dark"] .text-button {
 }
 
 html[data-theme="dark"] .attention-list button {
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
 
@@ -828,7 +828,7 @@ html[data-theme="dark"] .drawer-metrics {
 }
 
 html[data-theme="dark"] .drawer-metrics div {
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
 }
 
 html[data-theme="dark"] .drawer-metrics span {
@@ -945,7 +945,7 @@ html[data-theme="dark"] .ops-context-bar {
 }
 
 html[data-theme="dark"] .ops-context-bar > div {
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
 }
 
 html[data-theme="dark"] .ops-context-bar > div span {
@@ -1204,8 +1204,8 @@ html[data-theme="dark"] .candidate-card-head p {
 }
 
 html[data-theme="dark"] .candidate-manager {
-  border-left: 1px solid var(--line);
-  border-right: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
 }
 
 html[data-theme="dark"] .candidate-manager span,
@@ -1778,7 +1778,7 @@ html[data-theme="dark"] .permissions-list {
 }
 
 html[data-theme="dark"] .permissions-list label {
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
 
@@ -1990,7 +1990,7 @@ html[data-theme="dark"] .seat-tile.pending {
 }
 
 html[data-theme="dark"] .seat-map-legend {
-  border-left: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
   background: var(--surface);
 }
 
@@ -2170,7 +2170,7 @@ html[data-theme="dark"] .seat-station-list article {
 }
 
 html[data-theme="dark"] .seat-station-list article.station-state-pending {
-  border-left: 3px solid var(--line);
+  border-inline-start: 3px solid var(--line);
 }
 
 html[data-theme="dark"] .station-main {
@@ -2301,7 +2301,7 @@ html[data-theme="dark"] .incident-layout {
 }
 
 html[data-theme="dark"] .incident-list-panel {
-  border-right: 1px solid var(--line);
+  border-inline-end: 1px solid var(--line);
 }
 
 html[data-theme="dark"] .incident-list-panel > header,

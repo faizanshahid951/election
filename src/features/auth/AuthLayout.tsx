@@ -73,7 +73,7 @@ export function AuthLayout({
   notice?: ReactNode;
 }) {
   return (
-    <div className="ec-auth">
+    <div className="ec-auth" lang="en" dir="ltr">
       <BrandPanel />
       <main className="ec-auth-panel">
         <div className="ec-auth-form-wrap">

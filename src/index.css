@@ -153,7 +153,7 @@
   overflow: hidden;
   color: #d8e5e8;
   background: var(--navy-950);
-  border-right: 1px solid rgba(255, 255, 255, 0.06);
+  border-inline-end: 1px solid rgba(255, 255, 255, 0.06);
 }
 .brand {
   height: 76px;
@@ -173,6 +173,7 @@
   flex: none;
   background: #14806C;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+  direction: ltr;
 }
 .brand-mark img,
 .ec-auth-monogram img {
@@ -214,7 +215,7 @@
 }
 .sidebar-close {
   display: none;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .sidebar-mobile-bar {
   display: none;
@@ -223,12 +224,12 @@
   margin: 14px 12px 6px;
   padding: 10px;
   border: 0;
-  border-left: 3px solid #34B59A;
+  border-inline-start: 3px solid #34B59A;
   border-radius: 10px;
   display: flex;
   gap: 10px;
   align-items: center;
-  text-align: left;
+  text-align: start;
   background: #162E38;
   color: #fff;
 }
@@ -306,7 +307,7 @@
   background: transparent;
   color: #9db4bb;
   font-size: 12.5px;
-  text-align: left;
+  text-align: start;
   white-space: nowrap;
   text-decoration: none;
   box-sizing: border-box;
@@ -332,7 +333,7 @@
 .nav-item b {
   min-width: 20px;
   padding: 2px 5px;
-  margin-left: auto;
+  margin-inline-start: auto;
   border-radius: 20px;
   background: rgba(255, 255, 255, 0.1);
   font-size: 9px;
@@ -353,7 +354,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  text-align: left;
+  text-align: start;
   border: 0;
   border-radius: 9px;
   color: #87a8b2;
@@ -452,8 +453,8 @@
   display: flex;
   align-items: center;
   gap: 7px;
-  padding-right: 12px;
-  border-right: 1px solid var(--line);
+  padding-inline-end: 12px;
+  border-inline-end: 1px solid var(--line);
 }
 .pulse {
   position: relative;
@@ -536,7 +537,7 @@
 .notification-button b {
   position: absolute;
   top: 2px;
-  right: 1px;
+  inset-inline-end: 1px;
   min-width: 15px;
   height: 15px;
   padding: 0 3px;
@@ -550,13 +551,14 @@
 }
 .profile-button {
   height: 45px;
-  padding: 0 4px 0 6px;
+  padding-block: 0;
+  padding-inline: 6px 4px;
   display: flex;
   align-items: center;
   gap: 8px;
   border: 0;
   background: transparent;
-  text-align: left;
+  text-align: start;
 }
 .avatar {
   width: 32px;
@@ -740,9 +742,9 @@ a.button {
   display: grid;
   grid-template-columns: 1fr auto;
   grid-template-rows: auto auto;
-  text-align: left;
+  text-align: start;
   border: 0;
-  border-right: 1px solid #e7edef;
+  border-inline-end: 1px solid #e7edef;
   background: white;
 }
 .select-box:hover {
@@ -794,7 +796,7 @@ a.button {
   color: #38545e;
 }
 .saved-view .icon:last-child {
-  margin-left: auto;
+  margin-inline-start: auto;
   transform: rotate(90deg);
 }
 .kpi-grid {
@@ -968,7 +970,7 @@ a.button {
 .overview-activity th,
 .overview-activity td {
   padding: 9px 14px;
-  text-align: left;
+  text-align: start;
   font-size: 13px;
   color: #17313b;
   border-bottom: 1px solid var(--line);
@@ -1071,6 +1073,7 @@ a.button {
   place-items: center;
   background: linear-gradient(150deg, #f5faf8, #edf4f4);
   overflow: hidden;
+  direction: ltr;
 }
 .map-stage::before,
 .map-stage::after {
@@ -1091,6 +1094,7 @@ a.button {
   width: 205px;
   height: 255px;
   filter: drop-shadow(0 5px 6px rgba(20, 70, 69, 0.09));
+  direction: ltr;
 }
 .pakistan-map path,
 .pakistan-map .capital {
@@ -1130,7 +1134,7 @@ a.button {
   border: 0;
   border-bottom: 1px solid #edf1f2;
   background: transparent;
-  text-align: left;
+  text-align: start;
 }
 .region-list button:hover,
 .region-list button.selected {
@@ -1165,6 +1169,7 @@ a.button {
   border-radius: 10px;
   background: #edf1f2;
   overflow: hidden;
+  direction: ltr;
 }
 .progress-fill {
   height: 100%;
@@ -1427,16 +1432,16 @@ a.button {
   align-items: center;
   gap: 9px;
   border: 0;
-  border-right: 1px solid #edf1f2;
+  border-inline-end: 1px solid #edf1f2;
   border-bottom: 1px solid #edf1f2;
   background: transparent;
-  text-align: left;
+  text-align: start;
 }
 .attention-list button:hover {
   background: #fafcfc;
 }
 .attention-list button:nth-child(2n) {
-  border-right: 0;
+  border-inline-end: 0;
 }
 .attention-list button:nth-child(n + 3) {
   border-bottom: 0;
@@ -1496,7 +1501,7 @@ a.button {
   border: 0;
   border-bottom: 1px solid #edf1f2;
   background: transparent;
-  text-align: left;
+  text-align: start;
 }
 .feed button:last-child {
   border: 0;
@@ -1590,7 +1595,7 @@ a.button {
   background: #f9fbfb;
 }
 .dataset-bar > span {
-  margin-right: 4px;
+  margin-inline-end: 4px;
   color: #74858c;
   font-size: 8.5px;
 }
@@ -1610,7 +1615,7 @@ a.button {
   font-weight: 600;
 }
 .dataset-bar small {
-  margin-left: auto;
+  margin-inline-start: auto;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1631,7 +1636,7 @@ th {
   color: #7c8c93;
   background: #fbfcfc;
   border-bottom: 1px solid #e6edef;
-  text-align: left;
+  text-align: start;
   font-size: 7.5px;
   font-weight: 600;
   text-transform: uppercase;
@@ -1650,7 +1655,7 @@ tbody tr:hover {
   background: #fbfdfd;
 }
 .numeric {
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 .constituency-link {
@@ -1659,7 +1664,7 @@ tbody tr:hover {
   flex-direction: column;
   border: 0;
   background: transparent;
-  text-align: left;
+  text-align: start;
 }
 .constituency-link strong {
   color: #147660;
@@ -1857,7 +1862,8 @@ tbody tr:hover {
 }
 .detail-drawer {
   position: absolute;
-  inset: 0 0 0 auto;
+  inset-block: 0;
+  inset-inline-end: 0;
   width: min(490px, 100vw);
   padding-bottom: 82px;
   overflow-y: auto;
@@ -1948,7 +1954,7 @@ tbody tr:hover {
   padding: 4px 10px;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #e6edef;
+  border-inline-end: 1px solid #e6edef;
 }
 .drawer-metrics div:last-child {
   border: 0;
@@ -2060,6 +2066,7 @@ tbody tr:hover {
   position: absolute;
   bottom: 4px;
   left: 0;
+  direction: ltr;
   height: 3px;
   border-radius: 4px;
   background: #159978;
@@ -2100,7 +2107,7 @@ tbody tr:hover {
 .drawer-actions {
   position: fixed;
   bottom: 0;
-  right: 0;
+  inset-inline-end: 0;
   width: min(490px, 100vw);
   height: 70px;
   padding: 12px 16px;
@@ -2117,7 +2124,7 @@ tbody tr:hover {
 }
 .toast {
   position: fixed;
-  right: 22px;
+  inset-inline-end: 22px;
   bottom: 22px;
   z-index: 100;
   min-width: 260px;
@@ -2201,6 +2208,27 @@ tbody tr:hover {
 .urdu-mode .super-overview .overview-stat-arrow {
   transform: scaleX(-1);
 }
+html[dir="rtl"] .collapse-button .icon {
+  transform: none;
+}
+html[dir="rtl"] .is-collapsed .collapse-button .icon {
+  transform: rotate(180deg);
+}
+html[dir="rtl"] .agent-drawer,
+html[dir="rtl"] .cand-drawer,
+html[dir="rtl"] .agent-review-dialog {
+  animation-name: agent-drawer-in-rtl;
+  box-shadow: 16px 0 40px rgba(7, 29, 39, 0.16);
+}
+html[dir="rtl"] .detail-drawer {
+  animation-name: slideIn-rtl;
+  box-shadow: 12px 0 40px rgba(0, 0, 0, 0.16);
+}
+@keyframes slideIn-rtl {
+  from {
+    transform: translateX(-100%);
+  }
+}
 .scrim {
   display: none;
 }
@@ -2229,7 +2257,7 @@ tbody tr:hover {
 @media (max-width: 1020px) {
   .bulk-import-modal,
   .app.is-collapsed .bulk-import-modal {
-    left: 0;
+    inset-inline-start: 0;
   }
   .app,
   .app.is-collapsed {
@@ -2240,7 +2268,7 @@ tbody tr:hover {
     position: fixed;
     top: var(--shell-topbar);
     bottom: 0;
-    left: 0;
+    inset-inline-start: 0;
     width: 264px;
     height: auto;
     transform: translateX(-100%);
@@ -2301,6 +2329,17 @@ tbody tr:hover {
   }
   .profile-copy {
     display: none;
+  }
+}
+
+@media (max-width: 1020px) {
+  html[dir="rtl"] .sidebar,
+  html[dir="rtl"] .is-collapsed .sidebar {
+    transform: translateX(100%);
+    box-shadow: -16px 0 40px rgba(0, 0, 0, 0.2);
+  }
+  html[dir="rtl"] .sidebar.mobile-open {
+    transform: none;
   }
 }
 
@@ -2412,7 +2451,7 @@ tbody tr:hover {
     grid-template-columns: 1fr;
   }
   .attention-list button {
-    border-right: 0;
+    border-inline-end: 0;
     border-bottom: 1px solid #edf1f2 !important;
   }
   .attention-list button:last-child {
@@ -2502,7 +2541,7 @@ tbody tr:hover {
     flex-wrap: wrap;
   }
   .candidate-hero .status {
-    margin-left: 60px;
+    margin-inline-start: 60px;
   }
   .toast {
     left: 12px;
@@ -2588,11 +2627,12 @@ tbody tr:hover {
 }
 .ops-context-bar > div {
   min-width: 210px;
-  padding: 3px 20px 3px 4px;
-  margin-right: 20px;
+  padding-block: 3px;
+  padding-inline: 4px 20px;
+  margin-inline-end: 20px;
   display: flex;
   flex-direction: column;
-  border-right: 1px solid #e5ecee;
+  border-inline-end: 1px solid #e5ecee;
 }
 .ops-context-bar > div span {
   color: #829198;
@@ -2604,7 +2644,7 @@ tbody tr:hover {
   font-size: 9.5px;
 }
 .ops-context-bar > .ops-badge {
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .ops-badge {
   width: fit-content;
@@ -3139,8 +3179,8 @@ tbody tr:hover {
   padding: 2px 20px;
   display: flex;
   flex-direction: column;
-  border-left: 1px solid #e5ecee;
-  border-right: 1px solid #e5ecee;
+  border-inline-start: 1px solid #e5ecee;
+  border-inline-end: 1px solid #e5ecee;
 }
 .candidate-manager span,
 .candidate-status small {
@@ -3289,6 +3329,7 @@ tbody tr:hover {
   border-radius: 8px;
   background: #edf1f2;
   overflow: hidden;
+  direction: ltr;
 }
 .ops-progress i {
   height: 100%;
@@ -3305,7 +3346,7 @@ tbody tr:hover {
   display: block;
   color: #89969c;
   font-size: 7px;
-  text-align: right;
+  text-align: end;
 }
 .separation-note {
   margin: 12px 14px;
@@ -3377,7 +3418,7 @@ tbody tr:hover {
 .candidate-directory dd {
   margin: 0;
   color: #455d66;
-  text-align: right;
+  text-align: end;
   font-size: 11px;
   font-weight: 600;
 }
@@ -3406,7 +3447,7 @@ tbody tr:hover {
   flex-direction: column;
   border: 0;
   background: transparent;
-  text-align: left;
+  text-align: start;
 }
 .station-name strong {
   color: #11775f;
@@ -3709,7 +3750,7 @@ tbody tr:hover {
 }
 .ops-drawer-actions {
   position: fixed;
-  right: 0;
+  inset-inline-end: 0;
   bottom: 0;
   width: min(520px, 100vw);
   height: 64px;
@@ -4041,7 +4082,7 @@ tbody tr:hover {
   content: "";
   position: absolute;
   top: 12px;
-  left: calc(50% + 15px);
+  inset-inline-start: calc(50% + 15px);
   width: calc(100% - 30px);
   height: 1px;
   background: #dce5e7;
@@ -4259,7 +4300,7 @@ tbody tr:hover {
   font-size: 14px;
 }
 .candidate-registration-summary ul {
-  padding-left: 18px;
+  padding-inline-start: 18px;
 }
 .candidate-registration-summary li {
   margin: 2px 0;
@@ -4301,7 +4342,7 @@ tbody tr:hover {
   border-radius: 9px;
   color: #3d5660;
   background: white;
-  text-align: left;
+  text-align: start;
 }
 .person-choice > button.selected {
   border-color: #47a88f;
@@ -4354,11 +4395,11 @@ tbody tr:hover {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  border-right: 1px solid #edf1f2;
+  border-inline-end: 1px solid #edf1f2;
   border-bottom: 1px solid #edf1f2;
 }
 .permissions-list label:nth-child(2n) {
-  border-right: 0;
+  border-inline-end: 0;
 }
 .permissions-list label:nth-last-child(-n + 2) {
   border-bottom: 0;
@@ -4573,7 +4614,7 @@ tbody tr:hover {
   border: 1px solid var(--line);
   border-radius: 9px;
   background: white;
-  text-align: left;
+  text-align: start;
 }
 .next-steps {
   width: 100%;
@@ -4676,14 +4717,14 @@ tbody tr:hover {
   }
   .candidate-manager {
     width: calc(100% - 67px);
-    margin-left: 67px;
+    margin-inline-start: 67px;
     padding: 8px 0 0;
     border: 0;
     border-top: 1px solid #e5ecee;
   }
   .candidate-status {
     min-width: 0;
-    margin-left: auto;
+    margin-inline-start: auto;
   }
   .candidate-directory,
   .assignment-grid {
@@ -4742,7 +4783,7 @@ tbody tr:hover {
   }
   .candidate-manager {
     width: 100%;
-    margin-left: 0;
+    margin-inline-start: 0;
   }
   .candidate-status {
     align-items: flex-start;
@@ -4756,7 +4797,7 @@ tbody tr:hover {
     grid-column: auto;
   }
   .permissions-list label {
-    border-right: 0;
+    border-inline-end: 0;
     border-bottom: 1px solid #edf1f2 !important;
   }
   .permissions-list label:last-child {
@@ -4866,7 +4907,7 @@ tbody tr:hover {
   border: 1px solid #dce5e8;
   border-radius: 7px;
   background: white;
-  text-align: left;
+  text-align: start;
   opacity: 0.78;
 }
 .seat-map-summary button:hover,
@@ -5009,7 +5050,7 @@ tbody tr:hover {
 }
 .seat-map-legend {
   padding: 12px;
-  border-left: 1px solid #dce5e8;
+  border-inline-start: 1px solid #dce5e8;
   background: #fbfcfc;
 }
 .legend-title {
@@ -5038,7 +5079,7 @@ tbody tr:hover {
   border: 0;
   border-bottom: 1px solid #edf1f2;
   background: transparent;
-  text-align: left;
+  text-align: start;
 }
 .seat-map-legend > button > i {
   width: 12px;
@@ -5196,8 +5237,8 @@ tbody tr:hover {
   justify-content: center;
 }
 .seat-status-banner > div:last-child {
-  padding-left: 18px;
-  border-left: 1px solid rgba(255, 255, 255, 0.2);
+  padding-inline-start: 18px;
+  border-inline-start: 1px solid rgba(255, 255, 255, 0.2);
 }
 .seat-status-banner > div > span {
   opacity: 0.8;
@@ -5320,7 +5361,7 @@ tbody tr:hover {
 }
 .coverage-bars > div > strong {
   color: #294650;
-  text-align: right;
+  text-align: end;
   font-size: 8px;
 }
 .station-panel-head label {
@@ -5395,10 +5436,10 @@ tbody tr:hover {
 .seat-station-list article.station-state-delayed,
 .seat-station-list article.station-state-held,
 .seat-station-list article.station-state-no-agent {
-  border-left: 3px solid #796294;
+  border-inline-start: 3px solid #796294;
 }
 .seat-station-list article.station-state-pending {
-  border-left: 3px solid #aab6ba;
+  border-inline-start: 3px solid #aab6ba;
 }
 .station-main {
   padding: 8px 9px;
@@ -5522,7 +5563,7 @@ tbody tr:hover {
 .station-agent-row div span {
   margin-top: 2px;
   color: #60757d;
-  text-align: right;
+  text-align: end;
   font-size: 6.3px;
   font-variant-numeric: tabular-nums;
 }
@@ -5545,7 +5586,7 @@ tbody tr:hover {
 }
 .seat-detail-drawer > footer {
   position: fixed;
-  right: 0;
+  inset-inline-end: 0;
   bottom: 0;
   width: min(650px, 100vw);
   height: 63px;
@@ -5607,7 +5648,7 @@ tbody tr:hover {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
     border-top: 1px solid #dce5e8;
-    border-left: 0;
+    border-inline-start: 0;
   }
   .legend-title,
   .tile-reading,
@@ -5711,7 +5752,7 @@ tbody tr:hover {
 .incident-list-panel {
   display: grid;
   grid-template-rows: 62px 47px 1fr;
-  border-right: 1px solid #dce5e8;
+  border-inline-end: 1px solid #dce5e8;
 }
 .incident-list-panel > header,
 .incident-detail > header {
@@ -5770,7 +5811,7 @@ tbody tr:hover {
   border: 0;
   border-bottom: 1px solid #edf1f2;
   background: white;
-  text-align: left;
+  text-align: start;
 }
 .incident-list > button.selected {
   background: #f0f8f6;
@@ -5985,7 +6026,7 @@ tbody tr:hover {
 .incident-thread label {
   height: 35px;
   margin-top: 10px;
-  padding-left: 9px;
+  padding-inline-start: 9px;
   display: flex;
   border: 1px solid #d5e0e3;
   border-radius: 7px;
@@ -6040,7 +6081,7 @@ tbody tr:hover {
   }
   .incident-list-panel {
     min-height: 480px;
-    border-right: 0;
+    border-inline-end: 0;
   }
 }
 
@@ -6174,7 +6215,7 @@ tbody tr:hover {
   border-bottom: 1px solid #e7edef;
 }
 .audit-toolbar > span {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: #819097;
   font-size: 6.5px;
 }
@@ -6198,7 +6239,7 @@ tbody tr:hover {
 .audit-avatar {
   width: 29px;
   height: 29px;
-  margin-right: 6px;
+  margin-inline-end: 6px;
   display: inline-grid;
   place-items: center;
   border-radius: 8px;
@@ -6924,7 +6965,7 @@ tbody tr:hover {
   min-width: 0;
   max-width: 100%;
   height: 32px;
-  padding: 0 22px 0 0;
+  padding-inline: 0 22px;
   border: 0;
   border-radius: 8px;
   background: transparent;
@@ -6933,7 +6974,7 @@ tbody tr:hover {
 .candidate-agent-page .agent-station-select:hover,
 .candidate-agent-page .agent-station-select:focus {
   background: #f4f7f8;
-  padding-left: 8px;
+  padding-inline-start: 8px;
 }
 .candidate-agent-page .agent-text-action {
   border: 0;
@@ -7050,7 +7091,7 @@ tbody tr:hover {
   position: absolute;
   top: 0;
   bottom: 0;
-  right: 0;
+  inset-inline-end: 0;
   width: min(420px, 100vw);
   display: flex;
   flex-direction: column;
@@ -7060,6 +7101,9 @@ tbody tr:hover {
 }
 @keyframes agent-drawer-in {
   from { transform: translateX(100%); }
+}
+@keyframes agent-drawer-in-rtl {
+  from { transform: translateX(-100%); }
 }
 .agent-drawer-head {
   display: flex;
@@ -7199,7 +7243,7 @@ tbody tr:hover {
   overflow-wrap: anywhere;
 }
 .candidate-detail-agents .setup-badge + .setup-badge {
-  margin-left: 6px;
+  margin-inline-start: 6px;
 }
 .candidate-halqa-heading {
   display: flex;
@@ -8230,6 +8274,7 @@ tbody tr:hover {
   grid-template-columns: minmax(0, 0.45fr) minmax(0, 0.55fr);
   background: #fff;
   color: #12231f;
+  direction: ltr;
 }
 .ec-auth-brand-panel {
   position: relative;
@@ -8271,6 +8316,7 @@ tbody tr:hover {
   flex: none;
   border-radius: 10px;
   background: #14806C;
+  direction: ltr;
 }
 .ec-auth-brand strong {
   display: block;
@@ -8760,13 +8806,13 @@ tbody tr:hover {
   font-size: 18px;
 }
 .bulk-import-modal {
-  left: 264px;
+  inset-inline-start: 264px;
   display: flex;
   align-items: center;
   justify-content: center;
 }
 .app.is-collapsed .bulk-import-modal {
-  left: 68px;
+  inset-inline-start: 68px;
 }
 .bulk-import-card {
   width: min(860px, 100%);
@@ -8845,7 +8891,7 @@ tbody tr:hover {
   width: auto;
   padding: 8px 14px;
   border-bottom: 1px solid #e4ecef;
-  text-align: left;
+  text-align: start;
   vertical-align: middle;
   white-space: nowrap;
 }
@@ -8960,7 +9006,7 @@ tbody tr:hover {
   border: 1px solid var(--line);
   border-radius: 10px;
   background: #fff;
-  text-align: left;
+  text-align: start;
 }
 .party-import-stats button {
   width: 100%;
@@ -9038,7 +9084,7 @@ tbody tr:hover {
 .party-import-table td {
   padding: 2px 8px;
   border-bottom: 1px solid #e4ecef;
-  text-align: left;
+  text-align: start;
   vertical-align: middle;
   white-space: normal;
   overflow-wrap: break-word;
@@ -9066,7 +9112,7 @@ tbody tr:hover {
   background: #f6fbf9;
 }
 .party-import-table td:last-child {
-  padding-right: 4px;
+  padding-inline-end: 4px;
   text-align: center;
 }
 .party-import-table tr.is-invalid td,
@@ -9532,7 +9578,7 @@ tbody tr:hover {
   overflow-wrap: anywhere;
 }
 .final-result-votes {
-  text-align: right;
+  text-align: end;
   font-variant-numeric: tabular-nums;
 }
 .final-result-votes strong {
@@ -9672,7 +9718,7 @@ tbody tr:hover {
 .agent-review-dialog {
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   bottom: 0;
   z-index: 1;
   width: min(420px, 100%);
@@ -9681,7 +9727,7 @@ tbody tr:hover {
   overflow-y: auto;
   padding: 20px 22px;
   border: 0;
-  border-left: 1px solid var(--line);
+  border-inline-start: 1px solid var(--line);
   border-radius: 0;
   background: #fff;
   box-shadow: -16px 0 40px rgba(7, 29, 39, 0.16);
@@ -9715,13 +9761,13 @@ tbody tr:hover {
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0;
-  text-align: right;
+  text-align: end;
   text-transform: none;
   white-space: normal;
 }
 .agent-review-table th:first-child,
 .agent-review-table td:first-child {
-  text-align: left;
+  text-align: start;
 }
 .agent-review-table th:first-child {
   width: 46%;
@@ -9735,7 +9781,7 @@ tbody tr:hover {
   color: #142f39;
   font-size: 16px;
   font-weight: 650;
-  text-align: right;
+  text-align: end;
   text-transform: none;
   white-space: normal;
   vertical-align: middle;
@@ -9937,7 +9983,7 @@ tbody tr:hover {
   font-size: 15px;
   font-weight: 600;
   letter-spacing: 0;
-  text-align: left;
+  text-align: start;
   text-transform: none;
   white-space: normal;
 }
@@ -9977,7 +10023,7 @@ tbody tr:hover {
 }
 .addition-history {
   margin: 4px 0 0;
-  padding-left: 16px;
+  padding-inline-start: 16px;
   color: #5d7380;
   font-size: 13px;
 }
@@ -10156,7 +10202,7 @@ tbody tr:hover {
 }
 .agent-evidence-list {
   margin: 0 0 12px;
-  padding-left: 18px;
+  padding-inline-start: 18px;
 }
 .agent-link {
   border: 0;
@@ -10164,7 +10210,7 @@ tbody tr:hover {
   color: var(--emerald-700);
   font-weight: 650;
   padding: 0;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .agent-preview {
@@ -10189,6 +10235,7 @@ tbody tr:hover {
   background: #eef3f5;
   border-radius: 999px;
   overflow: hidden;
+  direction: ltr;
 }
 .agent-progress span {
   display: block;
@@ -10241,7 +10288,7 @@ tbody tr:hover {
 }
 .agent-history-table th,
 .agent-history-table td {
-  text-align: left;
+  text-align: start;
   padding: 10px 8px;
   border-bottom: 1px solid var(--line);
   white-space: nowrap;
@@ -10587,6 +10634,7 @@ tbody tr:hover {
   overflow: hidden;
   border-radius: 999px;
   background: var(--standing-waiting);
+  direction: ltr;
 }
 .role-results-progress-track b {
   display: block;
@@ -10662,7 +10710,7 @@ tbody tr:hover {
   font: inherit;
   font-weight: 700;
   cursor: pointer;
-  text-align: left;
+  text-align: start;
 }
 .role-results-pager {
   display: flex;
@@ -10792,7 +10840,7 @@ tbody tr:hover {
 }
 .candidate-account-menu {
   position: absolute;
-  right: 0;
+  inset-inline-end: 0;
   top: calc(100% + 6px);
   min-width: 188px;
   padding: 6px;
@@ -11259,7 +11307,7 @@ tbody tr:hover {
   border: 1px solid #d5e0e4;
   border-radius: 10px;
   background: #fff;
-  text-align: left;
+  text-align: start;
   box-shadow: 0 1px 2px rgba(13, 39, 50, 0.04);
 }
 .party-summary button:hover {
@@ -11415,7 +11463,7 @@ tbody tr:hover {
 .setup-table th,
 .setup-table td {
   padding: 0 12px;
-  text-align: left;
+  text-align: start;
   border-bottom: 1px solid #e7eef0;
   vertical-align: middle;
 }
@@ -11463,7 +11511,7 @@ tbody tr:hover {
 .setup-badge.red { background: #fdecea; color: #a33b32; }
 .setup-badge.gray { background: #eef2f3; color: #4d636b; }
 .setup-flag {
-  margin-left: 6px;
+  margin-inline-start: 6px;
   color: #8a6420;
   font-size: 12px;
   font-weight: 650;
@@ -12000,7 +12048,7 @@ tbody tr:hover {
   padding: 10px 12px;
   border-bottom: 1px solid #e7eef0;
   vertical-align: middle;
-  text-align: left;
+  text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -12053,7 +12101,7 @@ tbody tr:hover {
   width: 1%;
   white-space: nowrap;
   overflow-wrap: normal;
-  text-align: right;
+  text-align: end;
 }
 .cand-results-pager .button,
 .cand-results-table .button {
@@ -12346,7 +12394,7 @@ tbody tr:hover {
   }
   .cand-results-table td:last-child {
     width: auto;
-    text-align: left;
+    text-align: start;
     white-space: normal;
   }
   .cand-results-table td:last-child .button {
@@ -12412,7 +12460,7 @@ tbody tr:hover {
   gap: 2px;
   min-width: 180px;
   max-width: 320px;
-  margin-left: 8px;
+  margin-inline-start: 8px;
   color: #5c6b66;
   font-size: 11px;
   font-weight: 700;
@@ -12839,7 +12887,7 @@ tbody tr:hover {
   border: 0;
   border-radius: 14px;
   color: #fff;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .cand-tile span,
@@ -12914,7 +12962,7 @@ tbody tr:hover {
 .cand-drawer {
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   bottom: 0;
   width: min(420px, 100vw);
   display: flex;
@@ -13016,7 +13064,7 @@ tbody tr:hover {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .party-command-filters label {
   display: grid;
@@ -13356,6 +13404,7 @@ tbody tr:hover {
   align-items: start;
   min-width: 0;
   padding-top: 22px;
+  direction: ltr;
 }
 .party-margin-chart-axis {
   position: relative;
@@ -13804,7 +13853,7 @@ tbody tr:hover {
 .station-mini > .count-final-mark {
   position: absolute;
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   bottom: 0;
   display: flex;
   align-items: center;
@@ -13812,7 +13861,8 @@ tbody tr:hover {
   width: 12px;
   margin: 0;
   padding: 0;
-  border-radius: 0 6px 6px 0;
+  border-start-end-radius: 6px;
+  border-end-end-radius: 6px;
   font-size: 7px;
   line-height: 1;
   letter-spacing: 0.14em;
@@ -14597,6 +14647,7 @@ main:has(> .party-report-page) {
   display: block;
   width: 100%;
   height: auto;
+  direction: ltr;
 }
 .party-geo-map path,
 .party-geo-map circle {
@@ -14816,6 +14867,7 @@ main:has(> .party-report-page) {
   overflow: hidden;
   border-radius: 999px;
   background: #e6eeeb;
+  direction: ltr;
 }
 .party-geo-pct b {
   display: block;
@@ -14825,13 +14877,12 @@ main:has(> .party-report-page) {
 }
 .party-halqa-layer .party-halqa-drawer {
   top: 0;
-  right: 0;
+  inset-inline-end: 0;
   bottom: 0;
   width: min(560px, 100vw);
   border-radius: 0;
 }
 .party-halqa-drawer .cand-drawer-head {
-  direction: ltr;
   position: sticky;
   top: 0;
   z-index: 2;
@@ -15026,8 +15077,8 @@ main:has(> .party-report-page) {
 .party-halqa-drawer .halqa-back.is-right {
   display: block;
   width: fit-content;
-  margin-left: auto;
-  margin-right: 0;
+  margin-inline-start: auto;
+  margin-inline-end: 0;
 }
 .halqa-back {
   height: 32px;
@@ -15086,7 +15137,7 @@ main:has(> .party-report-page) {
   border-radius: 8px;
   background: #fff;
   color: #17313b;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .halqa-evidence-list button.is-open {
@@ -15365,7 +15416,7 @@ main:has(> .party-report-page) {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     width: 100%;
-    margin-left: 0;
+    margin-inline-start: 0;
     gap: 8px;
   }
   .party-command-filters label:last-child {
@@ -16083,7 +16134,7 @@ main:has(> .party-report-page) {
 }
 .ballot-actions {
   justify-content: flex-end;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .ballot-actions .button,
 .ballot-drawer-actions .button {
@@ -16256,12 +16307,12 @@ main:has(> .party-report-page) {
 }
 .ballot-issues {
   margin: 0;
-  padding-left: 18px;
+  padding-inline-start: 18px;
   color: #9b2c2c;
   font-size: 14px;
 }
 .ballot-history {
-  padding-left: 18px;
+  padding-inline-start: 18px;
 }
 .ballot-drawer .ballot-table {
   min-width: 520px;
@@ -16275,7 +16326,7 @@ main:has(> .party-report-page) {
   }
   .ballot-actions {
     justify-content: flex-start;
-    margin-left: 0;
+    margin-inline-start: 0;
   }
 }
 
@@ -16328,11 +16379,14 @@ main:has(> .party-report-page) {
 }
 .import-drawer select {
   appearance: none;
-  padding-right: 36px;
+  padding-inline-end: 36px;
   background-image: linear-gradient(45deg, transparent 50%, #5d727a 50%), linear-gradient(135deg, #5d727a 50%, transparent 50%);
-  background-position: calc(100% - 18px) 17px, calc(100% - 12px) 17px;
+  background-position: right 18px top 17px, right 12px top 17px;
   background-size: 6px 6px, 6px 6px;
   background-repeat: no-repeat;
+}
+html[dir="rtl"] .import-drawer select {
+  background-position: left 12px top 17px, left 18px top 17px;
 }
 .import-drawer select:focus,
 .import-preview input:focus,
@@ -16553,12 +16607,10 @@ main:has(> .party-report-page) {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  direction: ltr;
   gap: 12px;
 }
 .halqa-page[dir="rtl"] .halqa-page-head > div {
-  direction: rtl;
-  text-align: right;
+  text-align: start;
 }
 .halqa-page-head > div {
   min-width: 0;
@@ -16583,7 +16635,7 @@ main:has(> .party-report-page) {
   flex: none;
   align-items: center;
   gap: 6px;
-  margin-left: auto;
+  margin-inline-start: auto;
   padding: 7px 12px;
   border: 1px solid #e1e9eb;
   border-radius: 999px;
@@ -16606,6 +16658,12 @@ main:has(> .party-report-page) {
 }
 .halqa-page-back:hover svg {
   transform: translateX(-2px);
+}
+.halqa-page[dir="rtl"] .halqa-page-back svg {
+  transform: scaleX(-1);
+}
+.halqa-page[dir="rtl"] .halqa-page-back:hover svg {
+  transform: scaleX(-1) translateX(-2px);
 }
 @media (prefers-reduced-motion: reduce) {
   .halqa-page-back,
@@ -17169,7 +17227,7 @@ main:has(> .party-report-page) {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: 8px 12px;
-  margin-left: auto;
+  margin-inline-start: auto;
 }
 .halqa-agent-contact {
   display: inline-flex;
@@ -17215,14 +17273,14 @@ main:has(> .party-report-page) {
   stroke-linejoin: round;
 }
 .halqa-agent-phone.is-missing {
-  margin-left: auto;
+  margin-inline-start: auto;
   color: #6d828a;
   font-weight: 650;
 }
 @media (max-width: 640px) {
   .halqa-agent-phones,
   .halqa-agent-phone.is-missing {
-    margin-left: 0;
+    margin-inline-start: 0;
   }
 }
 .halqa-page-lower p {
@@ -17485,7 +17543,7 @@ main:has(> .party-report-page) {
 }
 .election-modal-assembly-grid em {
   flex-basis: 100%;
-  margin-left: 24px;
+  margin-inline-start: 24px;
   color: #5d727a;
   font-size: 12px;
   font-style: normal;
@@ -17628,7 +17686,7 @@ main:has(> .party-report-page) {
   box-shadow: 0 1px 2px rgba(18, 40, 48, 0.04);
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .party-station-stats button:hover {
@@ -18311,7 +18369,7 @@ main:has(> .party-report-page) {
   color: #122830;
   font: inherit;
   font-size: 14px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .audit-log-actor-menu button:hover,
@@ -18657,7 +18715,7 @@ main:has(> .party-report-page) {
   box-shadow: 0 1px 2px rgba(18, 40, 48, 0.04);
   color: inherit;
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .candidate-station-stats button:hover {
@@ -19554,7 +19612,7 @@ button.agent-directory-name:focus-visible,
 .agent-directory-history-table th:first-child,
 .agent-directory-history-table td:first-child {
   width: 42%;
-  padding-left: 0;
+  padding-inline-start: 0;
 }
 .agent-directory-history-table th:last-child,
 .agent-directory-history-table td:last-child {

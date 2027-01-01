@@ -2,14 +2,16 @@ import assert from "node:assert/strict";
 import {
   DEFAULT_LANGUAGE,
   LANGUAGE_STORAGE_KEY,
+  applyDocumentLanguage,
   applyLanguage,
+  isEnglishOnlyAuthPath,
   isLanguage,
   readStoredLanguage,
   saveLanguage,
 } from "./language.ts";
 
 const store = new Map<string, string>();
-const documentElement = { lang: "en" };
+const documentElement = { lang: "en", dir: "ltr" };
 
 Object.defineProperty(globalThis, "localStorage", {
   configurable: true,
@@ -57,12 +59,38 @@ store.clear();
 assert.equal(saveLanguage("UR"), "UR");
 assert.equal(store.get(LANGUAGE_STORAGE_KEY), "UR");
 assert.equal(documentElement.lang, "ur");
+assert.equal(documentElement.dir, "rtl");
 
 assert.equal(saveLanguage("EN"), "EN");
 assert.equal(documentElement.lang, "en");
+assert.equal(documentElement.dir, "ltr");
+
+Object.defineProperty(globalThis, "window", {
+  configurable: true,
+  value: { location: { pathname: "/login" } },
+});
+assert.equal(saveLanguage("UR"), "UR");
+assert.equal(store.get(LANGUAGE_STORAGE_KEY), "UR");
+assert.equal(documentElement.lang, "en");
+assert.equal(documentElement.dir, "ltr");
 
 applyLanguage("UR");
 assert.equal(documentElement.lang, "ur");
-assert.equal("dir" in documentElement, false);
+assert.equal(documentElement.dir, "rtl");
+
+assert.equal(isEnglishOnlyAuthPath("/login"), true);
+assert.equal(isEnglishOnlyAuthPath("/forgot-password"), true);
+assert.equal(isEnglishOnlyAuthPath("/party-admin/dashboard"), false);
+
+store.set(LANGUAGE_STORAGE_KEY, "UR");
+applyDocumentLanguage("UR", "/login");
+assert.equal(store.get(LANGUAGE_STORAGE_KEY), "UR");
+assert.equal(documentElement.lang, "en");
+assert.equal(documentElement.dir, "ltr");
+
+applyDocumentLanguage(readStoredLanguage(), "/party-admin/dashboard");
+assert.equal(store.get(LANGUAGE_STORAGE_KEY), "UR");
+assert.equal(documentElement.lang, "ur");
+assert.equal(documentElement.dir, "rtl");
 
 console.log("language preference checks passed");

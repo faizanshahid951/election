@@ -16,9 +16,36 @@ export function readStoredLanguage(): Language {
   }
 }
 
+const ENGLISH_ONLY_AUTH_PATHS = new Set([
+  "/login",
+  "/activate",
+  "/invitation/accept",
+  "/activate-invite",
+  "/registration/status",
+  "/forgot-password",
+  "/reset-password",
+  "/account-setup",
+  "/password-reset/success",
+  "/change-password",
+  "/register/party-admin",
+  "/register/candidate",
+  "/register/agent",
+  "/request-access",
+]);
+
+export function isEnglishOnlyAuthPath(pathname: string) {
+  return ENGLISH_ONLY_AUTH_PATHS.has(pathname);
+}
+
 export function applyLanguage(language: Language) {
   const root = document.documentElement;
-  root.lang = language === "UR" ? "ur" : "en";
+  const urdu = language === "UR";
+  root.lang = urdu ? "ur" : "en";
+  root.dir = urdu ? "rtl" : "ltr";
+}
+
+export function applyDocumentLanguage(language: Language, pathname = "") {
+  applyLanguage(isEnglishOnlyAuthPath(pathname) ? "EN" : language);
 }
 
 export function saveLanguage(language: Language) {
@@ -28,10 +55,12 @@ export function saveLanguage(language: Language) {
   } catch {
     // Keep the in-memory language even if storage is blocked.
   }
-  applyLanguage(next);
+  const pathname = typeof window === "undefined" ? "" : window.location.pathname;
+  applyDocumentLanguage(next, pathname);
   return next;
 }
 
 export function bootLanguage() {
-  applyLanguage(readStoredLanguage());
+  const pathname = typeof window === "undefined" ? "" : window.location.pathname;
+  applyDocumentLanguage(readStoredLanguage(), pathname);
 }

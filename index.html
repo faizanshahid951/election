@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
   <head>
     <!-- figma:head-start -->
     <meta charset="UTF-8" />
@@ -14,9 +14,28 @@
           document.documentElement.setAttribute("data-theme", "light");
         }
         try {
-          document.documentElement.lang = localStorage.getItem("ec-language") === "UR" ? "ur" : "en";
+          var path = location.pathname;
+          var englishAuth =
+            path === "/login" ||
+            path === "/activate" ||
+            path === "/invitation/accept" ||
+            path === "/activate-invite" ||
+            path === "/registration/status" ||
+            path === "/forgot-password" ||
+            path === "/reset-password" ||
+            path === "/account-setup" ||
+            path === "/password-reset/success" ||
+            path === "/change-password" ||
+            path === "/register/party-admin" ||
+            path === "/register/candidate" ||
+            path === "/register/agent" ||
+            path === "/request-access";
+          var urdu = !englishAuth && localStorage.getItem("ec-language") === "UR";
+          document.documentElement.lang = urdu ? "ur" : "en";
+          document.documentElement.dir = urdu ? "rtl" : "ltr";
         } catch (e) {
           document.documentElement.lang = "en";
+          document.documentElement.dir = "ltr";
         }
       })();
     </script>

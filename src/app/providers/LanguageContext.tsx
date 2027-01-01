@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useLocation } from "react-router-dom";
 import {
-  applyLanguage,
+  applyDocumentLanguage,
   isLanguage,
   LANGUAGE_STORAGE_KEY,
   readStoredLanguage,
@@ -16,6 +17,7 @@ type LanguageContextValue = {
 const LanguageContext = createContext<LanguageContextValue | null>(null);
 
 export function LanguageProvider({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
   const [language, setLanguageState] = useState<Language>(() => readStoredLanguage());
 
   const setLanguage = useCallback((next: Language) => {
@@ -24,15 +26,15 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    applyLanguage(language);
-  }, [language]);
+    applyDocumentLanguage(language, pathname);
+  }, [language, pathname]);
 
   useEffect(() => {
     function onStorage(event: StorageEvent) {
       if (event.key !== LANGUAGE_STORAGE_KEY) return;
       const stored = readStoredLanguage();
       setLanguageState(stored);
-      applyLanguage(stored);
+      applyDocumentLanguage(stored, window.location.pathname);
     }
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);

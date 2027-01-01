@@ -1216,6 +1216,7 @@ export function AgentSubmitVotesPage() {
             <input
               inputMode="numeric"
               pattern="[0-9]*"
+              dir="ltr"
               value={correctedVotes}
               onChange={(event) => {
                 setCorrectedVotes(event.target.value.replace(/[^\d]/g, ""));
@@ -1438,6 +1439,7 @@ export function AgentSubmitVotesPage() {
                             <input
                               inputMode="numeric"
                               autoComplete="off"
+                              dir="ltr"
                               aria-label={fill(text.newVotesFor, { name: row.displayName })}
                               value={raw}
                               disabled={submitting || Boolean(error)}
