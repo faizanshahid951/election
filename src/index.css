@@ -12624,7 +12624,8 @@ html[dir="rtl"] .detail-drawer {
   min-width: 132px;
   max-width: 132px;
   height: 60px;
-  padding: 2px 14px 2px 2px;
+  padding-block: 2px;
+  padding-inline: 2px 14px;
   border: 0;
   border-radius: 6px;
   cursor: pointer;
@@ -13905,22 +13906,29 @@ html[dir="rtl"] .detail-drawer {
 .station-mini > .count-final-mark {
   position: absolute;
   top: 0;
-  inset-inline-end: 0;
+  right: 0;
   bottom: 0;
+  left: auto;
   display: flex;
   align-items: center;
   justify-content: center;
   width: 12px;
   margin: 0;
   padding: 0;
-  border-start-end-radius: 6px;
-  border-end-end-radius: 6px;
+  border-radius: 0 6px 6px 0;
   font-size: 7px;
   line-height: 1;
   letter-spacing: 0.14em;
   writing-mode: vertical-rl;
   text-orientation: upright;
   pointer-events: none;
+}
+html[dir="rtl"] .cand-halqa-tile > .count-final-mark,
+html[dir="rtl"] .party-command-tile > .count-final-mark,
+html[dir="rtl"] .station-mini > .count-final-mark {
+  right: auto;
+  left: 0;
+  border-radius: 6px 0 0 6px;
 }
 .station-tip {
   position: fixed;
