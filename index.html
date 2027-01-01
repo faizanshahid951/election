@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="<!-- figma:lang -->">
+<html lang="en">
   <head>
     <!-- figma:head-start -->
     <meta charset="UTF-8" />
@@ -12,6 +12,11 @@
           document.documentElement.style.colorScheme = theme;
         } catch (e) {
           document.documentElement.setAttribute("data-theme", "light");
+        }
+        try {
+          document.documentElement.lang = localStorage.getItem("ec-language") === "UR" ? "ur" : "en";
+        } catch (e) {
+          document.documentElement.lang = "en";
         }
       })();
     </script>

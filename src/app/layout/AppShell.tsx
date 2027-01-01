@@ -12,16 +12,18 @@ import { NAV_UR } from "./navLabels";
 import { ThemeToggle } from "../../shared/components/ThemeToggle";
 import { BrandLogo } from "../../shared/components/BrandLogo";
 import { HeaderBrand } from "../../shared/components/HeaderBrand";
+import { useLanguage } from "../providers/LanguageContext";
+import type { Language } from "../../shared/language/language";
 
 export type ShellContext = {
   notify: (msg: string) => void;
   live: Record<string, unknown> | null;
   liveError: string;
   reloadLive: () => void;
-  language: "EN" | "UR";
+  language: Language;
 };
 
-const ROLE_LABEL: Record<"EN" | "UR", Record<string, string>> = {
+const ROLE_LABEL: Record<Language, Record<string, string>> = {
   EN: {
     SUPER_ADMIN: "Super Admin",
     PARTY_ADMIN: "Party Admin",
@@ -62,7 +64,7 @@ export function AppShell() {
   const { user, signOut } = useAuth();
   const location = useLocation();
   const { drawerOpen, collapsed, expanded, menuRef, closeDrawer, toggleSidebar } = useAppSidebar(location.pathname);
-  const [language, setLanguage] = useState<"EN" | "UR">("EN");
+  const { language, setLanguage } = useLanguage();
   const [toast, setToast] = useState("");
   const [live, setLive] = useState<Record<string, unknown> | null>(null);
   const [liveError, setLiveError] = useState("");
@@ -158,7 +160,7 @@ export function AppShell() {
   if (user.role === "CANDIDATE") {
     return (
       <ShellProvider value={shellValue}>
-        <CandidateShell user={user} toast={toast} notify={notify} signOut={signOut} language={language} />
+        <CandidateShell user={user} toast={toast} notify={notify} signOut={signOut} />
       </ShellProvider>
     );
   }

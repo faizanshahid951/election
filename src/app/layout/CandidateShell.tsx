@@ -10,6 +10,7 @@ import { ThemeToggle } from "../../shared/components/ThemeToggle";
 import { HeaderBrand } from "../../shared/components/HeaderBrand";
 import { NAV_UR } from "./navLabels";
 import type { AuthUser } from "../../shared/api/api";
+import { useLanguage } from "../providers/LanguageContext";
 
 function partyAbbreviation(code: string | null | undefined, name: string) {
   const stored = code?.trim();
@@ -23,14 +24,13 @@ function CandidateFrame({
   toast,
   notify,
   signOut,
-  language,
 }: {
   user: AuthUser;
   toast: string;
   notify: (message: string) => void;
   signOut: () => Promise<void>;
-  language: "EN" | "UR";
 }) {
+  const { language } = useLanguage();
   const location = useLocation();
   const { drawerOpen, collapsed, expanded, menuRef: navButtonRef, closeDrawer, toggleSidebar } = useAppSidebar(location.pathname);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -200,7 +200,6 @@ export function CandidateShell(props: {
   toast: string;
   notify: (message: string) => void;
   signOut: () => Promise<void>;
-  language: "EN" | "UR";
 }) {
   return (
     <CandidateContestProvider userId={props.user.id} assignedContestId={props.user.candidateProfile?.assignedContestId}>
