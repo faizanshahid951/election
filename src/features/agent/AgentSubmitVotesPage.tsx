@@ -479,8 +479,10 @@ export function AgentSubmitVotesPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const assignmentIdRef = useRef(assignmentId);
   assignmentIdRef.current = assignmentId;
+  const deskReadyRef = useRef(false);
+  const submittingRef = useRef(false);
 
-  const refreshCounting = useCallback(async (targetAssignmentId: string) => {
+  const refreshCounting = useCallback(async (targetAssignmentId: string, keepExisting = false) => {
     if (!targetAssignmentId) {
       setCounting(null);
       return null;
@@ -493,15 +495,17 @@ export function AgentSubmitVotesPage() {
       setCounting(status);
       return status;
     } catch (err: unknown) {
-      setCounting(null);
+      if (!keepExisting) setCounting(null);
       setCountingError(err instanceof Error ? err.message : "Could not load counting status.");
       return null;
     }
   }, []);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
+  const load = useCallback(async (background = false) => {
+    if (!background) {
+      setLoading(true);
+      setError("");
+    }
     try {
       const [rows, history] = await Promise.all([
         api.get("/agents/results/assignments") as Promise<Assignment[]>,
@@ -512,11 +516,26 @@ export function AgentSubmitVotesPage() {
       const currentId = assignmentIdRef.current;
       const resolvedId = currentId && rows.some((row) => row.id === currentId) ? currentId : rows[0]?.id || "";
       setAssignmentId(resolvedId);
-      if (resolvedId) await refreshCounting(resolvedId);
+      deskReadyRef.current = rows.length > 0;
+      if (resolvedId) {
+        const status = await refreshCounting(resolvedId, background);
+        if (background && !status) {
+          setError("The displayed data needs refreshing.");
+          return false;
+        }
+      }
+      setError("");
+      return true;
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Could not load your assignment.");
+      const message = err instanceof Error ? err.message : "Could not load your assignment.";
+      if (background && deskReadyRef.current) {
+        setError(`The displayed data needs refreshing. ${message}`);
+      } else {
+        setError(message);
+      }
+      return false;
     } finally {
-      setLoading(false);
+      if (!background) setLoading(false);
     }
   }, [refreshCounting]);
 
@@ -784,7 +803,7 @@ export function AgentSubmitVotesPage() {
   }
 
   function onReview() {
-    if (!canEnterVotes) return;
+    if (!canEnterVotes || submitting || error) return;
     const parsed = collectAdditions(contestantRows, additions);
     if (!parsed.ok) {
       setFieldError(parsed.message);
@@ -802,7 +821,7 @@ export function AgentSubmitVotesPage() {
   }
 
   async function onConfirm() {
-    if (!assignment || !canEnterVotes) return;
+    if (!assignment || !canEnterVotes || submittingRef.current || error) return;
     const parsed = collectAdditions(contestantRows, additions);
     if (!parsed.ok) {
       setFieldError(parsed.message);
@@ -816,6 +835,7 @@ export function AgentSubmitVotesPage() {
       setStep("form");
       return;
     }
+    submittingRef.current = true;
     setSubmitting(true);
     setSubmitError("");
     try {
@@ -834,21 +854,20 @@ export function AgentSubmitVotesPage() {
       setStep("form");
       setCompleteMessage(saved.message || "Provisional votes added.");
       if (user) clearAgentDraft(user.id);
-      await load();
-      if (assignment.id) await refreshCounting(assignment.id);
+      await load(true);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Submission failed.";
       setSubmitError(message);
       if (message.includes("latest cumulative")) setStep("form");
-      await load();
-      if (assignment.id) await refreshCounting(assignment.id);
+      await load(true);
     } finally {
+      submittingRef.current = false;
       setSubmitting(false);
     }
   }
 
   async function openCompleteDialog() {
-    if (!assignment) return;
+    if (!assignment || error) return;
     setCompleteError("");
     setCompleteMessage("");
     setCompleting(true);
@@ -864,7 +883,7 @@ export function AgentSubmitVotesPage() {
   }
 
   async function onConfirmCountingComplete() {
-    if (!assignment || !finalReview || finalReview.alreadyAccepted) return;
+    if (!assignment || !finalReview || finalReview.alreadyAccepted || error) return;
     if (!finalReview.provisionalResultId || finalReview.provisionalVersion == null) {
       setCompleteError("Accepted result version is missing. Refresh and try again.");
       return;
@@ -891,8 +910,7 @@ export function AgentSubmitVotesPage() {
       if (user) clearAgentDraft(user.id);
       const finalId = result.submissionId || result.id;
       if (pendingPhoto && finalId) await uploadPhoto(finalId, pendingPhoto);
-      await load();
-      await refreshCounting(assignment.id);
+      await load(true);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Could not confirm the final result.";
       if (message.includes("latest cumulative total") || message.includes("changed")) {
@@ -913,7 +931,7 @@ export function AgentSubmitVotesPage() {
   }
 
   async function onCorrectConfirm() {
-    if (!assignment || !counting?.canCorrect || counting.currentVersion == null) return;
+    if (!assignment || !counting?.canCorrect || counting.currentVersion == null || error) return;
     const parsed = parseCumulativeVotes(correctedVotes);
     if (!parsed.ok) {
       setCorrectFieldError(parsed.message);
@@ -976,13 +994,11 @@ export function AgentSubmitVotesPage() {
           ? "Result corrected. The contestant total was replaced. Verification returned to Pending Review, and counting stays completed."
           : "Provisional count corrected. The earlier submission remains in the history.",
       );
-      await load();
-      await refreshCounting(assignment.id);
+      await load(true);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : "Correction failed.";
       setCorrectError(message);
-      await refreshCounting(assignment.id);
-      await load();
+      await load(true);
     } finally {
       setCorrecting(false);
     }
@@ -1135,7 +1151,7 @@ export function AgentSubmitVotesPage() {
           {correctError ? <p className="agent-error" role="alert">{correctError}</p> : null}
           <div className="agent-actions">
             <button type="button" className="button secondary" onClick={() => setCorrectStep("form")} disabled={correcting}>Back</button>
-            <button type="button" className="button primary" onClick={() => void onCorrectConfirm()} disabled={correcting}>
+            <button type="button" className="button primary" onClick={() => void onCorrectConfirm()} disabled={correcting || Boolean(error)}>
               {correcting ? "Saving correction…" : "Save Correction"}
             </button>
           </div>
@@ -1199,7 +1215,7 @@ export function AgentSubmitVotesPage() {
             >
               Cancel
             </button>
-            <button type="button" className="button primary" onClick={() => void onCorrectConfirm()} disabled={correcting}>
+            <button type="button" className="button primary" onClick={() => void onCorrectConfirm()} disabled={correcting || Boolean(error)}>
               {correcting ? "Saving correction…" : "Save Correction"}
             </button>
           </div>
@@ -1214,7 +1230,7 @@ export function AgentSubmitVotesPage() {
             setCorrectedVotes("");
             setCorrectError("");
           }}
-          disabled={step === "review" || submitting}
+          disabled={step === "review" || submitting || Boolean(error)}
         >
           {counting.finalStationResultAccepted ? "Correct Result" : "Correct Count"}
         </button>
@@ -1245,7 +1261,7 @@ export function AgentSubmitVotesPage() {
         <div className="agent-card" role="status">
           <p>Loading your assignment…</p>
         </div>
-      ) : error ? (
+      ) : error && !assignments.length ? (
         <div className="agent-card" role="alert">
           <p>{error}</p>
           <button type="button" className="button primary" onClick={() => void load()}>
@@ -1258,6 +1274,14 @@ export function AgentSubmitVotesPage() {
         </div>
       ) : (
         <>
+          {error ? (
+            <div className="agent-card" role="alert">
+              <p>{error}</p>
+              <button type="button" className="button primary" onClick={() => void load(true)}>
+                Retry
+              </button>
+            </div>
+          ) : null}
           <div className="agent-pills" role="status">
             <span className={`agent-pill${reportedAny ? " is-ok" : ""}`}>
               <span>Votes</span>
@@ -1381,6 +1405,7 @@ export function AgentSubmitVotesPage() {
                               autoComplete="off"
                               aria-label={`New votes for ${row.displayName}`}
                               value={raw}
+                              disabled={submitting || Boolean(error)}
                               onChange={(event) => {
                                 setAdditions((current) => ({ ...current, [row.id]: event.target.value.replace(/\D/g, "") }));
                                 setFieldError("");
@@ -1401,7 +1426,7 @@ export function AgentSubmitVotesPage() {
                       {submitError}
                     </p>
                   ) : null}
-                  <button type="submit" className="button primary agent-primary-btn">
+                  <button type="submit" className="button primary agent-primary-btn" disabled={submitting || Boolean(error)}>
                     Review & Add Votes
                   </button>
                 </form>
@@ -1420,7 +1445,7 @@ export function AgentSubmitVotesPage() {
                     type="button"
                     className="button secondary agent-finalize-btn"
                     onClick={openCompleteDialog}
-                    disabled={step === "review" || submitting || completing}
+                    disabled={step === "review" || submitting || completing || Boolean(error)}
                   >
                     Mark Counting Complete
                   </button>
@@ -1481,7 +1506,7 @@ export function AgentSubmitVotesPage() {
                   <button type="button" className="button secondary" onClick={() => setStep("form")} disabled={submitting}>
                     Back
                   </button>
-                  <button type="button" className="button primary" onClick={() => void onConfirm()} disabled={submitting}>
+                  <button type="button" className="button primary" onClick={() => void onConfirm()} disabled={submitting || Boolean(error)}>
                     {submitting ? "Adding votes…" : "Confirm & Add Votes"}
                   </button>
                 </div>
@@ -1537,7 +1562,7 @@ export function AgentSubmitVotesPage() {
                   <button type="button" className="button secondary" onClick={() => setCompleteOpen(false)} disabled={completing}>
                     Cancel
                   </button>
-                  <button type="button" className="button primary" onClick={() => void onConfirmCountingComplete()} disabled={completing || finalReview.alreadyAccepted || finalReview.readyToFinalize === false}>
+                  <button type="button" className="button primary" onClick={() => void onConfirmCountingComplete()} disabled={completing || Boolean(error) || finalReview.alreadyAccepted || finalReview.readyToFinalize === false}>
                     {completing ? "Confirming…" : "Confirm Final Result"}
                   </button>
                 </div>
