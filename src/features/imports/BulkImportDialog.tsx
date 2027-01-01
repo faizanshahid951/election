@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { api } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
 import { fill, sharedText } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";
 import { bulkImportText } from "./bulkImportLabels";
 import type { Language } from "../../shared/language/language";
+import { useDialogFocus } from "../../shared/a11y/useDialogFocus";
 
 const PARTY_PAGE_SIZE = 20;
 
@@ -56,6 +57,8 @@ export function BulkImportButton({
   const [issuesOnly, setIssuesOnly] = useState(false);
   const columns = module === "stations" ? ["election_code", ...TEMPLATES.stations] : TEMPLATES[module];
   const parties = module === "parties";
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus({ open, containerRef: dialogRef, onClose: close, canClose: !busy });
 
   function close() {
     setOpen(false);
@@ -177,7 +180,7 @@ export function BulkImportButton({
       {open && parties ? (
         <div className="sa-modal bulk-import-modal" role="dialog" aria-modal="true" aria-labelledby="bulk-import-title" dir={pageDir(language)}>
           <button type="button" className="sa-modal-scrim" aria-label={text.closeImport} onClick={close} />
-          <div className="sa-modal-card bulk-import-card is-parties">
+          <div ref={dialogRef} className="sa-modal-card bulk-import-card is-parties">
             <header>
               <h2 id="bulk-import-title">{text.importParties}</h2>
               <button type="button" className="button secondary" onClick={close}>{shared.close}</button>
@@ -318,7 +321,7 @@ export function BulkImportButton({
       {open && !parties ? (
         <div className="sa-modal bulk-import-modal" role="dialog" aria-modal="true" aria-labelledby="bulk-import-title" dir={pageDir(language)}>
           <button type="button" className="sa-modal-scrim" aria-label={text.closeImport} onClick={close} />
-          <div className="sa-modal-card bulk-import-card">
+          <div ref={dialogRef} className="sa-modal-card bulk-import-card">
             <header>
               <h2 id="bulk-import-title">{text.importCsv}</h2>
               <button type="button" className="button secondary" onClick={close}>{shared.close}</button>

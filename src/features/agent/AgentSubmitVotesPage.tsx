@@ -16,6 +16,7 @@ import {
   agentVoteText,
   fill,
 } from "./agentSubmitLabels";
+import { useDialogFocus } from "../../shared/a11y/useDialogFocus";
 
 type ContestCandidate = {
   id: string;
@@ -460,6 +461,9 @@ export function AgentSubmitVotesPage() {
   const [correctedVotes, setCorrectedVotes] = useState(restored?.correctedVotes || "");
   const [correctReason, setCorrectReason] = useState(restored?.correctReason || "");
   const [correctFieldError, setCorrectFieldError] = useState("");
+  const [correctInvalid, setCorrectInvalid] = useState<"" | "votes" | "reason">("");
+  const correctedVotesRef = useRef<HTMLInputElement>(null);
+  const correctReasonRef = useRef<HTMLTextAreaElement>(null);
   const [correctError, setCorrectError] = useState("");
   const [correctMessage, setCorrectMessage] = useState("");
   const [correcting, setCorrecting] = useState(false);
@@ -500,6 +504,21 @@ export function AgentSubmitVotesPage() {
   assignmentIdRef.current = assignmentId;
   const deskReadyRef = useRef(false);
   const submittingRef = useRef(false);
+  const completingRef = useRef(false);
+  const reviewDialogRef = useRef<HTMLDivElement>(null);
+  const completeDialogRef = useRef<HTMLDivElement>(null);
+  useDialogFocus({
+    open: step === "review",
+    containerRef: reviewDialogRef,
+    onClose: () => setStep("form"),
+    canClose: !submitting,
+  });
+  useDialogFocus({
+    open: completeOpen,
+    containerRef: completeDialogRef,
+    onClose: () => setCompleteOpen(false),
+    canClose: !completing,
+  });
 
   const refreshCounting = useCallback(async (targetAssignmentId: string, keepExisting = false) => {
     if (!targetAssignmentId) {
@@ -690,14 +709,26 @@ export function AgentSubmitVotesPage() {
       if (!parsed.ok) return parsed.message;
       return stationVoteCap(projectedVoteTotal(contestantRows, parsed.changes), counting?.registeredVoters, language);
     });
-    setCorrectFieldError((current) => {
-      if (!current) return current;
-      const parsed = parseCumulativeVotes(correctedVotes, language);
-      if (!parsed.ok) return parsed.message;
-      if (correctReason.trim().length < 3) return agentSubmitText(language).reasonShort;
-      return current;
-    });
+    if (!correctFieldError) return;
+    const parsed = parseCumulativeVotes(correctedVotes, language);
+    if (!parsed.ok) {
+      setCorrectInvalid("votes");
+      setCorrectFieldError(parsed.message);
+      return;
+    }
+    if (correctReason.trim().length < 3) {
+      setCorrectInvalid("reason");
+      setCorrectFieldError(agentSubmitText(language).reasonShort);
+      return;
+    }
+    setCorrectFieldError(correctFieldError);
   }, [language]);
+
+  useEffect(() => {
+    if (correctStep !== "form" || !correctInvalid) return;
+    const node = correctInvalid === "votes" ? correctedVotesRef.current : correctReasonRef.current;
+    node?.focus();
+  }, [correctInvalid, correctStep, correctFieldError]);
 
   useEffect(() => {
     if (!latestEvidence?.id || !latestEvidence.submissionId || pendingPhoto) return;
@@ -768,6 +799,7 @@ export function AgentSubmitVotesPage() {
     setCorrectedVotes("");
     setCorrectReason("");
     setCorrectFieldError("");
+    setCorrectInvalid("");
     setCorrectError("");
     setCorrectMessage("");
     void refreshCounting(nextId);
@@ -902,7 +934,7 @@ export function AgentSubmitVotesPage() {
   }
 
   async function openCompleteDialog() {
-    if (!assignment || error) return;
+    if (!assignment || error || completing || completeOpen) return;
     setCompleteError("");
     setCompleteMessage("");
     setCompleting(true);
@@ -918,7 +950,7 @@ export function AgentSubmitVotesPage() {
   }
 
   async function onConfirmCountingComplete() {
-    if (!assignment || !finalReview || finalReview.alreadyAccepted || error) return;
+    if (!assignment || !finalReview || finalReview.alreadyAccepted || error || completingRef.current) return;
     if (!finalReview.provisionalResultId || finalReview.provisionalVersion == null) {
       setCompleteError(text.versionMissing);
       return;
@@ -928,6 +960,7 @@ export function AgentSubmitVotesPage() {
       setCompleteError(capMessage);
       return;
     }
+    completingRef.current = true;
     setCompleting(true);
     setCompleteError("");
     setCompleteMessage("");
@@ -961,6 +994,7 @@ export function AgentSubmitVotesPage() {
       }
       await refreshCounting(assignment.id);
     } finally {
+      completingRef.current = false;
       setCompleting(false);
     }
   }
@@ -970,12 +1004,14 @@ export function AgentSubmitVotesPage() {
     const parsed = parseCumulativeVotes(correctedVotes, language);
     if (!parsed.ok) {
       setCorrectFieldError(parsed.message);
+      setCorrectInvalid("votes");
       setCorrectStep("form");
       return;
     }
     const reason = correctReason.trim();
     if (reason.length < 3) {
       setCorrectFieldError(text.reasonShort);
+      setCorrectInvalid("reason");
       setCorrectStep("form");
       return;
     }
@@ -986,6 +1022,7 @@ export function AgentSubmitVotesPage() {
     const capMessage = stationVoteCap(projected, counting.registeredVoters, language);
     if (capMessage) {
       setCorrectFieldError(capMessage);
+      setCorrectInvalid("votes");
       setCorrectStep("form");
       return;
     }
@@ -1214,6 +1251,8 @@ export function AgentSubmitVotesPage() {
           <label className="agent-vote-field agent-vote-field-sm">
             <span>{text.correctedTotalLabel}</span>
             <input
+              ref={correctedVotesRef}
+              id="corrected-votes"
               inputMode="numeric"
               pattern="[0-9]*"
               dir="ltr"
@@ -1221,22 +1260,30 @@ export function AgentSubmitVotesPage() {
               onChange={(event) => {
                 setCorrectedVotes(event.target.value.replace(/[^\d]/g, ""));
                 setCorrectFieldError("");
+                setCorrectInvalid("");
               }}
-              aria-invalid={Boolean(correctFieldError)}
+              aria-invalid={correctInvalid === "votes"}
+              aria-describedby={correctInvalid === "votes" ? "correct-votes-error" : undefined}
             />
+            {correctInvalid === "votes" && correctFieldError ? <p id="correct-votes-error" className="agent-error" role="alert">{correctFieldError}</p> : null}
           </label>
           <label className="agent-station-select">
             <span>{text.reasonForCorrection}</span>
             <textarea
+              ref={correctReasonRef}
+              id="correct-reason"
               rows={3}
               value={correctReason}
               onChange={(event) => {
                 setCorrectReason(event.target.value);
                 setCorrectFieldError("");
+                setCorrectInvalid("");
               }}
+              aria-invalid={correctInvalid === "reason"}
+              aria-describedby={correctInvalid === "reason" ? "correct-reason-error" : undefined}
             />
           </label>
-          {correctFieldError ? <p className="agent-error" role="alert">{correctFieldError}</p> : null}
+          {correctInvalid === "reason" && correctFieldError ? <p id="correct-reason-error" className="agent-error" role="alert">{correctFieldError}</p> : null}
           {correctError ? <p className="agent-error" role="alert">{correctError}</p> : null}
           <div className="agent-inline-actions">
             <button
@@ -1247,6 +1294,7 @@ export function AgentSubmitVotesPage() {
                 setCorrectedVotes("");
                 setCorrectReason("");
                 setCorrectFieldError("");
+                setCorrectInvalid("");
               }}
             >
               {text.cancel}
@@ -1441,6 +1489,8 @@ export function AgentSubmitVotesPage() {
                               autoComplete="off"
                               dir="ltr"
                               aria-label={fill(text.newVotesFor, { name: row.displayName })}
+                              aria-invalid={Boolean(fieldError)}
+                              aria-describedby={fieldError ? "new-votes-error" : undefined}
                               value={raw}
                               disabled={submitting || Boolean(error)}
                               onChange={(event) => {
@@ -1482,7 +1532,7 @@ export function AgentSubmitVotesPage() {
                     type="button"
                     className="button secondary agent-finalize-btn"
                     onClick={openCompleteDialog}
-                    disabled={step === "review" || submitting || completing || Boolean(error)}
+                    disabled={step === "review" || submitting || Boolean(error)}
                   >
                     {text.markComplete}
                   </button>
@@ -1523,7 +1573,7 @@ export function AgentSubmitVotesPage() {
           {step === "review" && canEnterVotes && parsedAdditions.ok ? (
             <div className="agent-review-layer" role="dialog" aria-modal="true" aria-labelledby="review-votes-title">
               <button type="button" className="agent-review-scrim" aria-label={text.backToEntry} onClick={() => { if (!submitting) setStep("form"); }} />
-              <div className="agent-review-dialog">
+              <div ref={reviewDialogRef} className="agent-review-dialog">
                 <h2 id="review-votes-title">{text.reviewNew}</h2>
                 <p>{text.reviewHelp}</p>
                 <ul className="agent-review-cards">
@@ -1552,8 +1602,8 @@ export function AgentSubmitVotesPage() {
           ) : null}
           {completeOpen && finalReview ? (
             <div className="agent-complete-modal-layer" role="dialog" aria-modal="true" aria-labelledby="agent-complete-title">
-              <button type="button" className="agent-complete-modal-scrim" aria-label={text.closeDialog} onClick={() => setCompleteOpen(false)} />
-              <div className="agent-complete-modal is-wide">
+              <button type="button" className="agent-complete-modal-scrim" aria-label={text.closeDialog} onClick={() => { if (!completing) setCompleteOpen(false); }} />
+              <div ref={completeDialogRef} className="agent-complete-modal is-wide">
                 <h2 id="agent-complete-title">{text.reviewFinal}</h2>
                 <p className="agent-complete-warning">{text.completeWarning} {text.latestTotals}</p>
                 <dl className="agent-preview-facts">

@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { reportingCoverageLabel } from "../../results/reportingCoverage";
 import { PAKISTAN_MAP_VIEW, PAKISTAN_REGIONS, regionIdForName } from "./pakistanMap";
 
@@ -65,6 +65,7 @@ export function GeographicReporting({
 }) {
   const [view, setView] = useState<"map" | "table">("map");
   const [selected, setSelected] = useState<string | null>(null);
+  const [liveSummary, setLiveSummary] = useState("");
   const labelFor = (name: string) => {
     const id = regionIdForName(name);
     if (language === "UR" && id && REGION_UR[id]) return REGION_UR[id];
@@ -80,6 +81,21 @@ export function GeographicReporting({
       : text.selectProvince;
   const summaryReported = selectedReport?.reported ?? 0;
   const summaryTotal = selectedReport?.total ?? 0;
+  const unavailable = language === "UR" ? "دستیاب نہیں" : "N/A";
+  const summaryDetail = selected
+    ? `${selectedReport ? percentLabel(selectedReport.reported, selectedReport.total, unavailable) : unavailable} · ${
+        selectedReport && selectedReport.total > 0
+          ? `${formatCount(summaryReported)} ${text.reportedOf} ${formatCount(summaryTotal)} ${text.stationsWord}`
+          : text.noStations
+      }`
+    : "";
+  useEffect(() => {
+    if (!selected) {
+      setLiveSummary("");
+      return;
+    }
+    setLiveSummary(summaryDetail ? `${summaryName} ${summaryDetail}` : summaryName);
+  }, [selected, selectedReport?.name, language]);
 
   function choose(key: string) {
     setSelected(key);
@@ -136,18 +152,11 @@ export function GeographicReporting({
                 onKeyDown={(event) => onRegionKey(event, "islamabad")}
               />
             </svg>
-            <p className="party-geo-summary" aria-live="polite">
+            <p className="party-geo-summary">
               <strong>{summaryName}</strong>
-              {selected ? (
-                <span>
-                  {selectedReport ? percentLabel(selectedReport.reported, selectedReport.total, language === "UR" ? "دستیاب نہیں" : "N/A") : (language === "UR" ? "دستیاب نہیں" : "N/A")}
-                  {" · "}
-                  {selectedReport && selectedReport.total > 0
-                    ? `${formatCount(summaryReported)} ${text.reportedOf} ${formatCount(summaryTotal)} ${text.stationsWord}`
-                    : text.noStations}
-                </span>
-              ) : null}
+              {selected ? <span>{summaryDetail}</span> : null}
             </p>
+            <p className="sr-only" aria-live="polite">{liveSummary}</p>
           </div>
           {reports.length === 0 ? <p>{text.noProvince}</p> : (
             <ul className="party-geo-list">

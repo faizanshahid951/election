@@ -139,6 +139,7 @@ export function PartyHalqaMarginChart({
   const hasChartData = items.length > 0;
   const [entering, setEntering] = useState(() => hasChartData && !chartEntrancePlayed && !reduceMotion);
   const [activeId, setActiveId] = useState("");
+  const [liveSummary, setLiveSummary] = useState("");
   const [tip, setTip] = useState<{ contestId: string; left: number; top: number } | null>(null);
   const chartRef = useRef<HTMLElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -151,6 +152,15 @@ export function PartyHalqaMarginChart({
     if (activeId && !items.some((item) => item.row.contestId === activeId)) setActiveId("");
     if (tip && !items.some((item) => item.row.contestId === tip.contestId)) setTip(null);
   }, [items, activeId, tip]);
+
+  useEffect(() => {
+    if (!activeId) {
+      setLiveSummary("");
+      return;
+    }
+    const item = items.find((row) => row.row.contestId === activeId);
+    setLiveSummary(item ? summaryLabel(item.row, item.kind, text) : "");
+  }, [activeId]);
 
   useEffect(() => {
     const media = window.matchMedia("(max-width: 720px)");
@@ -286,9 +296,10 @@ export function PartyHalqaMarginChart({
           </div>
         </div>
       </div>
-      <p className="party-margin-chart-summary" aria-live="polite">
+      <p className="party-margin-chart-summary">
         {summaryItem ? summaryLabel(summaryItem.row, summaryItem.kind, text) : "\u00a0"}
       </p>
+      <p className="sr-only" aria-live="polite">{liveSummary}</p>
       {tipItem && tip ? (
         <div className="party-margin-chart-tip" style={{ left: tip.left, top: tip.top }} role="tooltip">
           <strong>{tipItem.row.code}</strong>

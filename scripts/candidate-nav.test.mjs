@@ -77,7 +77,8 @@ assert.ok(roleHome.includes('CANDIDATE: "/candidate/dashboard"'));
 assert.ok(candidateShell.includes('import { HeaderBrand } from "../../shared/components/HeaderBrand";'));
 assert.ok(candidateShell.includes("const role = user.role as Role;"));
 assert.ok(candidateShell.includes("<HeaderBrand to={ROLE_HOME[role]} />"), "candidate header should link to the Candidate home route");
-assert.match(headerBrand, /<Link [^>]*to=\{to\} aria-label="Election Command home">/);
+assert.match(headerBrand, /<Link [^>]*to=\{to\} aria-label=\{sharedText\(language\)\.electionCommandHome\}>/);
+assert.ok(headerBrand.includes("useLanguage"));
 assert.ok(headerBrand.includes("<strong>Election Command</strong>"));
 
 const stationsUi = readFileSync(join(root, "src/features/registry/StationWorkspace.tsx"), "utf8");

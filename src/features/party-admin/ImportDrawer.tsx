@@ -1,7 +1,8 @@
-import { FormEvent, ReactNode, useState } from "react";
+import { FormEvent, ReactNode, useRef, useState } from "react";
 import { useShell } from "../../app/layout/AppShell";
 import { importText } from "./importLabels";
 import type { Language } from "../../shared/language/language";
+import { useDialogFocus } from "../../shared/a11y/useDialogFocus";
 
 export function importPreviewLabel(file: File | null, busy: boolean, language: Language = "EN") {
   const text = importText(language);
@@ -40,10 +41,12 @@ export function ImportDrawer({
 }) {
   const { language } = useShell();
   const text = importText(language);
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogFocus({ containerRef: dialogRef, onClose, canClose: !busy });
   return (
     <div className="agent-drawer-layer">
       <button type="button" className="agent-drawer-scrim" aria-label={closeLabel} onClick={onClose} />
-      <aside className="agent-drawer import-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <aside ref={dialogRef} className="agent-drawer import-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="agent-drawer-head">
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="button secondary" onClick={onClose}>{text.close}</button>

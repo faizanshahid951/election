@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../shared/api/api";
 import { ImportDrawer, ImportFileSection, importPreviewLabel } from "./ImportDrawer";
@@ -9,6 +9,7 @@ import { ballotText } from "./ballotLabels";
 import { fill } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";
 import type { Language } from "../../shared/language/language";
+import { useDialogFocus } from "../../shared/a11y/useDialogFocus";
 
 type Mode = "list" | "create" | "edit" | "import";
 type Affiliation = "OWN_PARTY" | "OPPOSING_PARTY" | "INDEPENDENT";
@@ -304,19 +305,6 @@ function BallotList({
     setPendingRemove(null);
     navigate(listPath);
   }, [listPath, navigate]);
-
-  useEffect(() => {
-    const open = mode !== "list" || publishOpen || Boolean(pendingRemove);
-    if (!open) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      if (pendingRemove) setPendingRemove(null);
-      else if (publishOpen) setPublishOpen(false);
-      else closeDrawer();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [closeDrawer, mode, pendingRemove, publishOpen]);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -683,7 +671,7 @@ function BallotList({
         />
       ) : null}
       {pendingRemove ? (
-        <Drawer title={text.removeTitle} closeLabel={text.closeRemove} onClose={() => setPendingRemove(null)} language={language}>
+        <Drawer title={text.removeTitle} closeLabel={text.closeRemove} onClose={() => setPendingRemove(null)} canClose={!busy} language={language}>
           <div className="ballot-drawer-body">
             {rosterStatus === "PUBLISHED" ? (
               <p>{text.liveUpdate}</p>
@@ -749,23 +737,30 @@ function Drawer({
   title,
   closeLabel,
   onClose,
+  canClose = true,
   children,
   language = "EN",
 }: {
   title: string;
   closeLabel: string;
   onClose: () => void;
+  canClose?: boolean;
   children: ReactNode;
   language?: Language;
 }) {
   const text = ballotText(language);
+  const dialogRef = useRef<HTMLElement>(null);
+  const close = () => {
+    if (canClose) onClose();
+  };
+  useDialogFocus({ containerRef: dialogRef, onClose: close, canClose });
   return (
     <div className="agent-drawer-layer">
-      <button type="button" className="agent-drawer-scrim" aria-label={closeLabel} onClick={onClose} />
-      <aside className="agent-drawer ballot-drawer" role="dialog" aria-modal="true" aria-labelledby="ballot-drawer-title" dir={pageDir(language)}>
+      <button type="button" className="agent-drawer-scrim" aria-label={closeLabel} onClick={close} />
+      <aside ref={dialogRef} className="agent-drawer ballot-drawer" role="dialog" aria-modal="true" aria-labelledby="ballot-drawer-title" dir={pageDir(language)}>
         <header className="agent-drawer-head">
           <h2 id="ballot-drawer-title">{title}</h2>
-          <button type="button" className="button secondary" onClick={onClose}>
+          <button type="button" className="button secondary" onClick={close} disabled={!canClose}>
             {text.close}
           </button>
         </header>
@@ -918,7 +913,7 @@ function ContestantForm({
   }
 
   return (
-    <Drawer title={editing ? text.editTitle : text.addTitle} closeLabel={editing ? text.closeEdit : text.closeAdd} onClose={onClose} language={language}>
+    <Drawer title={editing ? text.editTitle : text.addTitle} closeLabel={editing ? text.closeEdit : text.closeAdd} onClose={onClose} canClose={!submitting} language={language}>
       <form className="agent-drawer-form ballot-form" onSubmit={submit} noValidate>
         {editing && !contestant ? <p>{text.loadingContestant}</p> : null}
         {!editing && !contestId ? <p>{text.chooseFirst}</p> : null}
@@ -1074,7 +1069,7 @@ function PublishDrawer({
   }
 
   return (
-    <Drawer title={text.publish} closeLabel={text.closePublish} onClose={onClose} language={language}>
+    <Drawer title={text.publish} closeLabel={text.closePublish} onClose={onClose} canClose={!busy} language={language}>
       <div className="ballot-drawer-body">
         <p>{text.agentsAfter}</p>
         {review.issues.length ? (

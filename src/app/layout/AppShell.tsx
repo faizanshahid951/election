@@ -13,6 +13,7 @@ import { LanguageToggle } from "../../shared/components/LanguageToggle";
 import { ThemeToggle } from "../../shared/components/ThemeToggle";
 import { BrandLogo } from "../../shared/components/BrandLogo";
 import { HeaderBrand } from "../../shared/components/HeaderBrand";
+import { SkipLink } from "../../shared/components/SkipLink";
 import { useLanguage } from "../providers/LanguageContext";
 import type { Language } from "../../shared/language/language";
 import { sharedText } from "../../shared/language/sharedLabels";
@@ -65,7 +66,7 @@ function ShellProvider({ value, children }: { value: ShellContext; children: Rea
 export function AppShell() {
   const { user, signOut } = useAuth();
   const location = useLocation();
-  const { drawerOpen, collapsed, expanded, menuRef, closeDrawer, toggleSidebar } = useAppSidebar(location.pathname);
+  const { drawerOpen, collapsed, expanded, mobile, menuRef, closeDrawer, toggleSidebar } = useAppSidebar(location.pathname);
   const { language } = useLanguage();
   const [toast, setToast] = useState("");
   const [live, setLive] = useState<Record<string, unknown> | null>(null);
@@ -171,6 +172,7 @@ export function AppShell() {
     return (
       <ShellProvider value={shellValue}>
         <div className="agent-submit-shell">
+          <SkipLink />
           <header className="topbar agent-submit-topbar">
             <div className="topbar-left">
               <HeaderBrand to={ROLE_HOME[user.role]} />
@@ -179,7 +181,7 @@ export function AppShell() {
               <ConnectionStatus state={link} language={language} />
               <LanguageToggle />
               <ThemeToggle language={language} />
-              <Link className="profile-button" to={profilePath(user.role)} title={sharedText(language).openProfile}>
+              <Link className="profile-button" to={profilePath(user.role)} title={sharedText(language).openProfile} aria-label={sharedText(language).openProfile}>
                 <span className="avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
                 <span className="profile-copy">
                   <strong>{user.fullName}</strong>
@@ -199,7 +201,7 @@ export function AppShell() {
               </button>
             </div>
           </header>
-          <main className="agent-submit-main">
+          <main id="main-content" className="agent-submit-main" tabIndex={-1}>
             <Outlet context={shellValue} />
           </main>
           {toast && (
@@ -218,7 +220,8 @@ export function AppShell() {
   return (
     <ShellProvider value={shellValue}>
     <div className={`app ${collapsed ? "is-collapsed" : ""} ${language === "UR" ? "urdu-mode" : ""}`}>
-      <aside id="app-sidebar" className={`sidebar ${drawerOpen ? "mobile-open" : ""}`}>
+      <SkipLink />
+      <aside id="app-sidebar" className={`sidebar ${drawerOpen ? "mobile-open" : ""}`} inert={mobile && !drawerOpen ? true : undefined}>
         <div className="sidebar-mobile-bar">
           <button className="icon-button sidebar-close" onClick={closeDrawer} aria-label={sharedText(language).closeNavigation}>
             <Icon name="close" />
@@ -304,7 +307,7 @@ export function AppShell() {
             </button>
           </div>
         </header>
-        <main>
+        <main id="main-content" tabIndex={-1}>
           <Outlet context={shellValue} />
         </main>
       </div>

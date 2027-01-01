@@ -1,10 +1,11 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../../shared/api/api";
 import { EmptyState } from "../../shared/components/ui";
 import { useShell } from "../../app/layout/AppShell";
 import { sharedText } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";
 import { catalogText } from "./catalogLabels";
+import { useDialogFocus } from "../../shared/a11y/useDialogFocus";
 
 type CategoryRow = { id: string; code: string; name: string; description?: string | null; electionCount: number };
 type AssemblyRow = { id: string; code: string; name: string; description?: string | null; electionCount: number; constituencyCount: number };
@@ -159,14 +160,8 @@ function CatalogDrawer({
   const [busy, setBusy] = useState(false);
   const title = draft.row ? copy.editTitle : copy.createTitle;
   const titleId = "catalog-drawer-title";
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogFocus({ containerRef: dialogRef, onClose, canClose: !busy });
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -196,7 +191,7 @@ function CatalogDrawer({
   return (
     <div className="agent-drawer-layer">
       <button type="button" className="agent-drawer-scrim" aria-label={shared.close} onClick={onClose} disabled={busy} />
-      <aside className="agent-drawer catalog-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} dir={pageDir(language)}>
+      <aside ref={dialogRef} className="agent-drawer catalog-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} dir={pageDir(language)}>
         <header className="agent-drawer-head">
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="button secondary" onClick={onClose} disabled={busy}>

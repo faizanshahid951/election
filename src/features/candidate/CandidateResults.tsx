@@ -8,6 +8,7 @@ import { standingDisplayLabel } from "../results/standingLabels";
 import { useShell } from "../../app/layout/AppShell";
 import { pageDir } from "../../shared/language/uiText";
 import { fill } from "../../shared/language/sharedLabels";
+import { useDialogFocus } from "../../shared/a11y/useDialogFocus";
 import {
   candidateAffiliation,
   candidateCountingBadge,
@@ -143,6 +144,14 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
   const [reloadKey, setReloadKey] = useState(0);
   const [evidenceUrl, setEvidenceUrl] = useState<string | null>(null);
   const [evidenceError, setEvidenceError] = useState("");
+  const [evidenceReady, setEvidenceReady] = useState(false);
+  const evidenceViewerRef = useRef<HTMLDivElement>(null);
+  const closeEvidence = () => {
+    if (evidenceUrl) URL.revokeObjectURL(evidenceUrl);
+    setEvidenceUrl(null);
+    setEvidenceReady(false);
+  };
+  useDialogFocus({ open: Boolean(evidenceUrl), containerRef: evidenceViewerRef, onClose: closeEvidence });
 
   const epoch = useRef(0);
   useEffect(() => {
@@ -282,6 +291,7 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
       if (!res.ok) throw new Error(text.form45OpenFailed);
       const blob = await res.blob();
       if (evidenceUrl) URL.revokeObjectURL(evidenceUrl);
+      setEvidenceReady(false);
       setEvidenceUrl(URL.createObjectURL(blob));
     } catch (err) {
       setEvidenceError(err instanceof Error ? err.message : text.form45OpenFailed);
@@ -523,21 +533,27 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
               </div>
             ) : null}
             {evidenceUrl ? (
-              <div className="role-results-viewer" role="dialog" aria-label={text.form45Evidence}>
+              <div ref={evidenceViewerRef} className="role-results-viewer" role="dialog" aria-modal="true" aria-label={text.form45Evidence}>
                 <div className="role-results-viewer-bar">
                   <strong>{text.form45}</strong>
                   <button
                     type="button"
                     className="button secondary"
-                    onClick={() => {
-                      URL.revokeObjectURL(evidenceUrl);
-                      setEvidenceUrl(null);
-                    }}
+                    onClick={closeEvidence}
                   >
                     {text.close}
                   </button>
                 </div>
-                <img src={evidenceUrl} alt={text.form45} />
+                {!evidenceReady ? <p className="cand-results-status" role="status">{text.loading}</p> : null}
+                <img
+                  src={evidenceUrl}
+                  alt={text.form45}
+                  onLoad={() => setEvidenceReady(true)}
+                  onError={() => {
+                    closeEvidence();
+                    setEvidenceError(text.form45OpenFailed);
+                  }}
+                />
               </div>
             ) : null}
           </article>

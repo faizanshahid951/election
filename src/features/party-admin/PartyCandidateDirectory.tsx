@@ -9,6 +9,7 @@ import { useShell } from "../../app/layout/AppShell";
 import { candidateText } from "./candidateLabels";
 import { fill } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";
+import { useDialogFocus } from "../../shared/a11y/useDialogFocus";
 import type { Language } from "../../shared/language/language";
 
 type PartyCandidate = {
@@ -253,6 +254,11 @@ export function PartyCandidateDirectory({
   const [agentsError, setAgentsError] = useState("");
   const [agentsLoading, setAgentsLoading] = useState(false);
   const routeSelection = useRef(selectedId);
+  const addDrawerRef = useRef<HTMLElement>(null);
+  const editDrawerRef = useRef<HTMLElement>(null);
+  const detailDrawerRef = useRef<HTMLElement>(null);
+  const [addingBusy, setAddingBusy] = useState(false);
+  const [editingBusy, setEditingBusy] = useState(false);
 
   useEffect(() => {
     const memory = savedDirectory.current;
@@ -346,24 +352,9 @@ export function PartyCandidateDirectory({
     setSelected(null);
     if (selectedId) navigate("/party-admin/candidates");
   }, [navigate, selectedId]);
-
-  useEffect(() => {
-    if (!adding && !editing && !detailOpen) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      if (adding) {
-        setAdding(false);
-        return;
-      }
-      if (editing) {
-        setEditing(null);
-        return;
-      }
-      closeDetails();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [adding, closeDetails, detailOpen, editing]);
+  useDialogFocus({ open: adding, containerRef: addDrawerRef, onClose: () => setAdding(false), canClose: !addingBusy });
+  useDialogFocus({ open: Boolean(editing), containerRef: editDrawerRef, onClose: () => setEditing(null), canClose: !editingBusy });
+  useDialogFocus({ open: detailOpen && !adding && !editing, containerRef: detailDrawerRef, onClose: closeDetails });
 
   const elections = useMemo(() => {
     const map = new Map<string, string>();
@@ -652,16 +643,17 @@ export function PartyCandidateDirectory({
 
       {adding ? (
         <div className="agent-drawer-layer">
-          <button type="button" className="agent-drawer-scrim" aria-label={text.closeAdd} onClick={() => setAdding(false)} />
-          <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-candidate-title">
+          <button type="button" className="agent-drawer-scrim" aria-label={text.closeAdd} onClick={() => { if (!addingBusy) setAdding(false); }} />
+          <aside ref={addDrawerRef} className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-candidate-title">
             <header className="agent-drawer-head">
               <h2 id="add-candidate-title">{text.add}</h2>
-              <button type="button" className="button secondary" onClick={() => setAdding(false)}>
+              <button type="button" className="button secondary" onClick={() => setAdding(false)} disabled={addingBusy}>
                 {text.close}
               </button>
             </header>
             <AddCandidateForm
               notify={notify}
+              onBusyChange={setAddingBusy}
               onCreated={() => {
                 setAdding(false);
                 void load();
@@ -673,17 +665,18 @@ export function PartyCandidateDirectory({
 
       {editing ? (
         <div className="agent-drawer-layer">
-          <button type="button" className="agent-drawer-scrim" aria-label={text.closeEdit} onClick={() => setEditing(null)} />
-          <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-candidate-title">
+          <button type="button" className="agent-drawer-scrim" aria-label={text.closeEdit} onClick={() => { if (!editingBusy) setEditing(null); }} />
+          <aside ref={editDrawerRef} className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-candidate-title">
             <header className="agent-drawer-head">
               <h2 id="edit-candidate-title">{text.edit}</h2>
-              <button type="button" className="button secondary" onClick={() => setEditing(null)}>
+              <button type="button" className="button secondary" onClick={() => setEditing(null)} disabled={editingBusy}>
                 {text.close}
               </button>
             </header>
             <AddCandidateForm
               notify={notify}
               candidate={editTarget(editing)}
+              onBusyChange={setEditingBusy}
               onCreated={() => {
                 setEditing(null);
                 void load();
@@ -696,7 +689,7 @@ export function PartyCandidateDirectory({
       {detailOpen && !adding && !editing ? (
         <div className="agent-drawer-layer">
           <button type="button" className="agent-drawer-scrim" aria-label={text.closeDetails} onClick={closeDetails} />
-          <aside className="agent-drawer candidate-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="candidate-detail-title">
+          <aside ref={detailDrawerRef} className="agent-drawer candidate-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="candidate-detail-title">
             <header className="agent-drawer-head">
               <h2 id="candidate-detail-title">{selected?.user.fullName || text.candidate}</h2>
               <button type="button" className="button secondary" onClick={closeDetails}>

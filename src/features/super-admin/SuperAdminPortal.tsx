@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
@@ -9,6 +9,7 @@ import type { Language } from "../../shared/language/language";
 import { AddPartyForm } from "./AddPartyForm";
 import { BulkImportButton } from "../imports/BulkImportDialog";
 import { partyText } from "./partyLabels";
+import { useDialogFocus } from "../../shared/a11y/useDialogFocus";
 
 type PartyAdminUser = {
   id: string;
@@ -70,6 +71,8 @@ export function SuperAdminPortal({
   const [resendId, setResendId] = useState<string | null>(null);
   const [addingAdmin, setAddingAdmin] = useState(false);
   const [editingParty, setEditingParty] = useState(false);
+  const [addingBusy, setAddingBusy] = useState(false);
+  const [editingBusy, setEditingBusy] = useState(false);
   const [adminName, setAdminName] = useState("");
   const [adminEmail, setAdminEmail] = useState("");
   const [adminPhone, setAdminPhone] = useState("");
@@ -107,6 +110,9 @@ export function SuperAdminPortal({
 
   const adding = mode === "create-party";
   const detailRequested = !adding && Boolean(selectedPartyId || selectedUserId);
+  const addDrawerRef = useRef<HTMLElement>(null);
+  const detailDrawerRef = useRef<HTMLElement>(null);
+  const editDrawerRef = useRef<HTMLElement>(null);
   const drawerParty = useMemo(() => {
     if (!detailRequested) return null;
     if (selectedPartyId) return parties.find((party) => party.id === selectedPartyId) || null;
@@ -123,20 +129,9 @@ export function SuperAdminPortal({
     navigate("/super-admin/parties");
     setDeleteError("");
   }, [navigate]);
-
-  useEffect(() => {
-    if (!adding && !detailRequested && !editingParty) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      if (editingParty) {
-        setEditingParty(false);
-        return;
-      }
-      closeDrawer();
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [adding, closeDrawer, detailRequested, editingParty]);
+  useDialogFocus({ open: adding, containerRef: addDrawerRef, onClose: closeDrawer, canClose: !addingBusy });
+  useDialogFocus({ open: detailRequested && !editingParty, containerRef: detailDrawerRef, onClose: closeDrawer });
+  useDialogFocus({ open: editingParty, containerRef: editDrawerRef, onClose: () => setEditingParty(false), canClose: !editingBusy });
 
   const filteredParties = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -390,16 +385,17 @@ export function SuperAdminPortal({
 
       {adding ? (
         <div className="agent-drawer-layer">
-          <button type="button" className="agent-drawer-scrim" aria-label={text.closeAdd} onClick={closeDrawer} />
-          <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-party-title" dir={pageDir(language)}>
+          <button type="button" className="agent-drawer-scrim" aria-label={text.closeAdd} onClick={() => { if (!addingBusy) closeDrawer(); }} />
+          <aside ref={addDrawerRef} className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-party-title" dir={pageDir(language)}>
             <header className="agent-drawer-head">
               <h2 id="add-party-title">{text.addPartyTitle}</h2>
-              <button type="button" className="button secondary" onClick={closeDrawer}>
+              <button type="button" className="button secondary" onClick={closeDrawer} disabled={addingBusy}>
                 {shared.close}
               </button>
             </header>
             <AddPartyForm
               notify={notify}
+              onBusyChange={setAddingBusy}
               onCreated={() => {
                 closeDrawer();
                 void fetchData();
@@ -412,7 +408,7 @@ export function SuperAdminPortal({
       {detailRequested ? (
         <div className="agent-drawer-layer">
           <button type="button" className="agent-drawer-scrim" aria-label={text.closeDetails} onClick={closeDrawer} />
-          <aside className="agent-drawer party-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="party-detail-title" dir={pageDir(language)}>
+          <aside ref={detailDrawerRef} className="agent-drawer party-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="party-detail-title" dir={pageDir(language)}>
             <header className="agent-drawer-head">
               <h2 id="party-detail-title">{drawerParty?.name || text.party}</h2>
               <button type="button" className="button secondary" onClick={closeDrawer}>
@@ -534,11 +530,11 @@ export function SuperAdminPortal({
 
       {editingParty && drawerParty ? (
         <div className="agent-drawer-layer">
-          <button type="button" className="agent-drawer-scrim" aria-label={text.closeEdit} onClick={() => setEditingParty(false)} />
-          <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-party-title" dir={pageDir(language)}>
+          <button type="button" className="agent-drawer-scrim" aria-label={text.closeEdit} onClick={() => { if (!editingBusy) setEditingParty(false); }} />
+          <aside ref={editDrawerRef} className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-party-title" dir={pageDir(language)}>
             <header className="agent-drawer-head">
               <h2 id="edit-party-title">{text.editParty}</h2>
-              <button type="button" className="button secondary" onClick={() => setEditingParty(false)}>
+              <button type="button" className="button secondary" onClick={() => setEditingParty(false)} disabled={editingBusy}>
                 {shared.close}
               </button>
             </header>
@@ -546,6 +542,7 @@ export function SuperAdminPortal({
               key={drawerParty.id}
               party={drawerParty}
               notify={notify}
+              onBusyChange={setEditingBusy}
               onCreated={() => {
                 setEditingParty(false);
                 void fetchData();

@@ -14,10 +14,12 @@ export function AddAgentForm({
   notify,
   variant = "page",
   onCreated,
+  onBusyChange,
 }: {
   notify: (msg: string) => void;
   variant?: "page" | "drawer";
   onCreated?: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const user = authStorage.getUser();
   const selection = useCandidateContest();
@@ -35,7 +37,12 @@ export function AddAgentForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState("");
+  const [invalidField, setInvalidField] = useState("");
   const [success, setSuccess] = useState<{ username: string; status: string; message: string } | null>(null);
+
+  useEffect(() => {
+    onBusyChange?.(submitting);
+  }, [onBusyChange, submitting]);
 
   useEffect(() => {
     if (!selection?.ready) return;
@@ -73,22 +80,26 @@ export function AddAgentForm({
   }, [contestId, selection?.ready]);
 
   function validate() {
-    if (!fullName.trim()) return text.nameRequired;
-    if (!email.trim()) return text.emailRequired;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return text.emailInvalid;
+    if (!fullName.trim()) return { field: "fullName", message: text.nameRequired };
+    if (!email.trim()) return { field: "email", message: text.emailRequired };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return { field: "email", message: text.emailInvalid };
     const phoneProblem = agentPhoneError(phone);
-    if (phoneProblem) return agentPhoneMessage(phoneProblem, language);
-    if (!pollingStationId) return text.selectStation;
-    return "";
+    if (phoneProblem) return { field: "phone", message: agentPhoneMessage(phoneProblem, language) };
+    if (!pollingStationId) return { field: "station", message: text.selectStation };
+    return null;
   }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const problem = validate();
-    setFieldError(problem);
+    setFieldError(problem?.message || "");
+    setInvalidField(problem?.field || "");
     setError("");
     setSuccess(null);
-    if (problem) return;
+    if (problem) {
+      document.getElementById(`agent-${problem.field}`)?.focus();
+      return;
+    }
     try {
       setSubmitting(true);
       const res = await api.post("/agents", {
@@ -121,16 +132,16 @@ export function AddAgentForm({
     <>
       <label>
         <span>{text.fullName}</span>
-        <input required value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
+        <input id="agent-fullName" required value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" aria-invalid={invalidField === "fullName"} aria-describedby={invalidField === "fullName" ? "agent-form-error" : undefined} />
       </label>
       <label>
         <span>{text.email}</span>
-        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" dir="ltr" />
+        <input id="agent-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" dir="ltr" aria-invalid={invalidField === "email"} aria-describedby={invalidField === "email" ? "agent-form-error" : undefined} />
       </label>
       <label>
         <span>{text.phone}</span>
-        <input type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" placeholder="03XX XXXXXXX" inputMode="tel" dir="ltr" />
-        <small className="agent-phone-hint">{text.phoneHint}</small>
+        <input id="agent-phone" type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" placeholder="03XX XXXXXXX" inputMode="tel" dir="ltr" aria-invalid={invalidField === "phone"} aria-describedby={invalidField === "phone" ? "agent-form-error" : "agent-phone-hint"} />
+        <small id="agent-phone-hint" className="agent-phone-hint">{text.phoneHint}</small>
       </label>
       <label>
         <span>{text.constituencyHalqa}</span>
@@ -152,10 +163,13 @@ export function AddAgentForm({
       <label>
         <span>{text.pollingStation}</span>
         <select
+          id="agent-station"
           required
           value={pollingStationId}
           onChange={(e) => setPollingStationId(e.target.value)}
           disabled={loadingStations || !stations.length}
+          aria-invalid={invalidField === "station"}
+          aria-describedby={invalidField === "station" ? "agent-form-error" : undefined}
         >
           <option value="">{loadingStations ? text.loadingStations : text.selectStationOption}</option>
           {stations.map((row) => (
@@ -165,7 +179,7 @@ export function AddAgentForm({
           ))}
         </select>
       </label>
-      {fieldError ? <p className="form-note" role="alert">{fieldError}</p> : null}
+      {fieldError ? <p id="agent-form-error" className="form-note" role="alert">{fieldError}</p> : null}
       {error || (!contestId && selection?.ready) ? <p className="form-note" role="alert">{error || text.noContest}</p> : null}
       {success && variant === "page" ? (
         <p className="form-note" role="status">

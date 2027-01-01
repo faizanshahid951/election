@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { watchContests } from "../../shared/live/liveResults";
 import { Link } from "react-router-dom";
 import { AddStationForm } from "./AddStationForm";
@@ -14,6 +14,7 @@ import { stationText } from "./stationLabels";
 import { fill, provinceLabel } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";
 import type { Language } from "../../shared/language/language";
+import { useDialogFocus } from "../../shared/a11y/useDialogFocus";
 type Context = StationContestOption & { contestTitle: string };
 type Agent = { id: string; fullName: string; email: string };
 type Link = { id: string; userId: string; user: Agent };
@@ -742,14 +743,6 @@ function StationPanel({
     setTokens([]);
   }
   const superStationDrawer = role === "SUPER_ADMIN" && (mode === "station" || (mode === "details" && !!station));
-  useEffect(() => {
-    if (!superStationDrawer) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape" && !busy) open("");
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [superStationDrawer, busy]);
   async function run(action: () => Promise<void>) {
     setBusy(true);
     setError("");
@@ -1512,13 +1505,15 @@ function SuperStationDrawer({
   const fields = stationFields(language);
   const details = mode === "details" && station;
   const title = details ? `${station.stationNumber} · ${station.name}` : station ? text.edit : text.add;
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogFocus({ containerRef: dialogRef, onClose, canClose: !busy });
   return (
     <div className="agent-drawer-layer">
-      <button type="button" className="agent-drawer-scrim" aria-label={text.close} onClick={onClose} />
-      <aside className="agent-drawer sa-station-drawer" role="dialog" aria-modal="true" aria-labelledby="sa-station-drawer-title" dir={pageDir(language)}>
+      <button type="button" className="agent-drawer-scrim" aria-label={text.close} onClick={() => { if (!busy) onClose(); }} />
+      <aside ref={dialogRef} className="agent-drawer sa-station-drawer" role="dialog" aria-modal="true" aria-labelledby="sa-station-drawer-title" dir={pageDir(language)}>
         <header className="agent-drawer-head">
           <h2 id="sa-station-drawer-title">{title}</h2>
-          <button type="button" className="button secondary" onClick={onClose}>
+          <button type="button" className="button secondary" onClick={onClose} disabled={busy}>
             {text.close}
           </button>
         </header>

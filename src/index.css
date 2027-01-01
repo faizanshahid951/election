@@ -122,10 +122,53 @@
     cursor: pointer;
   }
   button:focus-visible,
-  input:focus-visible {
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  a:focus-visible,
+  [tabindex]:focus-visible {
     outline: 3px solid rgba(22, 136, 220, 0.3);
     outline-offset: 2px;
   }
+}
+
+.skip-link {
+  position: absolute;
+  inset-inline-start: 12px;
+  top: 12px;
+  z-index: 200;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #fff;
+  color: #17313b;
+  font-weight: 650;
+  text-decoration: none;
+  box-shadow: 0 8px 24px rgba(13, 39, 50, 0.16);
+  transform: translateY(-160%);
+}
+.skip-link:focus,
+.skip-link:focus-visible {
+  transform: none;
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+main:focus {
+  outline: none;
+}
+main:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
 }
 
 .app {
@@ -1579,6 +1622,11 @@ a.button {
   color: #314c55;
   background: transparent;
   font-size: 9px;
+}
+.table-search:focus-within,
+.ops-search:focus-within {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
 }
 .bordered {
   width: 33px;
@@ -13624,6 +13672,10 @@ html[dir="rtl"] .detail-drawer {
   font: inherit;
   font-size: 13px;
 }
+.party-command-map header input:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
 .party-command-map-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 150px;
@@ -17342,6 +17394,15 @@ html[dir="rtl"] .import-drawer select {
   margin-top: 8px;
   border-radius: 10px;
 }
+.halqa-page-photo-view {
+  display: grid;
+  gap: 8px;
+  justify-items: start;
+  margin-top: 8px;
+}
+.halqa-page-photo-view img {
+  margin-top: 0;
+}
 .halqa-page-review {
   display: grid;
   gap: 8px;
@@ -19797,5 +19858,15 @@ button.agent-directory-name:focus-visible,
 @media (max-width: 640px) {
   .profile-fields {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

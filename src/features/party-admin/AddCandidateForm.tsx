@@ -69,10 +69,12 @@ function matches(query: string, label: string) {
 export function AddCandidateForm({
   notify,
   onCreated,
+  onBusyChange,
   candidate,
 }: {
   notify: (msg: string) => void;
   onCreated?: () => void;
+  onBusyChange?: (busy: boolean) => void;
   candidate?: CandidateEditTarget;
 }) {
   const { language } = useShell();
@@ -94,6 +96,11 @@ export function AddCandidateForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState("");
+  const [invalidField, setInvalidField] = useState("");
+
+  useEffect(() => {
+    onBusyChange?.(submitting);
+  }, [onBusyChange, submitting]);
 
   useEffect(() => {
     let live = true;
@@ -242,21 +249,26 @@ export function AddCandidateForm({
   }
 
   function validate() {
-    if (!fullName.trim()) return text.nameRequired;
-    if (!email.trim()) return text.emailRequired;
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return text.emailInvalid;
-    if (!electionId) return text.electionRequired;
-    if (!typeIds.length) return text.assemblyRequired;
-    if (!contestIds.length) return text.constituencyRequired;
-    return "";
+    if (!fullName.trim()) return { field: "fullName", message: text.nameRequired };
+    if (!email.trim()) return { field: "email", message: text.emailRequired };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return { field: "email", message: text.emailInvalid };
+    if (!electionId) return { field: "election", message: text.electionRequired };
+    if (!typeIds.length) return { field: "assemblies", message: text.assemblyRequired };
+    if (!contestIds.length) return { field: "constituencies", message: text.constituencyRequired };
+    return null;
   }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
     const problem = validate();
-    setFieldError(problem);
+    setFieldError(problem?.message || "");
+    setInvalidField(problem?.field || "");
     setError("");
-    if (problem) return;
+    if (problem) {
+      const target = document.getElementById(`candidate-${problem.field}`);
+      target?.focus();
+      return;
+    }
     try {
       setSubmitting(true);
       const retained = (candidate?.seats || []).filter(
@@ -307,11 +319,11 @@ export function AddCandidateForm({
     <>
       <label>
         <span>{text.fullName}</span>
-        <input required value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
+        <input id="candidate-fullName" required value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" aria-invalid={invalidField === "fullName"} aria-describedby={invalidField === "fullName" ? "candidate-form-error" : undefined} />
       </label>
       <label>
         <span>{text.email}</span>
-        <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" readOnly={editing} disabled={editing} />
+        <input id="candidate-email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" readOnly={editing} disabled={editing} aria-invalid={invalidField === "email"} aria-describedby={invalidField === "email" ? "candidate-form-error" : undefined} />
       </label>
       <label>
         <span>{text.phoneOptional}</span>
@@ -319,7 +331,7 @@ export function AddCandidateForm({
       </label>
       <label>
         <span>{text.election}</span>
-        <select required value={electionId} onChange={(e) => setElectionId(e.target.value)} disabled={loadingOptions}>
+        <select id="candidate-election" required value={electionId} onChange={(e) => setElectionId(e.target.value)} disabled={loadingOptions} aria-invalid={invalidField === "election"} aria-describedby={invalidField === "election" ? "candidate-form-error" : undefined}>
           <option value="">{loadingOptions ? text.loadingElections : text.selectElection}</option>
           {electionOptions.map((row) => (
             <option key={row.id} value={row.id}>
@@ -328,7 +340,7 @@ export function AddCandidateForm({
           ))}
         </select>
       </label>
-      <fieldset className="candidate-multi full" disabled={!electionId}>
+      <fieldset id="candidate-assemblies" className="candidate-multi full" disabled={!electionId} aria-required="true" aria-invalid={invalidField === "assemblies"} aria-describedby={invalidField === "assemblies" ? "candidate-form-error" : undefined} tabIndex={-1}>
         <legend>{text.assemblies}</legend>
         <input
           value={typeQuery}
@@ -349,7 +361,7 @@ export function AddCandidateForm({
           {electionId && electionTypes.length > 0 && !visibleTypes.length ? <p>{text.noMatchingAssemblies}</p> : null}
         </div>
       </fieldset>
-      <fieldset className="candidate-multi full" disabled={!typeIds.length || loadingContests}>
+      <fieldset id="candidate-constituencies" className="candidate-multi full" disabled={!typeIds.length || loadingContests} aria-required="true" aria-invalid={invalidField === "constituencies"} aria-describedby={invalidField === "constituencies" ? "candidate-form-error" : undefined} tabIndex={-1}>
         <legend>{text.constituencies}</legend>
         <input
           value={seatQuery}
@@ -414,7 +426,7 @@ export function AddCandidateForm({
         </section>
       ) : null}
       {fieldError ? (
-        <p className="form-note" role="alert">
+        <p id="candidate-form-error" className="form-note" role="alert">
           {fieldError}
         </p>
       ) : null}

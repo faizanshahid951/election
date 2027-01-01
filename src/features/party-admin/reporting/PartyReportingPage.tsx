@@ -203,6 +203,8 @@ export function PartyReportingPage() {
   const [comparisonRows, setComparisonRows] = useState<ComparisonRow[] | null>(() => freshPartyDashboard()?.comparison ?? null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<ReportFilter>("all");
+  const [chartAnnouncement, setChartAnnouncement] = useState("");
+  const announcedFilter = useRef<ReportFilter | null>(null);
   const memory = readOverviewMemory("party");
   const requestedElection = params.get("election") ?? memory.electionId ?? "";
   const requestedAssembly = params.get("assembly") ?? memory.typeId ?? "all";
@@ -303,6 +305,16 @@ export function PartyReportingPage() {
     setFilter((current) => (current === next ? "all" : next));
   }
 
+  useEffect(() => {
+    if (announcedFilter.current === null) {
+      announcedFilter.current = filter;
+      return;
+    }
+    if (announcedFilter.current === filter) return;
+    announcedFilter.current = filter;
+    setChartAnnouncement(chartFocus(filter, visible.length, text));
+  }, [filter, text, visible.length]);
+
   return (
     <div className="party-command party-report-page" dir={language === "UR" ? "rtl" : "ltr"}>
       <header className="party-report-head">
@@ -352,7 +364,8 @@ export function PartyReportingPage() {
             <header className="party-report-chart-head">
               <div>
                 <h2 id="party-report-chart-title">{text.chartTitle}</h2>
-                <p aria-live="polite">{chartFocus(filter, visible.length, text)}</p>
+                <p>{chartFocus(filter, visible.length, text)}</p>
+                <p className="sr-only" aria-live="polite">{chartAnnouncement}</p>
               </div>
               <div className="party-report-completion" role="group" aria-label={text.statusHeading}>
                 <button type="button" aria-pressed={filter === "fully"} onClick={() => selectFilter("fully")}>

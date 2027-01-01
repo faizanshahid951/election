@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { dialogFocusable } from "../../shared/a11y/useDialogFocus";
 
 const DRAWER_QUERY = "(max-width: 1020px)";
 
@@ -24,11 +25,27 @@ export function useAppSidebar(pathname: string) {
     if (!drawerOpen || !mobile) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    const sidebar = document.getElementById("app-sidebar");
     document.querySelector<HTMLButtonElement>(".sidebar-close")?.focus();
     const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      setDrawerOpen(false);
-      menuRef.current?.focus();
+      if (event.key === "Escape") {
+        setDrawerOpen(false);
+        menuRef.current?.focus();
+        return;
+      }
+      if (event.key !== "Tab" || !sidebar) return;
+      const list = dialogFocusable(sidebar);
+      if (!list.length) return;
+      const first = list[0];
+      const last = list[list.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey && (active === first || !sidebar.contains(active))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (active === last || !sidebar.contains(active))) {
+        event.preventDefault();
+        first.focus();
+      }
     };
     document.addEventListener("keydown", onKey);
     return () => {
@@ -50,6 +67,7 @@ export function useAppSidebar(pathname: string) {
   return {
     drawerOpen,
     collapsed,
+    mobile,
     expanded: mobile ? drawerOpen : !collapsed,
     menuRef,
     closeDrawer,

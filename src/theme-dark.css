@@ -6528,3 +6528,8 @@ html[data-theme="dark"] .profile-assignments p,
 html[data-theme="dark"] .profile-assignments li {
   color: var(--text-strong);
 }
+
+html[data-theme="dark"] .skip-link {
+  background: var(--surface);
+  color: var(--text-strong);
+}

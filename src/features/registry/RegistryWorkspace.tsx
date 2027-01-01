@@ -12,6 +12,7 @@ import { registryText } from "./registryLabels";
 import { fill, provinceLabel } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";
 import type { Language } from "../../shared/language/language";
+import { useDialogFocus } from "../../shared/a11y/useDialogFocus";
 
 type Area = "elections" | "constituencies";
 type Catalog = Area;
@@ -261,6 +262,7 @@ function ElectionFormDrawer({
   const { notify, language } = useShell();
   const text = registryText(language);
   const titleRef = useRef<HTMLInputElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
   const [title, setTitle] = useState(election?.title || "");
   const [code, setCode] = useState(election?.code || "");
   const [description, setDescription] = useState(election?.description || "");
@@ -284,10 +286,7 @@ function ElectionFormDrawer({
     }
     setClosing(true);
   }
-
-  useEffect(() => {
-    titleRef.current?.focus();
-  }, []);
+  useDialogFocus({ containerRef: dialogRef, onClose: requestClose, canClose: !busy && !closing, initialFocusRef: titleRef });
 
   useEffect(() => {
     let live = true;
@@ -304,14 +303,6 @@ function ElectionFormDrawer({
       live = false;
     };
   }, [election]);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") requestClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy, closing, onClose]);
 
   useEffect(() => {
     if (!closing) return undefined;
@@ -359,7 +350,7 @@ function ElectionFormDrawer({
   return (
     <div className={`election-modal-layer${closing ? " is-closing" : ""}`}>
       <button type="button" className="election-modal-scrim" aria-label={text.close} onClick={requestClose} disabled={busy || closing} />
-      <section className={`election-modal${closing ? " is-closing" : ""}`} role="dialog" aria-modal="true" aria-labelledby="new-election-title">
+      <section ref={dialogRef} className={`election-modal${closing ? " is-closing" : ""}`} role="dialog" aria-modal="true" aria-labelledby="new-election-title">
         <header className="election-modal-head">
           <h2 id="new-election-title">{election ? text.editElection : text.newElection}</h2>
         </header>
@@ -515,6 +506,7 @@ function ConstituencyCreateDrawer({
   const { notify, language } = useShell();
   const text = registryText(language);
   const electionRef = useRef<HTMLSelectElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
   const [electionId, setElectionId] = useState("");
   const [electionTypeId, setElectionTypeId] = useState("");
   const [code, setCode] = useState("");
@@ -528,18 +520,7 @@ function ConstituencyCreateDrawer({
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-
-  useEffect(() => {
-    electionRef.current?.focus();
-  }, []);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !busy) onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [busy, onClose]);
+  useDialogFocus({ containerRef: dialogRef, onClose, canClose: !busy, initialFocusRef: electionRef });
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -580,7 +561,7 @@ function ConstituencyCreateDrawer({
   return (
     <div className="agent-drawer-layer">
       <button type="button" className="agent-drawer-scrim" aria-label={text.close} onClick={onClose} disabled={busy} />
-      <aside className="agent-drawer constituency-drawer" role="dialog" aria-modal="true" aria-labelledby="new-constituency-title">
+      <aside ref={dialogRef} className="agent-drawer constituency-drawer" role="dialog" aria-modal="true" aria-labelledby="new-constituency-title">
         <header className="agent-drawer-head">
           <h2 id="new-constituency-title">{text.newConstituencyTitle}</h2>
           <button type="button" className="button secondary" onClick={onClose} disabled={busy}>
@@ -955,15 +936,6 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
     if (area === "elections" && state?.createElection) setEditing(true);
     if (area === "constituencies" && state?.createConstituency) setCreating(true);
   }, [area, location.state]);
-  useEffect(() => {
-    if (area !== "elections" || !showingElection || editing) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key !== "Escape") return;
-      navigate(portalBase(role) + "/elections");
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [area, editing, navigate, role, showingElection]);
   if (isElectionArea(area)) {
     const electionRows = rows.filter((row): row is Election => "title" in row);
     const closeElection = () => navigate(portalBase(role) + "/elections");
@@ -1082,6 +1054,7 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
             election={detail}
             admin={admin}
             onBack={closeElection}
+            canClose={!editing}
             onEdit={() => setEditing(true)}
             onStatus={(next) => detail && status(detail, next)}
             onReopened={saved}
@@ -1435,6 +1408,7 @@ function ElectionDetail({
   election,
   admin,
   onBack,
+  canClose = true,
   onEdit,
   onStatus,
   onReopened,
@@ -1444,6 +1418,7 @@ function ElectionDetail({
   election: Election | null;
   admin: boolean;
   onBack: () => void;
+  canClose?: boolean;
   onEdit: () => void;
   onStatus: (next: string) => void;
   onReopened: () => void;
@@ -1455,6 +1430,8 @@ function ElectionDetail({
   const [confirmed, setConfirmed] = useState(false);
   const [reopenError, setReopenError] = useState("");
   const [busy, setBusy] = useState(false);
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogFocus({ containerRef: dialogRef, onClose: onBack, canClose: canClose && !busy });
   const unavailable = error === text.cannotViewElection;
   const closed = closedElection(election?.status);
   const blocked = Boolean(election?.reopen && election.reopen.allowed === false);
@@ -1492,11 +1469,11 @@ function ElectionDetail({
 
   return (
     <div className="agent-drawer-layer">
-      <button type="button" className="agent-drawer-scrim" aria-label={text.closeElection} onClick={onBack} />
-      <aside className="agent-drawer election-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="election-detail-title">
+      <button type="button" className="agent-drawer-scrim" aria-label={text.closeElection} onClick={() => { if (canClose && !busy) onBack(); }} />
+      <aside ref={dialogRef} className="agent-drawer election-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="election-detail-title">
         <header className="agent-drawer-head">
           <h2 id="election-detail-title">{election?.title || text.election}</h2>
-          <button type="button" className="button secondary" onClick={onBack}>
+          <button type="button" className="button secondary" onClick={onBack} disabled={!canClose || busy}>
             {text.close}
           </button>
         </header>
@@ -1634,6 +1611,8 @@ function ConstituencyDetail({
   const [formError, setFormError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const dialogRef = useRef<HTMLElement>(null);
+  useDialogFocus({ containerRef: dialogRef, onClose: onBack, canClose: !busy });
   const unavailable = error === text.cannotViewConstituency;
   const closed = closedElection(seat?.election.status);
   const canUpdate = Boolean(seat) && !closed;
@@ -1652,14 +1631,6 @@ function ConstituencyDetail({
       mounted.current = false;
     };
   }, []);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onBack();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onBack]);
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1721,7 +1692,7 @@ function ConstituencyDetail({
   return (
     <div className="agent-drawer-layer">
       <button type="button" className="agent-drawer-scrim" aria-label={text.closeConstituency} onClick={onBack} />
-      <aside className="agent-drawer constituency-drawer" role="dialog" aria-modal="true" aria-labelledby="constituency-detail-title">
+      <aside ref={dialogRef} className="agent-drawer constituency-drawer" role="dialog" aria-modal="true" aria-labelledby="constituency-detail-title">
         <header className="agent-drawer-head">
           <h2 id="constituency-detail-title">{text.constituency}</h2>
           <button type="button" className="button secondary" onClick={onBack}>

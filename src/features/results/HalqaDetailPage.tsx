@@ -126,6 +126,8 @@ const TEXT = {
     evidence: "Form-45 Evidence",
     noPhoto: "No Form-45 photo is attached.",
     viewPhoto: "View photo",
+    closePhoto: "Close photo",
+    form45Photo: "Form-45 photo",
     verification: "Verification Status",
     verify: "Verify Result",
     dispute: "Dispute Result",
@@ -193,6 +195,8 @@ const TEXT = {
     evidence: "فارم 45",
     noPhoto: "فارم 45 کی تصویر نہیں۔",
     viewPhoto: "تصویر دیکھیں",
+    closePhoto: "تصویر بند کریں",
+    form45Photo: "فارم 45 تصویر",
     verification: "تصدیق",
     verify: "تصدیق کریں",
     dispute: "تنازع کریں",
@@ -750,7 +754,21 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
                     </button>
                   ))}
                 </div>
-                {photoUrl ? <img src={photoUrl} alt="" /> : null}
+                {photoUrl ? (
+                  <div className="halqa-page-photo-view">
+                    <img src={photoUrl} alt={text.form45Photo} />
+                    <button
+                      type="button"
+                      className="button secondary"
+                      onClick={() => {
+                        setPhotoUrl("");
+                        setPhotoId("");
+                      }}
+                    >
+                      {text.closePhoto}
+                    </button>
+                  </div>
+                ) : null}
                 <h3>{text.verification}</h3>
                 <p className="halqa-page-value">{displayHalqaStatusLabel(selected.verificationStatusLabel || selected.verificationStatus, language) || "—"}</p>
                 {reviewError ? <p className="halqa-page-quiet" role="alert">{reviewError}</p> : null}

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
 import { sharedText } from "../../shared/language/sharedLabels";
@@ -14,10 +14,12 @@ export type PartyEditTarget = {
 export function AddPartyForm({
   notify,
   onCreated,
+  onBusyChange,
   party,
 }: {
   notify: (msg: string) => void;
   onCreated?: () => void;
+  onBusyChange?: (busy: boolean) => void;
   party?: PartyEditTarget;
 }) {
   const { language } = useShell();
@@ -33,6 +35,10 @@ export function AddPartyForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState("");
+
+  useEffect(() => {
+    onBusyChange?.(submitting);
+  }, [onBusyChange, submitting]);
 
   function validate() {
     if (!code.trim()) return text.codeRequired;

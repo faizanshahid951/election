@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { api, authStorage } from "../../shared/api/api";
 import { agentPhoneError } from "./phoneNumber";
@@ -10,6 +10,7 @@ import { useShell } from "../../app/layout/AppShell";
 import { pageDir } from "../../shared/language/uiText";
 import { fill, sharedText } from "../../shared/language/sharedLabels";
 import { agentDirectoryText, agentPhoneMessage, agentStatusLabel } from "./agentDirectoryLabels";
+import { useDialogFocus } from "../../shared/a11y/useDialogFocus";
 
 type AgentRow = {
   id: string;
@@ -102,6 +103,9 @@ export function AgentDirectory({
   const [busy, setBusy] = useState(false);
   const [contactEdit, setContactEdit] = useState<{ userId: string; phone: string; error: string } | null>(null);
   const [savingContact, setSavingContact] = useState(false);
+  const addDrawerRef = useRef<HTMLElement>(null);
+  const [addingBusy, setAddingBusy] = useState(false);
+  useDialogFocus({ open: adding, containerRef: addDrawerRef, onClose: () => setAdding(false), canClose: !addingBusy });
 
   const load = async (requested = "") => {
     if (user?.role === "CANDIDATE" && !selection?.ready) return;
@@ -126,15 +130,6 @@ export function AgentDirectory({
     if (user?.role === "CANDIDATE" && !selection?.ready) return;
     void load(user?.role === "CANDIDATE" && halqaId !== "all" ? halqaId : "");
   }, [halqaId, selection?.ready, contestKey]);
-
-  useEffect(() => {
-    if (!adding) return;
-    function onKey(event: KeyboardEvent) {
-      if (event.key === "Escape") setAdding(false);
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [adding]);
 
   useEffect(() => {
     if (!selection?.ready || !selection.contests.length) return undefined;
@@ -564,17 +559,18 @@ export function AgentDirectory({
 
       {adding ? (
         <div className="agent-drawer-layer">
-          <button type="button" className="agent-drawer-scrim" aria-label={text.closeAdd} onClick={() => setAdding(false)} />
-          <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-agent-title" dir={pageDir(language)}>
+          <button type="button" className="agent-drawer-scrim" aria-label={text.closeAdd} onClick={() => { if (!addingBusy) setAdding(false); }} />
+          <aside ref={addDrawerRef} className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-agent-title" dir={pageDir(language)}>
             <header className="agent-drawer-head">
               <h2 id="add-agent-title">{text.add}</h2>
-              <button type="button" className="agent-directory-text" onClick={() => setAdding(false)}>
+              <button type="button" className="agent-directory-text" onClick={() => setAdding(false)} disabled={addingBusy}>
                 {text.close}
               </button>
             </header>
             <AddAgentForm
               variant="drawer"
               notify={notify}
+              onBusyChange={setAddingBusy}
               onCreated={() => {
                 setAdding(false);
                 void load();

@@ -9,6 +9,7 @@ import { useAppSidebar } from "./useAppSidebar";
 import { ThemeToggle } from "../../shared/components/ThemeToggle";
 import { LanguageToggle } from "../../shared/components/LanguageToggle";
 import { HeaderBrand } from "../../shared/components/HeaderBrand";
+import { SkipLink } from "../../shared/components/SkipLink";
 import { NAV_UR } from "./navLabels";
 import type { AuthUser } from "../../shared/api/api";
 import { useLanguage } from "../providers/LanguageContext";
@@ -34,10 +35,11 @@ function CandidateFrame({
 }) {
   const { language } = useLanguage();
   const location = useLocation();
-  const { drawerOpen, collapsed, expanded, menuRef: navButtonRef, closeDrawer, toggleSidebar } = useAppSidebar(location.pathname);
+  const { drawerOpen, collapsed, expanded, mobile, menuRef: navButtonRef, closeDrawer, toggleSidebar } = useAppSidebar(location.pathname);
   const [menuOpen, setMenuOpen] = useState(false);
   const [link, setLink] = useState<LinkState>("up");
   const menuRef = useRef<HTMLDivElement>(null);
+  const accountButtonRef = useRef<HTMLButtonElement>(null);
   const items = NAV_BY_ROLE.CANDIDATE;
   const role = user.role as Role;
   const selection = useCandidateContest();
@@ -81,9 +83,22 @@ function CandidateFrame({
     return () => document.removeEventListener("mousedown", onPointer);
   }, []);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+    menuRef.current?.querySelector<HTMLElement>("[role='menuitem']")?.focus();
+    function onKey(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setMenuOpen(false);
+      accountButtonRef.current?.focus();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
   return (
     <div className={`app candidate-app ${collapsed ? "is-collapsed" : ""} ${language === "UR" ? "urdu-mode" : ""}`}>
-      <aside id="app-sidebar" className={`sidebar ${drawerOpen ? "mobile-open" : ""}`}>
+      <SkipLink />
+      <aside id="app-sidebar" className={`sidebar ${drawerOpen ? "mobile-open" : ""}`} inert={mobile && !drawerOpen ? true : undefined}>
         <div className="sidebar-mobile-bar">
           <button type="button" className="icon-button sidebar-close" onClick={closeDrawer} aria-label={text.closeNavigation}>
             <Icon name="close" />
@@ -152,9 +167,12 @@ function CandidateFrame({
             <div className="candidate-account" ref={menuRef}>
               <button
                 type="button"
+                ref={accountButtonRef}
                 className="profile-button candidate-account-trigger"
+                aria-label={text.openProfile}
                 aria-expanded={menuOpen}
                 aria-haspopup="menu"
+                aria-controls="candidate-account-menu"
                 onClick={() => setMenuOpen((open) => !open)}
               >
                 <span className="avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
@@ -164,7 +182,7 @@ function CandidateFrame({
                 </span>
               </button>
               {menuOpen ? (
-                <div className="candidate-account-menu" role="menu">
+                <div id="candidate-account-menu" className="candidate-account-menu" role="menu">
                   <Link role="menuitem" to={profilePath(role)} onClick={() => setMenuOpen(false)}>
                     {language === "UR" ? "پروفائل" : "Profile"}
                   </Link>
@@ -187,7 +205,7 @@ function CandidateFrame({
             </button>
           </div>
         </header>
-        <main>
+        <main id="main-content" tabIndex={-1}>
           <Outlet key={selection?.contestId || "contest"} />
         </main>
       </div>
