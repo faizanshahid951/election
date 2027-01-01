@@ -1001,6 +1001,8 @@ export class PartyService {
             throw new BadRequestException('The political party is not active.');
           }
           const { contest } = await this.resolveAuthorizedContest(tx, dto);
+          await tx.$queryRaw`SELECT id FROM "ElectionContest" WHERE id = ${contest.id} FOR UPDATE`;
+          await lockPartyConstituencies(tx, organizationId, [contest.constituencyId]);
           const existing = dto.userId
             ? await tx.user.findUnique({
                 where: { id: dto.userId },
@@ -1522,8 +1524,23 @@ export class PartyService {
   ) {
     const profile = input.user.candidateProfile;
     if (!profile) throw new ConflictException('Candidate account is missing a profile and cannot be assigned.');
-    const alreadyAssigned = profile.assignedContestId === input.contest.id;
-    if (!alreadyAssigned) {
+
+    await tx.$queryRaw`SELECT id FROM "ElectionContest" WHERE id = ${input.contest.id} FOR UPDATE`;
+    await lockPartyConstituencies(tx, input.organizationId, [input.contest.constituencyId]);
+
+    const registrations = await tx.candidateContestRegistration.findMany({
+      where: { candidateProfileId: profile.id },
+      select: { contestId: true },
+    });
+    const registeredIds = new Set(registrations.map((row) => row.contestId));
+    const alreadyRegistered = registeredIds.has(input.contest.id);
+    const heldContestIds = new Set(registeredIds);
+    if (profile.assignedContestId) heldContestIds.add(profile.assignedContestId);
+
+    if (!alreadyRegistered) {
+      if (heldContestIds.size > 0 && !heldContestIds.has(input.contest.id) && !this.isMultiContestCreateEnabled()) {
+        throw new ForbiddenException('Multi-constituency candidate registration is not available yet.');
+      }
       await reservePartyConstituency(tx, {
         organizationId: input.organizationId,
         electionId: input.contest.constituency.electionId,
@@ -1532,20 +1549,16 @@ export class PartyService {
         exceptProfileId: profile.id,
         alreadyLocked: true,
       });
-      await tx.candidateProfile.update({
-        where: { id: profile.id },
-        data: { assignedContestId: input.contest.id },
+      await tx.candidateContestRegistration.create({
+        data: { candidateProfileId: profile.id, contestId: input.contest.id },
       });
-    }
-    await this.ensureContestCandidate(tx, {
-      contestId: input.contest.id,
-      organizationId: input.organizationId,
-      profileId: profile.id,
-      candidateName: input.user.fullName,
-      partyName: input.partyName,
-      partySymbol: input.partySymbol,
-    });
-    if (!alreadyAssigned) {
+      registeredIds.add(input.contest.id);
+      if (!profile.assignedContestId) {
+        await tx.candidateProfile.update({
+          where: { id: profile.id },
+          data: { assignedContestId: input.contest.id },
+        });
+      }
       await tx.auditLog.create({
         data: {
           userId: input.actorId,
@@ -1561,8 +1574,30 @@ export class PartyService {
           },
         },
       });
+    } else if (!profile.assignedContestId) {
+      await tx.candidateProfile.update({
+        where: { id: profile.id },
+        data: { assignedContestId: input.contest.id },
+      });
     }
-    return this.toCandidatePayload(input.user, profile.id, input.contest, input.createdAccount, alreadyAssigned, [input.contest.id]);
+
+    await this.ensureContestCandidate(tx, {
+      contestId: input.contest.id,
+      organizationId: input.organizationId,
+      profileId: profile.id,
+      candidateName: input.user.fullName,
+      partyName: input.partyName,
+      partySymbol: input.partySymbol,
+    });
+    return this.toCandidatePayload(
+      input.user,
+      profile.id,
+      input.contest,
+      input.createdAccount,
+      alreadyRegistered,
+      [...registeredIds],
+      profile.assignedContestId || input.contest.id,
+    );
   }
 
   private toCandidatePayload(
@@ -1579,6 +1614,7 @@ export class PartyService {
     createdAccount: boolean,
     alreadyAssigned = false,
     contestIds: string[] = [contest.id],
+    assignedContestId: string = contest.id,
   ) {
     return {
       message: createdAccount
@@ -1596,7 +1632,7 @@ export class PartyService {
         fullName: user.fullName,
         phone: user.phone,
         status: user.status,
-        assignedContestId: contest.id,
+        assignedContestId,
         contestIds,
         contestTitle: contest.contestTitle,
         constituencyCode: contest.constituency.code,
