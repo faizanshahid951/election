@@ -9,7 +9,7 @@ import type { StationContestOption } from "./stationFormOptions";
 import { numericStationFields as numeric, stationCapacityProblemFor, stationEditData } from "./stationEditForm";
 import { EmptyState, SetupPager } from "../../shared/components/ui";
 import { BulkImportButton } from "../imports/BulkImportDialog";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { useCandidateContest } from "../candidate/candidateContest";
 import { stationText } from "./stationLabels";
 import { fill, provinceLabel, sharedText } from "../../shared/language/sharedLabels";

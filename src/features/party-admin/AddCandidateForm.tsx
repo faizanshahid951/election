@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "../../shared/api/api";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { candidateText } from "./candidateLabels";
 import { fill } from "../../shared/language/sharedLabels";
 

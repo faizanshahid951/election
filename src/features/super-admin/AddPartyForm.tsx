@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../../shared/api/api";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { sharedText } from "../../shared/language/sharedLabels";
 import { partyText } from "./partyLabels";
 

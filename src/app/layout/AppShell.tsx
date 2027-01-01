@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../providers/AuthContext";
 import { Icon } from "../../shared/components/Icon";
@@ -17,14 +17,7 @@ import { SkipLink } from "../../shared/components/SkipLink";
 import { useLanguage } from "../providers/LanguageContext";
 import type { Language } from "../../shared/language/language";
 import { sharedText } from "../../shared/language/sharedLabels";
-
-export type ShellContext = {
-  notify: (msg: string) => void;
-  live: Record<string, unknown> | null;
-  liveError: string;
-  reloadLive: () => void;
-  language: Language;
-};
+import { ShellProvider, type ShellContext } from "./shellContext";
 
 const ROLE_LABEL: Record<Language, Record<string, string>> = {
   EN: {
@@ -48,20 +41,6 @@ function partyAbbreviation(code: string | null | undefined, name: string) {
   return (letters || name).slice(0, 4);
 }
 
-
-const ShellReactContext = createContext<ShellContext | null>(null);
-
-export function useShell(): ShellContext {
-  const value = useContext(ShellReactContext);
-  if (!value) {
-    throw new Error("useShell must be used within AppShell");
-  }
-  return value;
-}
-
-function ShellProvider({ value, children }: { value: ShellContext; children: ReactNode }) {
-  return <ShellReactContext.Provider value={value}>{children}</ShellReactContext.Provider>;
-}
 
 export function AppShell() {
   const { user, signOut } = useAuth();

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { useShell } from "../../../app/layout/AppShell";
+import { useShell } from "../../../app/layout/shellContext";
 import { alignLiveSubscriptions, watchContests } from "../../../shared/live/liveResults";
 import { readOverviewMemory } from "../../results/overviewMemory";
 import { reportingCoverageLabel } from "../../results/reportingCoverage";

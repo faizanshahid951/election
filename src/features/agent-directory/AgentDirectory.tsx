@@ -6,7 +6,7 @@ import { compareStationNumbers } from "../registry/stationFilters";
 import { useCandidateContest } from "../candidate/candidateContest";
 import { AddAgentForm } from "./AddAgentForm";
 import { EmptyState } from "../../shared/components/ui";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { pageDir } from "../../shared/language/uiText";
 import { fill, sharedText } from "../../shared/language/sharedLabels";
 import { agentDirectoryText, agentPhoneMessage, agentStatusLabel } from "./agentDirectoryLabels";

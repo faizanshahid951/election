@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 
 type OverviewCount = { label: string; value: string; key?: string };
 

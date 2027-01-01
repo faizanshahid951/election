@@ -5,7 +5,7 @@ import { assemblyLabel } from "./constituencyGroups";
 import { AddCandidateForm, type CandidateEditTarget } from "./AddCandidateForm";
 import { CandidateImport } from "./CandidateImport";
 import { EmptyState, SetupBadge, SetupPager } from "../../shared/components/ui";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { candidateText } from "./candidateLabels";
 import { fill } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";

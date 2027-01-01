@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "../../shared/api/api";
 import { EmptyState } from "../../shared/components/ui";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { sharedText } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";
 import { catalogText } from "./catalogLabels";

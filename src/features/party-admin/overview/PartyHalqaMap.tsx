@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { useShell } from "../../../app/layout/AppShell";
+import { useShell } from "../../../app/layout/shellContext";
 import { Icon } from "../../../shared/components/Icon";
 import { liveVoteTotals, shareOfRegisteredVoters, type HalqaStanding as StandingState } from "../../results/candidateOverviewMath";
 import { reportingCoverageLabel } from "../../results/reportingCoverage";

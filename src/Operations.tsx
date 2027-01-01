@@ -6,7 +6,7 @@ import { RoleResults } from "./features/party-admin/RoleResults";
 import { CandidateResults } from "./features/candidate/CandidateResults";
 import { authStorage } from "./shared/api/api";
 import { lazy, Suspense, type ReactNode } from "react";
-import { useShell } from "./app/layout/AppShell";
+import { useShell } from "./app/layout/shellContext";
 import { sharedText } from "./shared/language/sharedLabels";
 import { pageDir } from "./shared/language/uiText";
 

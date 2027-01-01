@@ -6,7 +6,7 @@ import { alignLiveSubscriptions, watchContests } from "../../shared/live/liveRes
 import { cachedPartyDashboard, loadPartyDashboard, partyScopeKey } from "./partyDashboard";
 import type { ComparisonRow, PartyRow } from "./partyHalqaData";
 import { PartyHalqaMap } from "./overview/PartyHalqaMap";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { candidateText } from "./candidateLabels";
 import { fill, sharedText } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";

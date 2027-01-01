@@ -4,7 +4,7 @@ import { api, authStorage } from "../../shared/api/api";
 import { agentPhoneError } from "./phoneNumber";
 import { compareStationNumbers } from "../registry/stationFilters";
 import { useCandidateContest } from "../candidate/candidateContest";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { pageDir } from "../../shared/language/uiText";
 import { agentDirectoryText, agentPhoneMessage } from "./agentDirectoryLabels";
 

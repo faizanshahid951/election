@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../shared/api/api";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { alignLiveSubscriptions, watchContests } from "../../shared/live/liveResults";
 import { EmptyState } from "../../shared/components/ui";
 import { PERFORMANCE_TILE } from "../results/performanceColors";

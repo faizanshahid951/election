@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { api, authStorage } from "../../shared/api/api";
 import { EmptyState, SetupBadge, SetupPager } from "../../shared/components/ui";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { BulkImportButton } from "../imports/BulkImportDialog";
 import { normalizeConstituencyCode } from "./constituencyRules";
 import { validateConstituencyUpdate, validateNewConstituency } from "./constituencyFormValidation";

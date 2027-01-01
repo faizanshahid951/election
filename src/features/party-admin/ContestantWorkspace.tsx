@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api } from "../../shared/api/api";
 import { ImportDrawer, ImportFileSection, importPreviewLabel } from "./ImportDrawer";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { defaultPartyElectionId } from "./partyElectionDefault";
 import { EmptyState, SetupBadge, SetupPager } from "../../shared/components/ui";
 import { ballotText } from "./ballotLabels";

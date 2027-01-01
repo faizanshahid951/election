@@ -4,7 +4,7 @@ import { compareStationNumbers } from "../registry/stationFilters";
 import { clearAgentDraft, loadAgentDraft, saveAgentDraft } from "./agentDraft";
 import { useAuth } from "../../app/providers/AuthContext";
 import { Icon } from "../../shared/components/Icon";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { pageDir } from "../../shared/language/uiText";
 import type { Language } from "../../shared/language/language";
 import {

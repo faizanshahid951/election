@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { api } from "../../shared/api/api";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { fill, sharedText } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";
 import { bulkImportText } from "./bulkImportLabels";

@@ -5,7 +5,7 @@ import { useCandidateContest } from "./candidateContest";
 import { watchContests } from "../../shared/live/liveResults";
 import { EmptyState } from "../../shared/components/ui";
 import { standingDisplayLabel } from "../results/standingLabels";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { pageDir } from "../../shared/language/uiText";
 import { fill } from "../../shared/language/sharedLabels";
 import { useDialogFocus } from "../../shared/a11y/useDialogFocus";

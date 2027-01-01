@@ -1,7 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "../../shared/api/api";
 import { ImportDrawer, ImportField, ImportFileSection, importPreviewLabel } from "./ImportDrawer";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { candidateText } from "./candidateLabels";
 import { fill } from "../../shared/language/sharedLabels";
 

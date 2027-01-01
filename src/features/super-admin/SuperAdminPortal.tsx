@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api } from "../../shared/api/api";
-import { useShell } from "../../app/layout/AppShell";
+import { useShell } from "../../app/layout/shellContext";
 import { EmptyState, SetupBadge, SetupPager } from "../../shared/components/ui";
 import { fill, sharedText } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";

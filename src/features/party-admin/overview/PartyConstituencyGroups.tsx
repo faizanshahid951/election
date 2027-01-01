@@ -1,5 +1,5 @@
 import { useMemo, type ComponentProps } from "react";
-import { useShell } from "../../../app/layout/AppShell";
+import { useShell } from "../../../app/layout/shellContext";
 import { displayRank } from "../../../shared/language/sharedLabels";
 import { AssemblyResultCards } from "./AssemblyResultCards";
 import { formatTileMargin, performanceStanding, type HalqaStanding } from "../../results/candidateOverviewMath";
