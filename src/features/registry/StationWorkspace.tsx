@@ -10,8 +10,9 @@ import { numericStationFields as numeric, stationCapacityProblemFor, stationEdit
 import { EmptyState, SetupPager } from "../../shared/components/ui";
 import { BulkImportButton } from "../imports/BulkImportDialog";
 import { useShell } from "../../app/layout/AppShell";
+import { useCandidateContest } from "../candidate/candidateContest";
 import { stationText } from "./stationLabels";
-import { fill, provinceLabel } from "../../shared/language/sharedLabels";
+import { fill, provinceLabel, sharedText } from "../../shared/language/sharedLabels";
 import { pageDir } from "../../shared/language/uiText";
 import type { Language } from "../../shared/language/language";
 import { useDialogFocus } from "../../shared/a11y/useDialogFocus";
@@ -104,10 +105,13 @@ export function StationWorkspace({
   const isCandidate = user?.role === "CANDIDATE";
   const language = useStationLanguage();
   const text = stationText(language);
+  const candidateContest = useCandidateContest();
   const [contexts, setContexts] = useState<Context[]>([]),
     [id, select] = useState(""),
-    [error, setError] = useState("");
+    [error, setError] = useState(""),
+    [resolvedWorkspace, setResolvedWorkspace] = useState<{ contestId: string; data: unknown } | null>(null);
   useEffect(() => {
+    if (isCandidate) return undefined;
     let live = true;
     api
       .get("/polling/contests")
@@ -115,10 +119,8 @@ export function StationWorkspace({
         if (!live) return;
         const rows = readContestList(payload);
         setContexts(rows);
-        if (!isCandidate) {
-          const assigned = user?.candidateProfile?.assignedContestId;
-          select((assigned && rows.some((row) => row.id === assigned) ? assigned : rows[0]?.id) || "");
-        }
+        const assigned = user?.candidateProfile?.assignedContestId;
+        select((assigned && rows.some((row) => row.id === assigned) ? assigned : rows[0]?.id) || "");
         if (!rows.length) setError(text.noContests);
       })
       .catch((e) => {
@@ -129,13 +131,31 @@ export function StationWorkspace({
     };
   }, [isCandidate, user?.candidateProfile?.assignedContestId]);
   useEffect(() => {
+    if (!isCandidate || !candidateContest?.ready) return;
+    if (candidateContest.error) {
+      setContexts([]);
+      setError(candidateContest.error);
+      return;
+    }
+    try {
+      const rows = readContestList(candidateContest.contests);
+      setContexts(rows);
+      setError(rows.length ? "" : text.noContests);
+    } catch (err) {
+      setContexts([]);
+      setError(err instanceof Error ? err.message : text.loadFailed);
+    }
+  }, [candidateContest?.contests, candidateContest?.error, candidateContest?.ready, isCandidate, text.loadFailed, text.noContests]);
+  useEffect(() => {
     if (!isCandidate || !selectedStationId || !contexts.length) return undefined;
     let live = true;
+    setResolvedWorkspace(null);
     void (async () => {
       for (const contest of contexts) {
         const data = await api.get(`/polling/contests/${contest.id}`);
         if (!live) return;
         if (readStationRows(data).some((row) => row.id === selectedStationId)) {
+          setResolvedWorkspace({ contestId: contest.id, data });
           select(contest.id);
           return;
         }
@@ -176,7 +196,19 @@ export function StationWorkspace({
           </div>
         ) : null}
         {error ? <p role="status">{error}</p> : null}
-        {selectedStationId ? (
+        {candidateContest?.error ? (
+          <button
+            type="button"
+            className="button secondary"
+            onClick={() => candidateContest.retry()}
+            disabled={!candidateContest.ready}
+          >
+            {sharedText(language).tryAgain}
+          </button>
+        ) : null}
+        {!candidateContest?.ready ? (
+          <p role="status">{text.loading}</p>
+        ) : selectedStationId ? (
           id && active ? (
             <StationPanel
               key={id}
@@ -185,6 +217,7 @@ export function StationWorkspace({
               onSelect={select}
               stationMode={stationMode}
               selectedStationId={selectedStationId}
+              initialWorkspace={resolvedWorkspace?.contestId === id ? resolvedWorkspace.data : undefined}
             />
           ) : (
             <p role="status">{contexts.length ? text.loading : error || text.notAssigned}</p>
@@ -630,6 +663,7 @@ function StationPanel({
   stationMode,
   selectedStationId,
   toolbar,
+  initialWorkspace,
 }: {
   context: Context;
   contests: Context[];
@@ -637,6 +671,7 @@ function StationPanel({
   stationMode?: string;
   selectedStationId?: string;
   toolbar?: ReactNode;
+  initialWorkspace?: unknown;
 }) {
   const language = useStationLanguage();
   const text = stationText(language);
@@ -683,6 +718,20 @@ function StationPanel({
   useEffect(() => {
     let live = true;
     setLoading(true);
+    if (initialWorkspace !== undefined && version === 0) {
+      try {
+        setStations(readStationRows(initialWorkspace));
+        setAgents(readAgentRows(initialWorkspace));
+        setError("");
+      } catch (e) {
+        setError(e instanceof Error ? e.message : text.loadFailed);
+      } finally {
+        setLoading(false);
+      }
+      return () => {
+        live = false;
+      };
+    }
     api
       .get(base)
       .then((data) => {
@@ -700,7 +749,7 @@ function StationPanel({
     return () => {
       live = false;
     };
-  }, [base, version]);
+  }, [base, version, initialWorkspace]);
   useEffect(() => {
     if (!isCandidate) return;
     let live = true;

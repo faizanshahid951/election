@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api } from "../../shared/api/api";
 import { chooseContest } from "./candidateContestChoice";
 
@@ -19,7 +19,9 @@ type ContestSelection = {
   contestId: string;
   contest: RegisteredContest | null;
   ready: boolean;
+  error: string;
   select: (contestId: string) => void;
+  retry: () => void;
 };
 
 const ContestContext = createContext<ContestSelection | null>(null);
@@ -42,9 +44,21 @@ export function CandidateContestProvider({
   const [contests, setContests] = useState<RegisteredContest[]>([]);
   const [contestId, setContestId] = useState("");
   const [ready, setReady] = useState(false);
+  const [error, setError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const inFlight = useRef(false);
+
+  const retry = useCallback(() => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setReady(false);
+    setError("");
+    setReloadKey((value) => value + 1);
+  }, []);
 
   useEffect(() => {
     let live = true;
+    inFlight.current = true;
     api
       .get("/polling/contests")
       .then((rows: RegisteredContest[]) => {
@@ -55,20 +69,26 @@ export function CandidateContestProvider({
         const next = chooseContest(ids, stored, assignedContestId || "");
         setContests(list);
         setContestId(next);
+        setError("");
         if (next) window.sessionStorage.setItem(storageKey(userId), next);
         else window.sessionStorage.removeItem(storageKey(userId));
         setReady(true);
       })
-      .catch(() => {
+      .catch((err: unknown) => {
         if (!live) return;
         setContests([]);
         setContestId("");
+        setError(err instanceof Error ? err.message : "Contest list unavailable");
         setReady(true);
+      })
+      .finally(() => {
+        if (live) inFlight.current = false;
       });
     return () => {
       live = false;
+      inFlight.current = false;
     };
-  }, [userId, assignedContestId]);
+  }, [userId, assignedContestId, reloadKey]);
 
   const value = useMemo<ContestSelection>(() => {
     const select = (nextId: string) => {
@@ -81,9 +101,11 @@ export function CandidateContestProvider({
       contestId,
       contest: contests.find((row) => row.id === contestId) || null,
       ready,
+      error,
       select,
+      retry,
     };
-  }, [contests, contestId, ready, userId]);
+  }, [contests, contestId, ready, error, userId, retry]);
 
   return <ContestContext.Provider value={value}>{children}</ContestContext.Provider>;
 }
