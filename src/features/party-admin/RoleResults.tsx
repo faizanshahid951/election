@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
-import { BulkImportButton } from "../imports/BulkImportDialog";
 import { alignLiveSubscriptions, watchContests } from "../../shared/live/liveResults";
 import { EmptyState } from "../../shared/components/ui";
 import { PERFORMANCE_TILE } from "../results/performanceColors";
@@ -16,9 +15,6 @@ import { resolvePartyOverviewElection } from "./partyElectionDefault";
 const TEXT = {
   EN: {
     title: "Results",
-    importForm49: "Import Form-49",
-    importedTitle: "Imported Form-49 results",
-    importedNote: "Official imported figures. These stay separate from party-reported live results.",
     loading: "Loading authorized results…",
     retry: "Try again",
     election: "Election",
@@ -54,9 +50,6 @@ const TEXT = {
   },
   UR: {
     title: "نتائج",
-    importForm49: "فارم-49 درآمد کریں",
-    importedTitle: "درآمد شدہ فارم-49 نتائج",
-    importedNote: "سرکاری درآمد شدہ اعداد۔ یہ پارٹی کی لائیو رپورٹ سے الگ رہتے ہیں۔",
     loading: "مجاز نتائج لوڈ ہو رہے ہیں…",
     retry: "دوبارہ کوشش کریں",
     election: "الیکشن",
@@ -124,17 +117,6 @@ type ResultRow = {
   coverageLabel: string;
   status: string;
   tileStanding: string | null;
-};
-
-type Form49Row = {
-  id: string;
-  candidateName: string;
-  validVotes: number;
-  position: number | null;
-  status: string;
-  election: { title: string };
-  constituency: { code: string; name: string };
-  organization: { code: string };
 };
 
 type ResultsMemory = {
@@ -292,7 +274,6 @@ export function RoleResults() {
   const [province, setProvince] = useState(memory.province || "all");
   const [page, setPage] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
-  const [form49, setForm49] = useState<Form49Row[]>([]);
   const rowsRef = useRef(rows);
   rowsRef.current = rows;
   const epoch = useRef(0);
@@ -308,17 +289,15 @@ export function RoleResults() {
     const load = async () => {
       setLoading(true);
       try {
-        const [comparison, party, imported] = await Promise.all([
+        const [comparison, party] = await Promise.all([
           api.get("/results/comparison/constituencies"),
           api.get("/results/party-reported/party").catch(() => ({ rows: [] })),
-          api.get("/imports/results"),
         ]);
         if (!live || token !== epoch.current) return;
         const partyRows = party && typeof party === "object" && Array.isArray((party as { rows?: unknown }).rows)
           ? readDashboardRows<PartyRow>(party)
           : [];
         setRows(mergeRows(readDashboardRows<ContestRow>(comparison), partyRows));
-        setForm49(Array.isArray(imported) ? imported : []);
         setError("");
       } catch (err) {
         if (!live || token !== epoch.current) return;
@@ -413,47 +392,7 @@ export function RoleResults() {
     <section className="role-results" dir={language === "UR" ? "rtl" : "ltr"}>
       <header className="role-results-head">
         <h1>{text.title}</h1>
-        <BulkImportButton
-          module="results"
-          buttonLabel={text.importForm49}
-          title={text.importForm49}
-          onImported={() => setReloadKey((current) => current + 1)}
-        />
       </header>
-      {form49.length ? (
-        <div className="role-results-form49">
-          <h2>{text.importedTitle}</h2>
-          <p>{text.importedNote}</p>
-          <div className="sa-table-wrap">
-            <table className="sa-table">
-              <thead>
-                <tr>
-                  <th>Election</th>
-                  <th>Constituency</th>
-                  <th>Candidate</th>
-                  <th>Party</th>
-                  <th>Valid votes</th>
-                  <th>Position</th>
-                  <th>Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {form49.map((row) => (
-                  <tr key={row.id}>
-                    <td>{row.election.title}</td>
-                    <td>{row.constituency.code} · {row.constituency.name}</td>
-                    <td>{row.candidateName}</td>
-                    <td>{row.organization.code}</td>
-                    <td>{row.validVotes.toLocaleString("en-US")}</td>
-                    <td>{row.position ?? "—"}</td>
-                    <td>{row.status}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : null}
       {loading ? <p className="role-results-status" role="status">{text.loading}</p> : null}
       {error ? (
         <div className="role-results-status is-error" role="alert">

@@ -3760,7 +3760,6 @@ html[data-theme="dark"] .role-results-coverage {
 }
 
 html[data-theme="dark"] .role-results-head h1,
-html[data-theme="dark"] .role-results-form49 h2,
 html[data-theme="dark"] .role-results .sa-table td,
 html[data-theme="dark"] .role-results-candidate,
 html[data-theme="dark"] .role-results-progress strong {
@@ -3787,7 +3786,6 @@ html[data-theme="dark"] .role-results .sa-table td.role-results-margin {
 }
 
 html[data-theme="dark"] .role-results-filters label,
-html[data-theme="dark"] .role-results-form49 p,
 html[data-theme="dark"] .role-results-card dt {
   color: var(--muted);
 }

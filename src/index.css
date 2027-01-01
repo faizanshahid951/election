@@ -10397,19 +10397,6 @@ tbody tr:hover {
 .role-results-search input {
   min-width: 220px;
 }
-.role-results-form49 {
-  display: grid;
-  gap: 8px;
-}
-.role-results-form49 h2 {
-  margin: 0;
-  font-size: 15px;
-}
-.role-results-form49 p {
-  margin: 0;
-  color: #5d7178;
-  font-size: 12px;
-}
 .role-results-detail {
   color: #0c795f;
   font-weight: 700;
