@@ -4,12 +4,11 @@ import { ConstituencyCreatePage, RegistryWorkspace } from "./features/registry/R
 import { PartyCandidateDirectory } from "./features/party-admin/PartyCandidateDirectory";
 import { RoleResults } from "./features/party-admin/RoleResults";
 import { CandidateResults } from "./features/candidate/CandidateResults";
-import { VerificationWorkspace } from "./features/party-admin/VerificationWorkspace";
 import { authStorage } from "./shared/api/api";
 import { lazy, Suspense, type ReactNode } from "react";
 
-const GovernanceView = lazy(() =>
-  import("./Part4").then((module) => ({ default: module.GovernanceView })),
+const AuditActivityLog = lazy(() =>
+  import("./features/super-admin/AuditActivityLog").then((module) => ({ default: module.AuditActivityLog })),
 );
 
 type OperationsProps = {
@@ -43,8 +42,8 @@ export function OperationsView({
     const area = activeView === "Elections" ? "elections" : "constituencies";
     content = <RegistryWorkspace key={area} initial={area} selectedId={selectedId} />;
   }
-  else if (["Polling Stations","Teams & Appointments"].includes(activeView))
-    content=<StationWorkspace key={activeView} teams={activeView==="Teams & Appointments"} stationMode={stationMode} selectedStationId={selectedId} />;
+  else if (activeView === "Polling Stations")
+    content = <StationWorkspace stationMode={stationMode} selectedStationId={selectedId} />;
   else if (activeView === "Results")
     content =
       role === "CANDIDATE" ? (
@@ -52,19 +51,17 @@ export function OperationsView({
       ) : (
         <RoleResults />
       );
-  else if (activeView === "Verification")
-    content = <VerificationWorkspace notify={notify} />;
-  else if (["Reports", "Activity Log"].includes(activeView))
+  else if (activeView === "Activity Log")
     content = (
       <Suspense
         fallback={
           <div className="route-loading">
             <span />
-            <strong>Loading governance workspace…</strong>
+            <strong>Loading activity log…</strong>
           </div>
         }
       >
-        <GovernanceView activeView={activeView} notify={notify} />
+        <AuditActivityLog notify={notify} />
       </Suspense>
     );
 

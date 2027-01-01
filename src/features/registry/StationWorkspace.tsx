@@ -81,11 +81,9 @@ function readAgentRows(payload: unknown): Agent[] {
 }
 
 export function StationWorkspace({
-  teams,
   stationMode,
   selectedStationId,
 }: {
-  teams: boolean;
   stationMode?: string;
   selectedStationId?: string;
 }) {
@@ -136,7 +134,7 @@ export function StationWorkspace({
     };
   }, [contexts, isCandidate, selectedStationId]);
   const active = contexts.find((c) => c.id === id);
-  const setup = user?.role === "SUPER_ADMIN" && !teams;
+  const setup = user?.role === "SUPER_ADMIN";
   const electionChoices = [...new Map(contexts.map((row) => {
     const names = (row.constituency.election.typeSelections || [])
       .map((selection) => selection.electionType.name)
@@ -170,7 +168,6 @@ export function StationWorkspace({
               context={active}
               contests={contexts}
               onSelect={select}
-              teams={teams}
               stationMode={stationMode}
               selectedStationId={selectedStationId}
             />
@@ -184,10 +181,10 @@ export function StationWorkspace({
     );
   }
   return (
-    <div className={`station-workspace ${isCandidate ? "candidate-stations" : ""}${(user?.role === "PARTY_ADMIN" || user?.role === "SUPER_ADMIN") && !teams ? " party-stations" : ""}`}>
+    <div className={`station-workspace ${isCandidate ? "candidate-stations" : ""}${user?.role === "PARTY_ADMIN" || user?.role === "SUPER_ADMIN" ? " party-stations" : ""}`}>
       {!setup && !(isCandidate && selectedStationId) ? <div className="ops-page-title">
         <div>
-          <h1>{teams ? "Teams & appointments" : "Polling Stations"}</h1>
+          <h1>Polling Stations</h1>
           {user?.role === "PARTY_ADMIN" ? (
             <p>Authorized polling stations and the agents assigned to them. Assignment stays with the candidate.</p>
           ) : null}
@@ -210,14 +207,13 @@ export function StationWorkspace({
       {error && <p role="status">{error}</p>}
       {id && (
         <StationPanel
-          key={id + teams}
+          key={id}
           context={contexts.find((c) => c.id === id)!}
           contests={contexts}
           onSelect={select}
-          teams={teams}
           stationMode={stationMode}
           selectedStationId={selectedStationId}
-          toolbar={!teams && (setup || user?.role === "PARTY_ADMIN") ? (
+          toolbar={setup || user?.role === "PARTY_ADMIN" ? (
         <>
           <select
             aria-label="Election"
@@ -609,7 +605,6 @@ function StationPanel({
   context,
   contests,
   onSelect,
-  teams,
   stationMode,
   selectedStationId,
   toolbar,
@@ -617,7 +612,6 @@ function StationPanel({
   context: Context;
   contests: Context[];
   onSelect: (id: string) => void;
-  teams: boolean;
   stationMode?: string;
   selectedStationId?: string;
   toolbar?: ReactNode;
@@ -632,7 +626,7 @@ function StationPanel({
     canImportStations = writable && role === "SUPER_ADMIN",
     canManageStations = role === "SUPER_ADMIN" && !stationLocked,
     canAssign = writable && role === "CANDIDATE";
-  const partyView = role === "PARTY_ADMIN" && !teams;
+  const partyView = role === "PARTY_ADMIN";
   const [stations, setStations] = useState<Station[]>([]),
     [agents, setAgents] = useState<Agent[]>([]),
     [version, reload] = useState(0);
@@ -797,7 +791,7 @@ function StationPanel({
       }),
     [stations, reports],
   );
-  const setup = role === "SUPER_ADMIN" && !teams;
+  const setup = role === "SUPER_ADMIN";
   const filtered = (isCandidate
     ? filterStations(listed, query, reporting, coverage as "all" | "assigned" | "unassigned")
     : listed.filter((s) => {
@@ -887,7 +881,7 @@ function StationPanel({
           </div>
         ) : null}
         {!setup && !partyView && !isCandidate ? <div className="ops-panel-head">
-          <h2>{teams ? "Station appointment matrix" : "Polling stations"}</h2>
+          <h2>Polling stations</h2>
           <div className="ops-title-actions">
             {(canImportStations || canManageStations) && !setup && (
               <>
@@ -917,7 +911,7 @@ function StationPanel({
               </>
             )}
             {canAssign && (
-              <button className={teams ? "button primary" : "button secondary"} onClick={() => open("assign")}>
+              <button className="button secondary" onClick={() => open("assign")}>
                 Assign agent
               </button>
             )}
@@ -1378,30 +1372,6 @@ function StationPanel({
                         : s.assignments.map((a) => (
                             <div key={a.id}>
                               {a.user.fullName}
-                              {teams && canAssign && (
-                                <>
-                                  <button
-                                    className="button secondary"
-                                    onClick={() => open("assign", s, a)}
-                                  >
-                                    Reassign
-                                  </button>
-                                  <button
-                                    disabled={busy}
-                                    className="button secondary"
-                                    onClick={() =>
-                                      run(async () => {
-                                        await api.file(base + "/assignments/" + a.id, {
-                                          method: "DELETE",
-                                        });
-                                        saved("Agent unassigned.");
-                                      })
-                                    }
-                                  >
-                                    Unassign
-                                  </button>
-                                </>
-                              )}
                             </div>
                           ))}
                     </td>

@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from "react";
 import { api, authStorage } from "../../shared/api/api";
 import { readRecordArray, UNEXPECTED_LIST_RESPONSE } from "../../shared/api/readArrayResponse";
 import { EmptyState } from "../../shared/components/ui";
-import { AddCandidateForm } from "./AddCandidateForm";
-import { AgentDirectory } from "../agent-directory/AgentDirectory";
 import { alignLiveSubscriptions, watchContests } from "../../shared/live/liveResults";
 import { cachedPartyDashboard, loadPartyDashboard, partyScopeKey } from "./partyDashboard";
 import type { ComparisonRow, PartyRow } from "./partyHalqaData";
@@ -11,7 +9,7 @@ import { PartyHalqaMap } from "./overview/PartyHalqaMap";
 
 interface PartyAdminPortalProps {
   notify: (msg: string) => void;
-  mode?: "dashboard" | "candidate-requests" | "create-candidate" | "agents";
+  mode?: "dashboard" | "candidate-requests";
 }
 
 const pendingInflight = new Map<string, Promise<any>>();
@@ -62,7 +60,7 @@ if (typeof window !== "undefined") {
 export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPortalProps) {
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [contestSelection, setContestSelection] = useState<Record<string,string>>({});
-  const [loading, setLoading] = useState(mode !== "dashboard" && mode !== "create-candidate");
+  const [loading, setLoading] = useState(mode !== "dashboard");
   const [pendingError, setPendingError] = useState("");
   const cachedDashboard = cachedPartyDashboard();
   const [comparisonRows, setComparisonRows] = useState<ComparisonRow[] | null>(cachedDashboard?.comparison || null);
@@ -94,7 +92,7 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
   };
 
   useEffect(() => {
-    if (mode === "create-candidate" || mode === "dashboard") return;
+    if (mode === "dashboard") return;
     fetchPending();
   }, [mode]);
 
@@ -158,12 +156,6 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
     }
   };
 
-  if (mode === "create-candidate") {
-    return <AddCandidateForm notify={notify} />;
-  }
-  if (mode === "agents") {
-    return <AgentDirectory notify={notify} canCreate={false} />;
-  }
   if (mode === "dashboard") {
     return (
       <PartyHalqaMap

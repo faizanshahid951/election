@@ -80,20 +80,15 @@ export default function App() {
             <Route path="contestants/new" element={<ContestantWorkspace mode="create" />} />
             <Route path="contestants/import" element={<ContestantWorkspace mode="import" />} />
             <Route path="contestants/:contestantId" element={<ContestantWorkspace mode="edit" />} />
-            <Route path="candidates/create" element={<RoleDashboard role="PARTY_ADMIN" portal="create-candidate" />} />
+            <Route path="candidates/create" element={<Navigate to="/party-admin/candidates" replace />} />
             <Route path="candidates/:candidateId" element={<OpsPage view="Candidates" />} />
             <Route path="candidate-requests" element={<RoleDashboard role="PARTY_ADMIN" portal="candidate-requests" />} />
-            <Route path="agent-requests" element={<Navigate to="/party-admin/agents" replace />} />
-            <Route path="agents" element={<RoleDashboard role="PARTY_ADMIN" portal="agents" />} />
             <Route path="elections" element={<OpsPage view="Elections" />} />
             <Route path="elections/:electionId" element={<OpsPage view="Elections" />} />
             <Route path="constituencies" element={<OpsPage view="Constituencies" />} />
             <Route path="stations" element={<OpsPage view="Polling Stations" />} />
-            <Route path="teams" element={<OpsPage view="Teams & Appointments" />} />
-            <Route path="verification" element={<OpsPage view="Verification" />} />
             <Route path="results" element={<OpsPage view="Results" />} />
             <Route path="results/:electionId" element={<Navigate to="/party-admin/results" replace />} />
-            <Route path="reports" element={<OpsPage view="Reports" />} />
             <Route path="activity-log" element={<Navigate to="/party-admin/dashboard" replace />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="requests" element={<Navigate to="/party-admin/candidates" replace />} />

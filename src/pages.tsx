@@ -125,7 +125,6 @@ type PortalMode =
   | "dashboard"
   | "parties"
   | "candidate-requests"
-  | "create-candidate"
   | "create-party"
   | "create-agent"
   | "agents";
@@ -147,8 +146,7 @@ export function RoleDashboard({ role, portal }: { role: Role; portal?: PortalMod
     );
   }
   if (role === "PARTY_ADMIN") {
-    const paMode =
-      portal === "candidate-requests" || portal === "create-candidate" || portal === "agents" ? portal : "dashboard";
+    const paMode = portal === "candidate-requests" ? portal : "dashboard";
     return <PartyAdminPortal notify={notify} mode={paMode} />;
   }
   const candMode = portal === "agents" || portal === "create-agent" ? portal : "dashboard";

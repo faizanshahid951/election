@@ -651,7 +651,6 @@ export function PartyCandidateDirectory({
               </button>
             </header>
             <AddCandidateForm
-              variant="drawer"
               notify={notify}
               onCreated={() => {
                 setAdding(false);
@@ -673,7 +672,6 @@ export function PartyCandidateDirectory({
               </button>
             </header>
             <AddCandidateForm
-              variant="drawer"
               notify={notify}
               candidate={editTarget(editing)}
               onCreated={() => {

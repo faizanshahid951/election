@@ -214,7 +214,7 @@ async function browserTest({ email, password, fields, xlsx }) {
     await page.getByRole("button", {name:"Import history",exact:true}).click();
     await page.locator("article").filter({hasText:"browser.xlsx"}).filter({hasText:"IMPORT_PREVIEW"}).waitFor();
     await page.locator("article").filter({hasText:"browser.xlsx"}).filter({hasText:"IMPORT_CONFIRMED"}).waitFor();
-    await page.getByRole("button", { name: /Teams & Appointments/ }).click();
+    await page.getByRole("button", { name: "Polling Stations", exact: true }).click();
     await page.getByRole("button", { name: "Assign agent", exact: true }).click();
     const form = page.locator("form").filter({ has: page.locator("[name=userId]") });
     await form.locator("[name=stationId]").selectOption({ label: "UI · Browser station" });

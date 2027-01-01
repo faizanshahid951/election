@@ -13,7 +13,7 @@ export function CandidatePortal({ notify, mode = "dashboard", selectedAgentId }:
     return <AddAgentForm notify={notify} />;
   }
   if (mode === "agents") {
-    return <AgentDirectory notify={notify} selectedId={selectedAgentId} canCreate />;
+    return <AgentDirectory notify={notify} selectedId={selectedAgentId} />;
   }
 
   return <CandidateOverview />;

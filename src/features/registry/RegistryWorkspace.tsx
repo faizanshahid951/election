@@ -148,10 +148,18 @@ function details(row: Row): Record<string, string | number> {
     };
   return {};
 }
+function readRegistryPage<T>(payload: unknown): { items: T[]; total: number } {
+  if (Array.isArray(payload)) return { items: payload as T[], total: payload.length };
+  if (payload && typeof payload === "object" && Array.isArray((payload as { items?: unknown }).items)) {
+    const page = payload as { items: T[]; total?: number };
+    return { items: page.items, total: typeof page.total === "number" ? page.total : page.items.length };
+  }
+  throw new Error("The server returned an unexpected response.");
+}
 async function options<T>(catalog: Catalog, query = ""): Promise<T[]> {
   const result: T[] = [];
   for (let page = 1; ; page++) {
-    const response = await api.get("/" + catalog + "?limit=100&page=" + page + "&" + query);
+    const response = readRegistryPage<T>(await api.get("/" + catalog + "?limit=100&page=" + page + "&" + query));
     result.push(...response.items);
     if (result.length >= response.total || !response.items.length) return result;
   }
@@ -792,8 +800,9 @@ export function RegistryWorkspace({ initial, selectedId }: { initial: Area; sele
       .get("/" + area + "?" + query)
       .then((r) => {
         if (live) {
-          setRows(r.items);
-          setTotal(r.total);
+          const pageRows = readRegistryPage<Row>(r);
+          setRows(pageRows.items);
+          setTotal(pageRows.total);
         }
       })
       .catch((e) => {

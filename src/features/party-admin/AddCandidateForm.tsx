@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
-import { api, authStorage } from "../../shared/api/api";
+import { api } from "../../shared/api/api";
 
 type ElectionTypeOption = { id: string; name: string; active?: boolean };
 type ElectionOption = {
@@ -23,6 +22,14 @@ type ContestOption = {
 };
 
 const AUTHORIZED = new Set(["SCHEDULED", "POLLING_ACTIVE"]);
+
+function readItems<T>(payload: unknown): T[] {
+  if (Array.isArray(payload)) return payload as T[];
+  if (payload && typeof payload === "object" && Array.isArray((payload as { items?: unknown }).items)) {
+    return (payload as { items: T[] }).items;
+  }
+  return [];
+}
 
 export type CandidateEditSeat = {
   contestId: string;
@@ -58,18 +65,14 @@ function matches(query: string, label: string) {
 
 export function AddCandidateForm({
   notify,
-  variant = "page",
   onCreated,
   candidate,
 }: {
   notify: (msg: string) => void;
-  variant?: "page" | "drawer";
   onCreated?: () => void;
   candidate?: CandidateEditTarget;
 }) {
   const editing = Boolean(candidate);
-  const user = authStorage.getUser();
-  const partyName = user?.organizationName || "Your party";
   const [fullName, setFullName] = useState(candidate?.fullName || "");
   const [email, setEmail] = useState(candidate?.email || "");
   const [phone, setPhone] = useState(candidate?.phone || "");
@@ -86,7 +89,6 @@ export function AddCandidateForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState("");
-  const [success, setSuccess] = useState<{ status: string; message: string } | null>(null);
 
   useEffect(() => {
     let live = true;
@@ -95,7 +97,7 @@ export function AddCandidateForm({
       .get("/elections?limit=100")
       .then((res) => {
         if (!live) return;
-        const items = (res.items || []) as ElectionOption[];
+        const items = readItems<ElectionOption>(res);
         setElections(items.filter((row) => AUTHORIZED.has(row.status)));
       })
       .catch((err: Error) => {
@@ -125,8 +127,8 @@ export function AddCandidateForm({
       let total = 0;
       do {
         const res = await api.get(`/contests?electionId=${encodeURIComponent(electionId)}&limit=100&page=${page}`);
-        const batch = (res.items || []) as ContestOption[];
-        total = Number(res.total) || batch.length;
+        const batch = readItems<ContestOption>(res);
+        total = Number((res as { total?: number } | null)?.total) || batch.length;
         items.push(...batch);
         page += 1;
         if (!batch.length) break;
@@ -249,7 +251,6 @@ export function AddCandidateForm({
     const problem = validate();
     setFieldError(problem);
     setError("");
-    setSuccess(null);
     if (problem) return;
     try {
       setSubmitting(true);
@@ -287,14 +288,7 @@ export function AddCandidateForm({
         setPhone("");
         setContestIds([]);
       }
-      if (variant === "drawer") {
-        onCreated?.();
-        return;
-      }
-      setSuccess({
-        status: res.candidate?.status || "",
-        message: res.message || "Candidate saved.",
-      });
+      onCreated?.();
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : editing ? "Could not update candidate." : "Could not create candidate.";
       setError(message);
@@ -424,12 +418,6 @@ export function AddCandidateForm({
           {error}
         </p>
       ) : null}
-      {success && variant === "page" ? (
-        <p className="form-note" role="status">
-          {success.message} Account setup:{" "}
-          <strong>{success.status === "INVITED" ? "Pending setup" : success.status || "Saved"}</strong>.
-        </p>
-      ) : null}
       <div className="sa-modal-footer">
         <button className="button primary" type="submit" disabled={submitting || loadingOptions}>
           {submitting ? "Saving…" : editing ? "Save changes" : "Add Candidate"}
@@ -438,34 +426,9 @@ export function AddCandidateForm({
     </>
   );
 
-  if (variant === "drawer") {
-    return (
-      <form className="agent-drawer-form" onSubmit={onSubmit} noValidate>
-        {fields}
-      </form>
-    );
-  }
-
   return (
-    <section className="sa-portal ops-panel add-candidate-form">
-      <div className="sa-portal-head">
-        <div>
-          <h2>{editing ? "Edit Candidate" : "Add Candidate"}</h2>
-          <p>
-            {editing
-              ? `Update ${partyName}'s candidate. Email, username, and login credentials stay the same.`
-              : `Create a candidate for ${partyName}. Party is taken from your signed-in account. The candidate receives an email with a one-time setup link — credentials are not shown here.`}
-          </p>
-        </div>
-        <div className="sa-head-actions">
-          <Link className="button secondary" to="/party-admin/candidates">
-            Back to directory
-          </Link>
-        </div>
-      </div>
-      <form className="form-grid" style={{ padding: "1rem 1.25rem 1.5rem" }} onSubmit={onSubmit} noValidate>
-        {fields}
-      </form>
-    </section>
+    <form className="agent-drawer-form" onSubmit={onSubmit} noValidate>
+      {fields}
+    </form>
   );
 }
