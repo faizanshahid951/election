@@ -1,14 +1,13 @@
 import { api, authStorage } from "../../shared/api/api";
 import type { ComparisonRow, PartyRow } from "./partyHalqaData";
+import { readDashboardRows } from "./partyDashboardRows";
 
 export type PartyDashboardPayload = {
   comparison: ComparisonRow[];
   party: PartyRow[];
 };
 
-type DashboardApiPayload = {
-  rows?: unknown;
-};
+export { readDashboardRows };
 
 type DashboardCacheEntry = {
   payload: PartyDashboardPayload;
@@ -39,10 +38,6 @@ export function freshPartyDashboard(scope = partyScopeKey()) {
   return entry.payload;
 }
 
-function dashboardRows<T>(payload: DashboardApiPayload | null | undefined): T[] {
-  return Array.isArray(payload?.rows) ? payload.rows as T[] : [];
-}
-
 export function loadPartyDashboard(scope: string, fresh: boolean) {
   if (!fresh) {
     const cached = dashboardCache.get(scope);
@@ -54,10 +49,10 @@ export function loadPartyDashboard(scope: string, fresh: boolean) {
   const request = Promise.all([
     api.get("/results/comparison/constituencies"),
     api.get("/results/party-reported/party"),
-  ]).then(([comparison, party]: [DashboardApiPayload, DashboardApiPayload]) => {
+  ]).then(([comparison, party]: [unknown, unknown]) => {
     const payload = {
-      comparison: dashboardRows<ComparisonRow>(comparison),
-      party: dashboardRows<PartyRow>(party),
+      comparison: readDashboardRows<ComparisonRow>(comparison),
+      party: readDashboardRows<PartyRow>(party),
     };
     if (generation === sessionGeneration) dashboardCache.set(scope, { payload, fetchedAt: Date.now() });
     return payload;
