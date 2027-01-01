@@ -13167,6 +13167,15 @@ tbody tr:hover {
   .party-command-map.is-inline-legend.is-margin-chart {
     max-height: 980px;
   }
+  .party-command > .party-command-map.is-margin-chart .party-command-map-body,
+  .party-command > .party-command-map.is-margin-chart .party-command-scroll {
+    min-height: calc((60px + 3px + 13px) * 2 + 6px);
+  }
+  .party-command .party-command-tile,
+  .party-command .cand-halqa-tile {
+    flex-shrink: 0;
+    height: 60px;
+  }
 }
 .party-command-map header {
   display: flex;
@@ -15241,6 +15250,27 @@ main:has(> .party-report-page) {
   .party-command-panels,
   .party-geo-body {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .party-command > .party-command-map,
+  .party-command > .party-command-map.is-inline-legend,
+  .party-command > .party-command-map.is-inline-legend.is-margin-chart {
+    max-height: none;
+    overflow: visible;
+  }
+  .party-command .party-command-map-body,
+  .party-command .party-command-map.is-inline-legend .party-command-map-body {
+    flex: none;
+    overflow: visible;
+    grid-template-rows: auto;
+  }
+  .party-command .party-command-scroll {
+    max-height: none;
+    overflow: visible;
+  }
+  .party-command .party-command-tile,
+  .party-command .cand-halqa-tile {
+    flex-shrink: 0;
+    height: 60px;
   }
 }
 @media (max-width: 720px) {
