@@ -161,7 +161,7 @@ function CandidateFrame({
                     Profile
                   </Link>
                   <Link role="menuitem" to="/forgot-password" onClick={() => setMenuOpen(false)}>
-                    Change Password
+                    Reset Password
                   </Link>
                 </div>
               ) : null}

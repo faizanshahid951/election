@@ -22,6 +22,7 @@ export function AuthModal({ onSuccess, notify, screen }: AuthModalProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [activateToken, setActivateToken] = useState(params.get("token") || params.get("activate") || "");
   const [activatePassword, setActivatePassword] = useState("");
+  const [activateConfirm, setActivateConfirm] = useState("");
   const [showActivatePassword, setShowActivatePassword] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -50,6 +51,10 @@ export function AuthModal({ onSuccess, notify, screen }: AuthModalProps) {
 
   const handleActivate = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (activatePassword !== activateConfirm) {
+      setError("Passwords do not match.");
+      return;
+    }
     const policyError = passwordPolicyError(activatePassword);
     if (policyError) {
       setError(policyError);
@@ -101,6 +106,20 @@ export function AuthModal({ onSuccess, notify, screen }: AuthModalProps) {
                   autoComplete="new-password"
                   value={activatePassword}
                   onChange={(e) => setActivatePassword(e.target.value)}
+                />
+                <AuthPasswordToggle visible={showActivatePassword} onToggle={() => setShowActivatePassword((v) => !v)} />
+              </div>
+            </label>
+            <label className="ec-auth-field">
+              <span>Confirm password</span>
+              <div className="ec-auth-password">
+                <input
+                  type={showActivatePassword ? "text" : "password"}
+                  required
+                  minLength={PASSWORD_MIN_LENGTH}
+                  autoComplete="new-password"
+                  value={activateConfirm}
+                  onChange={(e) => setActivateConfirm(e.target.value)}
                 />
                 <AuthPasswordToggle visible={showActivatePassword} onToggle={() => setShowActivatePassword((v) => !v)} />
               </div>

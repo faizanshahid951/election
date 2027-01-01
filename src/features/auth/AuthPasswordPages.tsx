@@ -290,6 +290,7 @@ export function AccountSetupPage() {
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [show, setShow] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -352,11 +353,31 @@ export function AccountSetupPage() {
         {error ? <div role="alert" className="ec-auth-alert">{error}</div> : null}
         <label className="ec-auth-field">
           <span>Password</span>
-          <input type="password" required minLength={12} autoComplete="new-password" value={password} onChange={(event) => setPassword(event.target.value)} />
+          <div className="ec-auth-password">
+            <input
+              type={show ? "text" : "password"}
+              required
+              minLength={PASSWORD_MIN_LENGTH}
+              autoComplete="new-password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+            <AuthPasswordToggle visible={show} onToggle={() => setShow((v) => !v)} />
+          </div>
         </label>
         <label className="ec-auth-field">
           <span>Confirm password</span>
-          <input type="password" required minLength={12} autoComplete="new-password" value={confirm} onChange={(event) => setConfirm(event.target.value)} />
+          <div className="ec-auth-password">
+            <input
+              type={show ? "text" : "password"}
+              required
+              minLength={PASSWORD_MIN_LENGTH}
+              autoComplete="new-password"
+              value={confirm}
+              onChange={(event) => setConfirm(event.target.value)}
+            />
+            <AuthPasswordToggle visible={show} onToggle={() => setShow((v) => !v)} />
+          </div>
         </label>
         <button className="ec-auth-submit" type="submit" disabled={loading}>{loading ? "Saving…" : "Set password"}</button>
       </form>

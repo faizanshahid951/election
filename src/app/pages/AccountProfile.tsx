@@ -26,7 +26,7 @@ const TEXT = {
     noConstituency: "No constituency is assigned.",
     noStation: "No polling station is assigned.",
     loading: "Loading assignment…",
-    changePassword: "Change Password",
+    changePassword: "Reset Password",
     lastLogin: "Last successful login",
     roles: {
       SUPER_ADMIN: "Super Admin",
@@ -61,7 +61,7 @@ const TEXT = {
     noConstituency: "کوئی حلقہ مختص نہیں۔",
     noStation: "کوئی پولنگ اسٹیشن مختص نہیں۔",
     loading: "اسائنمنٹ لوڈ ہو رہی ہے…",
-    changePassword: "پاس ورڈ تبدیل کریں",
+    changePassword: "پاس ورڈ ری سیٹ کریں",
     lastLogin: "آخری کامیاب لاگ اِن",
     roles: {
       SUPER_ADMIN: "سپر ایڈمن",
@@ -194,6 +194,7 @@ export function AccountProfile({ user, language }: { user: AuthUser; language: L
       <section aria-labelledby="profile-security">
         <h2 id="profile-security">{text.security}</h2>
         <div className="profile-security">
+          {/* Voluntary authenticated password change is deferred until the backend can verify the current password. */}
           <Link className="profile-password" to="/forgot-password">{text.changePassword}</Link>
           {lastLogin ? (
             <p>
