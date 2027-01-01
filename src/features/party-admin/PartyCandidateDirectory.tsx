@@ -71,7 +71,7 @@ function setupStatus(status: string) {
 
 function reportingLabel(status?: string) {
   if (status === "reported") return { label: "Reported", tone: "green" as const };
-  return { label: "Not reported", tone: status === "pending" ? ("amber" as const) : ("gray" as const) };
+  return { label: "Pending", tone: status === "pending" ? ("amber" as const) : ("gray" as const) };
 }
 
 function seatsOf(row: PartyCandidate): CandidateSeat[] {

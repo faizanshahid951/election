@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { api, authStorage } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
 import { formatTileMargin, groupHalqas, liveVoteTotals, overviewTotals, shareOfRegisteredVoters, type HalqaStanding } from "../results/candidateOverviewMath";
+import { reportingCoverageLabel } from "../results/reportingCoverage";
 import { constituencyCountingIsFinal } from "../results/countingFinal";
 import { ConstituencyTile } from "../results/ConstituencyTile";
 import { FinalMark } from "../results/FinalMark";
@@ -140,7 +141,7 @@ const TEXT = {
     tied: "Equal",
     waiting: "Waiting",
     disputed: "Disputed",
-    countingFinal: "Counting completed",
+    countingFinal: "Counting Completed",
     search: "Search halqa",
     legend: "Standing legend",
     noMatch: "No halqas match this search.",
@@ -156,7 +157,7 @@ const TEXT = {
     strongestOpponent: "Strongest Opponent",
     leadingBy: "Leading By",
     behindBy: "Behind By",
-    tiedBy: "Tied",
+    tiedBy: "Equal",
     difference: "Vote Difference",
     totalReported: "Total Reported Votes",
     voteShare: "Vote Share",
@@ -363,7 +364,7 @@ export function CandidateOverview() {
   });
   const groups = useMemo(() => groupHalqas(visible), [visible]);
   const totals = overviewTotals(scoped);
-  const progress = totals.stations ? Math.round((totals.reported / totals.stations) * 100) : 0;
+  const progressLabel = reportingCoverageLabel(totals.reported, totals.stations);
   const assignedStations = scoped.reduce((total, row) => total + (row.assignedStations || 0), 0);
   const voteTotals = liveVoteTotals(scoped);
   const provisionalRows = scoped.filter((row) => row.tileProvisional !== false).length;
@@ -486,7 +487,7 @@ export function CandidateOverview() {
         <h2>{text.reporting}</h2>
         <p>
           <strong>{totals.reported}/{totals.stations}</strong>
-          <span>{totals.stations ? `${progress}%` : "—"}</span>
+          <span>{progressLabel}</span>
         </p>
         <i><em style={{ width: `${totals.stations > 0 ? (totals.reported / totals.stations) * 100 : 0}%` }} /></i>
         <small>{text.pendingStations}: {totals.pending}</small>

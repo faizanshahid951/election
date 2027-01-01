@@ -62,7 +62,7 @@ const COPY = {
     margin: "Margin",
     share: "Vote share",
     rank: "Rank",
-    countingFinal: "Counting completed",
+    countingFinal: "Counting Completed",
   },
   UR: {
     title: "پولنگ اسٹیشن",

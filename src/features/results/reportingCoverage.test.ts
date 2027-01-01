@@ -9,6 +9,7 @@ test("reporting coverage uses reported stations over every station", () => {
   assert.equal(reportingCoverageLabel(1, 3), "33.3%");
   assert.equal(reportingCoverageLabel(2, 3), "66.7%");
   assert.equal(reportingCoverageLabel(1, 8), "12.5%");
+  assert.equal(reportingCoverageLabel(242, 400), "60.5%");
 });
 
 test("incomplete reporting never rounds to 100% or down to 0%", () => {

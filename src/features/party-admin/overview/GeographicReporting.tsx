@@ -1,4 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
+import { reportingCoverageLabel } from "../../results/reportingCoverage";
 import { PAKISTAN_MAP_VIEW, PAKISTAN_REGIONS, regionIdForName } from "./pakistanMap";
 
 export type ProvinceReport = {
@@ -40,8 +41,13 @@ function reportKey(name: string) {
   return regionIdForName(name) ?? `name:${name}`;
 }
 
-function percentLabel(value: number | null) {
-  return value === null ? "—" : `${value}%`;
+function percentLabel(reported: number, total: number) {
+  return reportingCoverageLabel(reported, total);
+}
+
+function coverageWidth(reported: number, total: number) {
+  if (total <= 0) return 0;
+  return Math.max(0, Math.min(100, (reported / total) * 100));
 }
 
 function formatCount(value: number) {
@@ -134,7 +140,7 @@ export function GeographicReporting({
               <strong>{summaryName}</strong>
               {selected ? (
                 <span>
-                  {percentLabel(selectedReport?.percent ?? null)}
+                  {selectedReport ? percentLabel(selectedReport.reported, selectedReport.total) : "N/A"}
                   {" · "}
                   {selectedReport && selectedReport.total > 0
                     ? `${formatCount(summaryReported)} ${text.reportedOf} ${formatCount(summaryTotal)} ${text.stationsWord}`
@@ -156,9 +162,9 @@ export function GeographicReporting({
                       onClick={() => choose(key)}
                     >
                       <span>{labelFor(row.name)}</span>
-                      <strong>{percentLabel(row.percent)}</strong>
+                      <strong>{percentLabel(row.reported, row.total)}</strong>
                       <small>{formatCount(row.reported)} / {formatCount(row.total)}</small>
-                      <i><b style={{ width: `${row.percent ?? 0}%` }} /></i>
+                      <i><b style={{ width: `${coverageWidth(row.reported, row.total)}%` }} /></i>
                     </button>
                   </li>
                 );
@@ -189,7 +195,7 @@ export function GeographicReporting({
               <tbody>
                 {reports.map((row) => {
                   const key = reportKey(row.name);
-                  const width = Math.max(0, Math.min(100, row.percent ?? 0));
+                  const width = coverageWidth(row.reported, row.total);
                   return (
                     <tr
                       key={row.name}
@@ -206,7 +212,7 @@ export function GeographicReporting({
                       <td>{formatCount(row.awaiting)}</td>
                       <td>
                         <span className="party-geo-pct">
-                          <strong>{percentLabel(row.percent)}</strong>
+                          <strong>{percentLabel(row.reported, row.total)}</strong>
                           <i aria-hidden="true"><b style={{ width: `${width}%` }} /></i>
                         </span>
                       </td>

@@ -3,6 +3,8 @@ import { api } from "../../shared/api/api";
 import { BulkImportButton } from "../imports/BulkImportDialog";
 import { alignLiveSubscriptions, watchContests } from "../../shared/live/liveResults";
 import { EmptyState } from "../../shared/components/ui";
+import { reportingCoverageLabel } from "../results/reportingCoverage";
+import { standingDisplayLabel } from "../results/standingLabels";
 
 type ContestRow = {
   contestId: string;
@@ -191,9 +193,9 @@ export function RoleResults() {
               <span>Standing</span>
               <select aria-label="Reporting status" value={status} onChange={(event) => setStatus(event.target.value)}>
                 <option value="all">All standings</option>
-                <option value="Leading">Leading in Reported Votes</option>
-                <option value="Trailing">Trailing in Reported Votes</option>
-                <option value="Tied">Tied in Reported Votes</option>
+                <option value="Leading">Ahead</option>
+                <option value="Trailing">Behind</option>
+                <option value="Tied">Equal</option>
                 <option value="Pending">Pending</option>
                 <option value="Incomplete">Incomplete</option>
               </select>
@@ -226,10 +228,10 @@ export function RoleResults() {
                       <td>{row.highestOpponentVotes ?? "—"}</td>
                       <td>{row.ownVoteShare ?? "—"}</td>
                       <td>{signed(row.voteDifference)}</td>
-                      <td><span className={`ops-badge ${statusClass(row.status)}`}>{row.status}</span></td>
+                      <td><span className={`ops-badge ${statusClass(row.status)}`}>{standingDisplayLabel(row.status)}</span></td>
                       <td>{row.stationsReported} / {row.totalStations}</td>
                       <td>
-                        {row.reportingProgress ?? "—"}
+                        {reportingCoverageLabel(row.stationsReported, row.totalStations)}
                         <small className="role-results-coverage">{row.coverageLabel || "Registered Stations Reporting"}</small>
                       </td>
                       <td>{formatTime(row.lastUpdated)}</td>

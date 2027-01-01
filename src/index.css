@@ -2589,7 +2589,7 @@ tbody tr:hover {
   gap: 5px;
   border-radius: 20px;
   white-space: nowrap;
-  font-size: 7.5px;
+  font-size: 11px;
   font-weight: 600;
 }
 .ops-badge i {
@@ -3330,7 +3330,7 @@ tbody tr:hover {
 .candidate-card-head h3 {
   margin: 0 0 4px;
   color: #294650;
-  font-size: 10px;
+  font-size: 12px;
 }
 .candidate-card-head > button {
   align-self: flex-start;
@@ -3347,13 +3347,13 @@ tbody tr:hover {
 }
 .candidate-directory dt {
   color: #87949a;
-  font-size: 7.5px;
+  font-size: 11px;
 }
 .candidate-directory dd {
   margin: 0;
   color: #455d66;
   text-align: right;
-  font-size: 7.5px;
+  font-size: 11px;
   font-weight: 600;
 }
 .candidate-card-footer {
@@ -6983,7 +6983,7 @@ tbody tr:hover {
   gap: 4px;
   border-radius: 20px;
   white-space: nowrap;
-  font-size: 6.7px;
+  font-size: 11px;
   font-weight: 650;
 }
 .p4-badge i {
@@ -6991,6 +6991,11 @@ tbody tr:hover {
   height: 4px;
   border-radius: 50%;
   background: currentColor;
+}
+.report-snapshot-note > .p4-badge {
+  margin-top: 0;
+  color: inherit;
+  font-size: 11px;
 }
 .p4-badge.green {
   color: #0c795f;
@@ -7400,7 +7405,7 @@ tbody tr:hover {
 .builder-options input {
   accent-color: #0f8166;
 }
-.builder-options label > span {
+.builder-options label:not(.required-label) > span {
   display: grid;
   grid-template-columns: 20px 1fr;
   color: #405861;
@@ -7413,14 +7418,14 @@ tbody tr:hover {
   font-size: 6px;
 }
 .required-label {
-  min-height: 30px;
+  min-height: 32px;
   display: flex;
   align-items: center;
   gap: 7px;
 }
 .required-label span {
   color: #667a82 !important;
-  font-size: 6.7px !important;
+  font-size: 11px !important;
 }
 .report-builder > footer {
   padding: 0 17px;
@@ -14528,15 +14533,15 @@ tbody tr:hover {
 .party-command-tile {
   position: relative;
   display: grid;
-  grid-template-columns: 61px 1px 44px;
+  grid-template-columns: 52px 1px 61px;
   grid-template-rows: 13px 22px 21px;
   column-gap: 1px;
   align-content: center;
   align-items: center;
   justify-items: center;
-  width: 124px;
-  min-width: 124px;
-  max-width: 124px;
+  width: 132px;
+  min-width: 132px;
+  max-width: 132px;
   height: 60px;
   padding: 2px 14px 2px 2px;
   border: 0;
@@ -14624,9 +14629,9 @@ tbody tr:hover {
 }
 .constituency-reported {
   grid-row: 3;
-  font-size: 7px;
+  font-size: 11px;
   font-weight: 750;
-  line-height: 8px;
+  line-height: 12px;
   letter-spacing: 0;
 }
 .cand-halqa-tile:focus,
@@ -14807,7 +14812,7 @@ tbody tr:hover {
     width: 100%;
     min-width: 0;
     max-width: none;
-    grid-template-columns: minmax(0, 1.35fr) 1px minmax(48px, 1fr);
+    grid-template-columns: minmax(0, 1fr) 1px minmax(61px, 1fr);
   }
   .cand-center .party-command-tile:hover,
   .cand-center .cand-halqa-tile:hover {
@@ -15868,22 +15873,22 @@ tbody tr:hover {
 }
 .party-command-seat {
   display: flex;
-  flex: 0 0 124px;
+  flex: 0 0 132px;
   flex-direction: column;
   align-items: center;
-  width: 124px;
-  min-width: 124px;
-  max-width: 124px;
+  width: 132px;
+  min-width: 132px;
+  max-width: 132px;
   gap: 3px;
 }
 .party-command-candidate {
-  width: 124px;
+  width: 132px;
   margin: 0;
   overflow: hidden;
   color: #31464d;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 650;
-  line-height: 12px;
+  line-height: 13px;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -17438,7 +17443,7 @@ main:has(> .party-report-page) {
     width: 100%;
     min-width: 0;
     max-width: none;
-    grid-template-columns: minmax(0, 1.35fr) 1px minmax(48px, 1fr);
+    grid-template-columns: minmax(0, 1fr) 1px minmax(61px, 1fr);
   }
   .party-command .party-command-tile:hover,
   .party-command .cand-halqa-tile:hover {

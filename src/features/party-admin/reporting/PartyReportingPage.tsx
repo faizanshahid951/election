@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { useShell } from "../../../app/layout/AppShell";
 import { alignLiveSubscriptions, watchContests } from "../../../shared/live/liveResults";
 import { readOverviewMemory } from "../../results/overviewMemory";
+import { reportingCoverageLabel } from "../../results/reportingCoverage";
 import { freshPartyDashboard, loadPartyDashboard, partyScopeKey } from "../partyDashboard";
 import { resolvePartyOverviewElection } from "../partyElectionDefault";
 import {
@@ -26,7 +27,7 @@ const TEXT = {
     constituencies: "Constituencies",
     totalStations: "Total stations",
     stationsReported: "Stations reported",
-    awaiting: "Awaiting reports",
+    awaiting: "Pending",
     coverage: "Reporting coverage",
     filterHint: "These figures stay the totals for this scope. Click one to focus the chart. Click it again to show every constituency.",
     filterGroup: "Focus the chart",
@@ -107,8 +108,7 @@ function share(part: number | null, total: number | null) {
 }
 
 function percentText(part: number | null, total: number | null) {
-  if (part === null || !total) return "—";
-  return `${Math.round((part / total) * 100)}%`;
+  return reportingCoverageLabel(part, total);
 }
 
 function fill(template: string, count: number) {
@@ -292,7 +292,7 @@ export function PartyReportingPage() {
     [sorted, filter],
   );
   const loaded = partyRows !== null || comparisonRows !== null;
-  const percentLabel = coverage.totalStations ? `${coverage.percent}%` : "—";
+  const percentLabel = reportingCoverageLabel(coverage.reportedStations, coverage.totalStations);
   const chartClass = [
     "party-report-chart",
     filter === "total" ? "is-focus-counts" : "",

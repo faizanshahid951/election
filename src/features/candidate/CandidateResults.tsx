@@ -4,6 +4,7 @@ import { api } from "../../shared/api/api";
 import { useCandidateContest } from "./candidateContest";
 import { watchContests } from "../../shared/live/liveResults";
 import { EmptyState } from "../../shared/components/ui";
+import { standingDisplayLabel } from "../results/standingLabels";
 
 type EvidenceFile = { id: string; submissionId?: string; createdAt?: string | null };
 
@@ -123,7 +124,7 @@ function affiliation(value?: string | null, partyName?: string | null) {
 }
 
 function countingText(label?: string) {
-  if (label === "Counting Completed") return "Completed";
+  if (label === "Counting Completed") return "Counting Completed";
   if (label === "Counting In Progress") return "In progress";
   return "Not started";
 }
@@ -311,7 +312,7 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
   const assignedName = comparison?.assignedAgent || (!reported && station?.agentName && station.agentName !== "—" ? station.agentName : "");
   const sameAgent = Boolean(assignedName && lastAgent && assignedName === lastAgent);
   const standing = standingKind(comparison?.status);
-  const standingLabel = comparison?.status?.split("·")[0]?.trim() || "";
+  const standingLabel = standingDisplayLabel(comparison?.status?.split("·")[0]?.trim() || "");
   const maxContestantVotes = Math.max(1, ...orderedLines.map((row) => row.votes || 0));
 
   return (
@@ -357,7 +358,7 @@ export function CandidateResults({ stationId }: { stationId?: string }) {
               </strong>
             </article>
             <article>
-              <span>Counting completed</span>
+              <span>Counting Completed</span>
               <strong>{countingCompleted}</strong>
             </article>
             <article>

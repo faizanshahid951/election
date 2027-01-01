@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useShell } from "../../../app/layout/AppShell";
 import { Icon } from "../../../shared/components/Icon";
 import { liveVoteTotals, shareOfRegisteredVoters, type HalqaStanding as StandingState } from "../../results/candidateOverviewMath";
+import { reportingCoverageLabel } from "../../results/reportingCoverage";
 import { GeographicReporting } from "./GeographicReporting";
 // Temporary preview: overview section is commented out below.
 // import { StationOverview } from "../../results/StationOverview";
@@ -33,12 +34,6 @@ const TILE: Record<StandingState, { mark: string; color: string; ink: string }> 
 
 function showCount(value: number | null) {
   return value === null ? "—" : value.toLocaleString("en-US");
-}
-
-/** One decimal only when the tenth is not zero, so 60.5 stays 60.5 and 61 stays 61. */
-function reportingProgressLabel(reported: number, total: number) {
-  const tenths = Math.round(((reported * 100) / total) * 10) / 10;
-  return Number.isInteger(tenths) ? String(tenths) : tenths.toFixed(1);
 }
 
 const TEXT = {
@@ -72,7 +67,7 @@ const TEXT = {
     tied: "Equal",
     waiting: "Waiting",
     disputed: "Disputed",
-    countingFinal: "Counting completed",
+    countingFinal: "Counting Completed",
     resultSummary: "Result summary",
     finalAhead: "Final Ahead",
     finalBehind: "Final Behind",
@@ -92,7 +87,7 @@ const TEXT = {
     of: "of",
     openReporting: "Open reporting overview",
     reportedStations: "Stations reported",
-    awaiting: "Awaiting reports",
+    awaiting: "Pending",
     totalStations: "Total stations",
     geoTitle: "Geographic Reporting Overview",
     map: "Map",
@@ -105,11 +100,11 @@ const TEXT = {
     region: "Province / Region",
     totalCol: "Total Stations",
     reportedCol: "Reported Stations",
-    awaitingCol: "Awaiting Reports",
+    awaitingCol: "Pending",
     percent: "Reporting Percentage",
     noProvince: "No province is recorded for these halqas.",
     counting: "Counting and verification",
-    countingDone: "Counting completed",
+    countingDone: "Counting Completed",
     form45: "Form-45 received",
     verified: "Verified results",
     disputedHalqas: "Disputed halqas",
@@ -118,7 +113,7 @@ const TEXT = {
     strongestOpponent: "Strongest Opponent",
     leadingBy: "Leading By",
     behindBy: "Behind By",
-    tiedBy: "Tied",
+    tiedBy: "Equal",
     difference: "Vote Difference",
     totalReported: "Total Reported Votes",
     resultsReceived: "Results Received",
@@ -435,7 +430,8 @@ export function PartyHalqaMap({
   const ringRadius = 46;
   const ringLength = 2 * Math.PI * ringRadius;
   const progressRatio = reportedStations !== null && totalStations ? reportedStations / totalStations : 0;
-  const progressLabel = reportedStations !== null && totalStations ? reportingProgressLabel(reportedStations, totalStations) : null;
+  const coverageLabel = reportingCoverageLabel(reportedStations, totalStations);
+  const progressLabel = coverageLabel.endsWith("%") ? coverageLabel.slice(0, -1) : null;
   const ringOffset = ringLength - progressRatio * ringLength;
   const reportingFraction = totalStations
     ? `${showCount(reportedStations)} ${text.of} ${showCount(totalStations)} ${text.stationsWord}`
@@ -631,7 +627,7 @@ export function PartyHalqaMap({
                     />
                   </svg>
                   <strong className="party-reporting-percent">
-                    {progressLabel !== null ? <>{progressLabel}<span>%</span></> : "—"}
+                    {progressLabel !== null ? <>{progressLabel}<span>%</span></> : coverageLabel}
                   </strong>
                 </div>
                 <dl className="party-reporting-stats">

@@ -4,6 +4,7 @@ import { api, authStorage } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
 import { Icon } from "../../shared/components/Icon";
 import { formatTileMargin, precisePercent, type HalqaStanding as Standing } from "./candidateOverviewMath";
+import { reportingCoverageLabel } from "./reportingCoverage";
 import { watchContests } from "../../shared/live/liveResults";
 import { readHalqaScroll, writeHalqaScroll } from "./overviewMemory";
 import { stationCandidatePlace, stationSort } from "./stationTiles";
@@ -78,13 +79,13 @@ const TEXT = {
     notCertified: "Reported results. Not officially certified.",
     leadingMargin: "Leading Margin",
     trailingBy: "Trailing By",
-    tiedBy: "Tied",
+    tiedBy: "Equal",
     marginWaiting: "Margin",
     noOpponent: "No opponent reported yet",
     shareRoll: "Share of Registered Voters",
     ahead: "Your candidate is ahead.",
     behind: "Your candidate is behind.",
-    tied: "Your candidate is tied.",
+    tied: "Your candidate is equal.",
     waiting: "Results are still coming in.",
     disputed: "This result is disputed.",
     registered: "Registered Voters",
@@ -109,7 +110,7 @@ const TEXT = {
     equalFilter: "Equal",
     waitingFilter: "Waiting",
     disputedFilter: "Disputed",
-    countingFinal: "Counting completed",
+    countingFinal: "Counting Completed",
     noMatch: "No polling stations match.",
     loading: "Loading this halqa…",
     missing: "This halqa could not be opened.",
@@ -615,7 +616,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
             <section className="halqa-page-progress" aria-label={text.progress}>
               <header>
                 <h2>{text.progress}</h2>
-                <strong>{totalStations > 0 ? precisePercent(received, totalStations) : "—"}</strong>
+                <strong>{reportingCoverageLabel(received, totalStations)}</strong>
                 <p>
                   <span className="is-reported">
                     {language === "UR"

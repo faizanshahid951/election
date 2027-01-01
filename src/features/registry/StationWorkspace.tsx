@@ -474,7 +474,7 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
         <select aria-label="Reporting status" value={reporting} onChange={(event) => { setReporting(event.target.value as typeof reporting); setPage(1); }}>
           <option value="all">All stations</option>
           <option value="reported">Reported</option>
-          <option value="pending">Not reported</option>
+          <option value="pending">Pending</option>
         </select>
         <select aria-label="Agent coverage" value={coverage} onChange={(event) => { setCoverage(event.target.value as typeof coverage); setPage(1); }}>
           <option value="all">All agents</option>
@@ -513,7 +513,7 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
                 </span>
                 <span className="candidate-station-status" data-label="Reporting status">
                   <span className={reported ? "candidate-station-pill is-reported" : "candidate-station-pill"}>
-                    {reported ? "Reported" : "Not reported"}
+                    {reported ? "Reported" : "Pending"}
                   </span>
                 </span>
                 <span className="candidate-station-evidence" title={evidence} data-label="Form-45">{evidence}</span>
@@ -1225,7 +1225,7 @@ function StationPanel({
                   </li>
                   <li>
                     <span>Status</span>
-                    <b>{selectedStation.reportingStatus === "reported" ? "Reported" : "Not reported"}</b>
+                    <b>{selectedStation.reportingStatus === "reported" ? "Reported" : "Pending"}</b>
                   </li>
                   <li>
                     <span>Form-45</span>
@@ -1250,7 +1250,7 @@ function StationPanel({
         <div className={isCandidate ? "candidate-station-toolbar" : "ops-panel-head"}>
           {isCandidate ? (
             <p className="candidate-station-summary">
-              {progress.total} {progress.total === 1 ? "station" : "stations"} · {progress.reported} reported · {progress.pending} not reported
+              {progress.total} {progress.total === 1 ? "station" : "stations"} · {progress.reported} reported · {progress.pending} pending
             </p>
           ) : null}
           <div className="ops-search">
@@ -1265,7 +1265,7 @@ function StationPanel({
             <select aria-label="Reporting status" value={reporting} onChange={(e) => setReporting(e.target.value as typeof reporting)}>
               <option value="all">All stations</option>
               <option value="reported">Reported</option>
-              <option value="pending">Not reported</option>
+              <option value="pending">Pending</option>
             </select>
           ) : null}
           <select
@@ -1301,7 +1301,7 @@ function StationPanel({
                 </div>
                 <div>
                   <span>Status</span>
-                  <b>{s.reportingStatus === "reported" ? "Reported" : "Not reported"}</b>
+                  <b>{s.reportingStatus === "reported" ? "Reported" : "Pending"}</b>
                 </div>
                 <div>
                   <span>Form-45</span>
