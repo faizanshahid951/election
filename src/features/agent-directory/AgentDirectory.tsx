@@ -6,6 +6,10 @@ import { compareStationNumbers } from "../registry/stationFilters";
 import { useCandidateContest } from "../candidate/candidateContest";
 import { AddAgentForm } from "./AddAgentForm";
 import { EmptyState } from "../../shared/components/ui";
+import { useShell } from "../../app/layout/AppShell";
+import { pageDir } from "../../shared/language/uiText";
+import { fill, sharedText } from "../../shared/language/sharedLabels";
+import { agentDirectoryText, agentPhoneMessage, agentStatusLabel } from "./agentDirectoryLabels";
 
 type AgentRow = {
   id: string;
@@ -40,13 +44,12 @@ type HistoryRow = {
 
 const PAGE_SIZE = 20;
 
-function setupStatus(status: string) {
-  if (status === "INVITED") return { label: "Pending setup", tone: "amber" };
-  if (status === "PENDING_APPROVAL") return { label: "Pending approval", tone: "amber" };
-  if (status === "ACTIVE") return { label: "Active", tone: "green" };
-  if (status === "SUSPENDED") return { label: "Suspended", tone: "red" };
-  if (status === "DEACTIVATED") return { label: "Deactivated", tone: "red" };
-  return { label: status.replace(/_/g, " "), tone: "gray" };
+function setupStatus(status: string, language: "EN" | "UR") {
+  const label = agentStatusLabel(status, language);
+  if (status === "INVITED" || status === "PENDING_APPROVAL") return { label, tone: "amber" };
+  if (status === "ACTIVE") return { label, tone: "green" };
+  if (status === "SUSPENDED" || status === "DEACTIVATED") return { label, tone: "red" };
+  return { label, tone: "gray" };
 }
 
 function initials(name: string) {
@@ -79,6 +82,9 @@ export function AgentDirectory({
   const navigate = useNavigate();
   const user = authStorage.getUser();
   const selection = useCandidateContest();
+  const { language } = useShell();
+  const text = agentDirectoryText(language);
+  const shared = sharedText(language);
   const contestKey = selection?.contests.map((row) => row.id).join(",") || "";
   const [electionId, setElectionId] = useState("all");
   const [halqaId, setHalqaId] = useState("all");
@@ -106,7 +112,7 @@ export function AgentDirectory({
       setRows(Array.isArray(data) ? data.filter((row: AgentRow) => !requested || row.contest?.id === requested || String(row.id).startsWith("unassigned:")) : []);
     } catch (err: unknown) {
       setRows([]);
-      setError(err instanceof Error ? err.message : "Failed to load agents");
+      setError(err instanceof Error ? err.message : text.loadFailedFallback);
     } finally {
       setLoading(false);
     }
@@ -205,10 +211,10 @@ export function AgentDirectory({
       setResendId(row.user.id);
       const rowContest = row.contest?.id || "";
       const res = await api.post(`/agents/${row.user.id}/resend-credentials${rowContest ? `?contestId=${encodeURIComponent(rowContest)}` : ""}`);
-      notify(res.message || "Replacement credentials emailed.");
+      notify(res.message || text.credentialsEmailed);
       await load();
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : "Could not resend credentials.");
+      notify(err instanceof Error ? err.message : text.resendFailed);
     } finally {
       setResendId(null);
     }
@@ -219,17 +225,17 @@ export function AgentDirectory({
     if (!contactEdit || contactEdit.userId !== userId) return;
     const problem = agentPhoneError(contactEdit.phone);
     if (problem) {
-      setContactEdit({ ...contactEdit, error: problem });
+      setContactEdit({ ...contactEdit, error: agentPhoneMessage(problem, language) });
       return;
     }
     try {
       setSavingContact(true);
       const res = await api.patch(`/agents/${userId}/contact`, { phone: contactEdit.phone.trim() });
-      notify(res.message || "Phone number saved.");
+      notify(res.message || text.phoneSaved);
       setContactEdit(null);
       await load(user?.role === "CANDIDATE" && halqaId !== "all" ? halqaId : "");
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Could not save the phone number.";
+      const message = err instanceof Error ? err.message : text.phoneSaveFailed;
       setContactEdit((current) => (current && current.userId === userId ? { ...current, error: message } : current));
       notify(message);
     } finally {
@@ -244,7 +250,7 @@ export function AgentDirectory({
       notify(success);
       await load();
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : "Assignment could not be updated.");
+      notify(err instanceof Error ? err.message : text.assignmentFailed);
     } finally {
       setBusy(false);
     }
@@ -264,17 +270,17 @@ export function AgentDirectory({
     void runAssignment(async () => {
       if (assigned) await api.patch(`${base}/assignments/${row.id}`, body);
       else await api.post(`${base}/assignments`, body);
-    }, assigned ? "Station updated." : "Agent assigned.");
+    }, assigned ? text.stationUpdated : text.agentAssigned);
   }
 
   function removeStation(row: AgentRow) {
     if (row.id.startsWith("unassigned:")) return;
-    if (!window.confirm(`Remove ${row.user?.fullName || "this agent"} from this polling station?`)) return;
+    if (!window.confirm(fill(text.removeConfirm, { name: row.user?.fullName || text.thisAgent }))) return;
     const base = row.contest?.id ? `/polling/contests/${encodeURIComponent(row.contest.id)}` : "";
     if (!base) return;
     void runAssignment(
       () => api.file(`${base}/assignments/${row.id}`, { method: "DELETE" }).then(() => undefined),
-      "Agent removed.",
+      text.agentRemoved,
     );
   }
 
@@ -290,26 +296,26 @@ export function AgentDirectory({
   const pager = (
     <div className="agent-directory-pager">
       <button type="button" className="button secondary" disabled={page === 1} onClick={() => setPage(page - 1)}>
-        Previous
+        {shared.previous}
       </button>
       <span>
-        Page {page} of {totalPages} · {filtered.length} records
+        {fill(shared.pageOf, { page, pages: totalPages, total: filtered.length })}
       </span>
       <button type="button" className="button secondary" disabled={page >= totalPages} onClick={() => setPage(page + 1)}>
-        Next
+        {shared.next}
       </button>
     </div>
   );
 
   return (
-    <section className="agent-directory">
+    <section className="agent-directory" dir={pageDir(language)}>
       <header className="agent-directory-head">
         <div>
-          <h1>Polling Agents</h1>
+          <h1>{text.title}</h1>
         </div>
         <div className="agent-directory-head-actions">
           <button type="button" className="button primary agent-directory-add" onClick={() => setAdding(true)}>
-            Add Agent
+            {text.add}
           </button>
         </div>
       </header>
@@ -317,7 +323,7 @@ export function AgentDirectory({
       <div className="agent-directory-toolbar">
         <div className="agent-directory-field">
           <select
-            aria-label="Election"
+            aria-label={text.election}
             value={electionId}
             onChange={(event) => {
               setElectionId(event.target.value);
@@ -325,7 +331,7 @@ export function AgentDirectory({
               setPage(1);
             }}
           >
-            <option value="all">All elections</option>
+            <option value="all">{text.allElections}</option>
             {elections.map(([id, title]) => (
               <option key={id} value={id}>{title}</option>
             ))}
@@ -333,14 +339,14 @@ export function AgentDirectory({
         </div>
         <div className="agent-directory-field">
           <select
-            aria-label="Constituency"
+            aria-label={text.constituency}
             value={halqas.some((row) => row.id === halqaId) ? halqaId : "all"}
             onChange={(event) => {
               setHalqaId(event.target.value);
               setPage(1);
             }}
           >
-            <option value="all">All Halqas</option>
+            <option value="all">{text.allHalqas}</option>
             {halqas.map((row) => (
               <option key={row.id} value={row.id}>
                 {[row.constituency.code, row.constituency.name, row.constituency.electionType?.name].filter(Boolean).join(" · ")}
@@ -350,8 +356,8 @@ export function AgentDirectory({
         </div>
         <div className="agent-directory-field agent-directory-field-search">
           <input
-            aria-label="Search agents"
-            placeholder="Search name, email, or station"
+            aria-label={text.search}
+            placeholder={text.searchPlaceholder}
             value={search}
             onChange={(e) => {
               setSearch(e.target.value);
@@ -362,17 +368,17 @@ export function AgentDirectory({
         </div>
         <div className="agent-directory-field">
           <select
-            aria-label="Filter by status"
+            aria-label={text.filterStatus}
             value={statusFilter}
             onChange={(e) => {
               setStatusFilter(e.target.value);
               setPage(1);
             }}
           >
-            <option value="">All statuses</option>
-            <option value="INVITED">Pending setup</option>
-            <option value="ACTIVE">Active</option>
-            <option value="SUSPENDED">Suspended</option>
+            <option value="">{text.allStatuses}</option>
+            <option value="INVITED">{text.pendingSetup}</option>
+            <option value="ACTIVE">{text.active}</option>
+            <option value="SUSPENDED">{text.suspended}</option>
           </select>
         </div>
       </div>
@@ -380,22 +386,22 @@ export function AgentDirectory({
       {error ? <p className="agent-directory-alert" role="alert">{error}</p> : null}
 
       {loading && pageRows.length === 0 ? (
-        <div className="agent-directory-loading" role="status" aria-label="Loading agents">
+        <div className="agent-directory-loading" role="status" aria-label={text.loading}>
           <span className="agent-directory-spinner" />
         </div>
       ) : null}
       {!loading && pageRows.length === 0 ? (
         <div className="agent-directory-empty">
           <EmptyState
-            title={error ? "Could not load agents" : "No matching agents"}
-            body="Add an agent or adjust search and filters."
+            title={error ? text.loadFailed : text.empty}
+            body={text.emptyBody}
           />
         </div>
       ) : null}
       {pageRows.length > 0 ? (
         <ul className="agent-directory-list">
           {pageRows.map((row) => {
-            const status = setupStatus(row.user?.status || "");
+            const status = setupStatus(row.user?.status || "", language);
             const assignedStation = stationLabel(row.pollingStation);
             const halqa = row.halqa || "—";
             const showResend = row.user?.status === "INVITED";
@@ -411,14 +417,14 @@ export function AgentDirectory({
                     <button type="button" className="agent-directory-name" onClick={() => openDetails(row)}>
                       {row.user?.fullName}
                     </button>
-                    <span className="agent-directory-email" title={row.user?.email || undefined}>{row.user?.email}</span>
-                    <span className={`agent-directory-phone${row.user?.phone ? "" : " is-missing"}`} title={row.user?.phone || "Not provided"}>
-                      {row.user?.phone || "Not provided"}
+                    <span className="agent-directory-email" title={row.user?.email || undefined} dir="ltr">{row.user?.email}</span>
+                    <span className={`agent-directory-phone${row.user?.phone ? "" : " is-missing"}`} title={row.user?.phone || text.notProvided} dir={row.user?.phone ? "ltr" : undefined}>
+                      {row.user?.phone || text.notProvided}
                     </span>
                     {editingContact ? (
                       <form className="agent-directory-contact-edit" onSubmit={(event) => saveContact(event, row.user.id)}>
                         <label>
-                          <span>Phone</span>
+                          <span>{text.phone}</span>
                           <input
                             type="tel"
                             value={contactEdit?.phone || ""}
@@ -426,16 +432,17 @@ export function AgentDirectory({
                             placeholder="03XX XXXXXXX"
                             autoComplete="tel"
                             inputMode="tel"
+                            dir="ltr"
                           />
                         </label>
-                        <small className="agent-phone-hint">Pakistan (+92). International numbers start with + and a country code.</small>
+                        <small className="agent-phone-hint">{text.phoneHint}</small>
                         {contactEdit?.error ? <p className="form-note" role="alert">{contactEdit.error}</p> : null}
                         <div className="agent-directory-contact-actions">
                           <button type="submit" className="button primary small" disabled={savingContact}>
-                            {savingContact ? "Saving…" : "Save"}
+                            {savingContact ? text.saving : text.save}
                           </button>
                           <button type="button" className="agent-directory-text" disabled={savingContact} onClick={() => setContactEdit(null)}>
-                            Cancel
+                            {text.cancel}
                           </button>
                         </div>
                       </form>
@@ -443,17 +450,17 @@ export function AgentDirectory({
                   </div>
                 </div>
                 <div className="agent-directory-station">
-                  <span className="agent-directory-label">Station</span>
+                  <span className="agent-directory-label">{text.station}</span>
                   <div className="agent-directory-station-control">
                     <select
                       className="agent-directory-station-select"
-                      aria-label={`Station for ${row.user?.fullName || "agent"}`}
-                      title={assignedStation || "Assign station"}
+                      aria-label={fill(text.stationFor, { name: row.user?.fullName || text.agent })}
+                      title={assignedStation || text.assignStation}
                       value={row.pollingStation?.id || ""}
                       disabled={busy || !stations.some((station) => station.contestId === row.contest?.id)}
                       onChange={(event) => saveStation(row, event.target.value)}
                     >
-                      {row.pollingStation ? null : <option value="">Assign station</option>}
+                      {row.pollingStation ? null : <option value="">{text.assignStation}</option>}
                       {row.pollingStation && !stations.some((station) => station.id === row.pollingStation?.id) ? (
                         <option value={row.pollingStation.id}>
                           {row.pollingStation.stationNumber} · {row.pollingStation.name}
@@ -468,7 +475,7 @@ export function AgentDirectory({
                   </div>
                 </div>
                 <div className="agent-directory-halqa">
-                  <span className="agent-directory-label">Constituency / Halqa</span>
+                  <span className="agent-directory-label">{text.constituencyHalqa}</span>
                   <span className={`agent-directory-halqa-text${row.halqa ? "" : " is-empty"}`} title={row.halqa || undefined}>{halqa}</span>
                 </div>
                 {showAside ? (
@@ -485,12 +492,12 @@ export function AgentDirectory({
                             disabled={resendId === row.user.id}
                             onClick={() => resendCredentials(row)}
                           >
-                            {resendId === row.user.id ? "Sending…" : "Resend"}
+                            {resendId === row.user.id ? text.sending : text.resend}
                           </button>
                         ) : null}
                         {showRemove ? (
                           <button type="button" className="button secondary small agent-directory-action is-danger" disabled={busy} onClick={() => removeStation(row)}>
-                            Remove
+                            {text.remove}
                           </button>
                         ) : null}
                         {showEdit ? (
@@ -499,7 +506,7 @@ export function AgentDirectory({
                             className="button secondary small agent-directory-action"
                             onClick={() => setContactEdit({ userId: row.user.id, phone: row.user.phone || "", error: "" })}
                           >
-                            Edit contact
+                            {text.editContact}
                           </button>
                         ) : null}
                       </div>
@@ -525,28 +532,28 @@ export function AgentDirectory({
                 navigate(detailBase);
               }}
             >
-              Close
+              {text.close}
             </button>
           </div>
           {selectedHistory.length === 0 ? (
-            <p>No submissions yet.</p>
+            <p>{text.noSubmissions}</p>
           ) : (
             <table className="agent-directory-history-table">
               <thead>
                 <tr>
-                  <th>Station</th>
-                  <th>Added</th>
-                  <th>Total</th>
-                  <th>When</th>
+                  <th>{text.station}</th>
+                  <th>{text.added}</th>
+                  <th>{text.total}</th>
+                  <th>{text.when}</th>
                 </tr>
               </thead>
               <tbody>
                 {selectedHistory.map((row, index) => (
                   <tr key={row.submissionId || `${row.submittedAt}-${index}`}>
-                    <td>{row.pollingStation || "—"}</td>
-                    <td>{row.votesAdded ?? "—"}</td>
-                    <td>{row.stationTotal ?? "—"}</td>
-                    <td>{formatTime(row.submittedAt)}</td>
+                    <td dir="ltr">{row.pollingStation || "—"}</td>
+                    <td dir="ltr">{row.votesAdded ?? "—"}</td>
+                    <td dir="ltr">{row.stationTotal ?? "—"}</td>
+                    <td dir="ltr">{formatTime(row.submittedAt)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -557,12 +564,12 @@ export function AgentDirectory({
 
       {adding ? (
         <div className="agent-drawer-layer">
-          <button type="button" className="agent-drawer-scrim" aria-label="Close add agent" onClick={() => setAdding(false)} />
-          <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-agent-title">
+          <button type="button" className="agent-drawer-scrim" aria-label={text.closeAdd} onClick={() => setAdding(false)} />
+          <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-agent-title" dir={pageDir(language)}>
             <header className="agent-drawer-head">
-              <h2 id="add-agent-title">Add Agent</h2>
+              <h2 id="add-agent-title">{text.add}</h2>
               <button type="button" className="agent-directory-text" onClick={() => setAdding(false)}>
-                Close
+                {text.close}
               </button>
             </header>
             <AddAgentForm

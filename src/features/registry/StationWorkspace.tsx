@@ -64,7 +64,7 @@ function stationFields(language: Language) {
 }
 function useStationLanguage(): Language {
   const { language } = useShell();
-  return authStorage.getUser()?.role === "CANDIDATE" ? "EN" : language;
+  return language;
 }
 const optional = ["tehsil", ...numeric];
 
@@ -509,7 +509,7 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
             return (
               <li key={`${row.contestId}:${row.id}`} className="candidate-station-row">
                 <div className="candidate-station-identity">
-                  <span className="candidate-station-badge" title={row.stationNumber}>{row.stationNumber}</span>
+                  <span className="candidate-station-badge" title={row.stationNumber} dir="ltr">{row.stationNumber}</span>
                   <div className="candidate-station-copy">
                     <span className="candidate-station-name" title={row.name}>{row.name}</span>
                     <span className="candidate-station-halqa" title={row.halqa}>{row.halqa}</span>
@@ -522,7 +522,7 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
                 >
                   {agentLabel}
                 </span>
-                <span className={votes === "—" ? "candidate-station-votes is-empty" : "candidate-station-votes"} title={text.reportedVotes} data-label={text.reportedVotes}>
+                <span className={votes === "—" ? "candidate-station-votes is-empty" : "candidate-station-votes"} title={text.reportedVotes} data-label={text.reportedVotes} dir="ltr">
                   {votes}
                 </span>
                 <span className="candidate-station-status" data-label={text.reporting}>

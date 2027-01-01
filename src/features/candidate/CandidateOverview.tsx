@@ -125,6 +125,7 @@ const TEXT = {
     loading: "Loading your halqas…",
     stale: "Showing the last successful update.",
     empty: "No constituencies are registered for this account.",
+    loadFailed: "Authorized results could not be loaded.",
     election: "Election",
     allElections: "All elections",
     halqas: "Total Halqas",
@@ -185,6 +186,7 @@ const TEXT = {
     loading: "آپ کے حلقے لوڈ ہو رہے ہیں…",
     stale: "آخری کامیاب اعداد دکھائے جا رہے ہیں۔",
     empty: "اس اکاؤنٹ پر کوئی حلقہ رجسٹرڈ نہیں۔",
+    loadFailed: "مجاز نتائج لوڈ نہیں ہو سکے۔",
     election: "الیکشن",
     allElections: "تمام الیکشن",
     halqas: "کل حلقے",
@@ -282,6 +284,8 @@ if (typeof window !== "undefined") {
 export function CandidateOverview() {
   const { language } = useShell();
   const text = TEXT[language];
+  const languageRef = useRef(language);
+  languageRef.current = language;
   const navigate = useNavigate();
   const memory = readOverviewMemory("candidate");
   const cachedOverview = overviewCache.get(candidateScopeKey()) || null;
@@ -331,7 +335,7 @@ export function CandidateOverview() {
         })
         .catch((err: unknown) => {
           if (!active || token !== epoch || candidateScopeKey() !== scope) return;
-          const message = err instanceof Error ? err.message : "Authorized results could not be loaded.";
+          const message = err instanceof Error ? err.message : TEXT[languageRef.current].loadFailed;
           if (hasData.current) setStale(message);
           else setError(message);
         });

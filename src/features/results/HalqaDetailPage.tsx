@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams, useLocation } from "react-router-dom";
 import { api, authStorage } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
@@ -366,6 +366,10 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
   const [params, setParams] = useSearchParams();
   const { language } = useShell();
   const text = TEXT[language];
+  const languageRef = useRef(language);
+  const textRef = useRef(text);
+  languageRef.current = language;
+  textRef.current = text;
   const home = portal === "party" ? "/party-admin/dashboard" : "/candidate/dashboard";
   const contestPath = `${home}/contests/${contestId}`;
   const [context, setContext] = useState<Context | null>(null);
@@ -403,12 +407,12 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
         if (!live || token !== epoch) return;
         const rows = Array.isArray(listResult?.rows) ? listResult.rows : [];
         const row = rows.find((item: { contestId?: string }) => item.contestId === contestId) || {};
-        const loaded = (Array.isArray(stationResult?.stations) ? stationResult.stations : []).map((item: Record<string, unknown>) => asStation(item, { station: text.station, contestant: text.contestant }));
+        const loaded = (Array.isArray(stationResult?.stations) ? stationResult.stations : []).map((item: Record<string, unknown>) => asStation(item, { station: textRef.current.station, contestant: textRef.current.contestant }));
         const roll = typeof row.registeredVoters === "number"
           ? row.registeredVoters
           : loaded.reduce((total: number | null, item: Station) => item.registeredVoters === null ? total : (total || 0) + item.registeredVoters, null);
         setContext({
-          code: row.constituencyCode || String(row.halqa || "").split("·")[0]?.trim() || text.halqa,
+          code: row.constituencyCode || String(row.halqa || "").split("·")[0]?.trim() || textRef.current.halqa,
           name: row.constituencyName || String(row.halqa || "").split("·")[1]?.trim() || "",
           election: row.election || "",
           assembly: row.electionTypeName || "",
@@ -422,8 +426,8 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
         setError("");
       } catch (err) {
         if (!live || token !== epoch) return;
-        const message = err instanceof Error ? err.message : text.missing;
-        setError(presentHalqaLoadError(message, language, text.missing));
+        const message = err instanceof Error ? err.message : textRef.current.missing;
+        setError(presentHalqaLoadError(message, languageRef.current, textRef.current.missing));
       }
     };
     void load();
@@ -432,7 +436,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
       live = false;
       stop();
     };
-  }, [contestId, portal, language, text.missing, text.station, text.contestant, text.halqa]);
+  }, [contestId, portal]);
 
   useEffect(() => () => {
     if (photoUrl) URL.revokeObjectURL(photoUrl);

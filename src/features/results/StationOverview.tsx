@@ -182,6 +182,8 @@ export function StationOverview({
 }) {
   const { language } = useShell();
   const text = COPY[language];
+  const textRef = useRef(text);
+  textRef.current = text;
   const cache = useRef(new Map<string, LoadedStation[]>());
   const contestEpoch = useRef(new Map<string, number>());
   const [tick, setTick] = useState(0);
@@ -216,7 +218,7 @@ export function StationOverview({
         active += 1;
         const token = (contestEpoch.current.get(contest.contestId) || 0) + 1;
         contestEpoch.current.set(contest.contestId, token);
-        loadContest(contest, text.station)
+        loadContest(contest, textRef.current.station)
           .then((stations) => {
             if (cancelled || contestEpoch.current.get(contest.contestId) !== token) return;
             cache.current.set(contest.contestId, stations);
@@ -225,7 +227,7 @@ export function StationOverview({
           .catch(() => {
             if (cancelled || contestEpoch.current.get(contest.contestId) !== token) return;
             cache.current.set(contest.contestId, []);
-            setError(text.unavailable);
+            setError(textRef.current.unavailable);
             setTick((value) => value + 1);
           })
           .finally(() => {
@@ -240,7 +242,7 @@ export function StationOverview({
     return () => {
       cancelled = true;
     };
-  }, [contestKey, text.unavailable]);
+  }, [contestKey]);
 
   useEffect(() => {
     let cancelled = false;
@@ -252,11 +254,11 @@ export function StationOverview({
         const token = (contestEpoch.current.get(contest.contestId) || 0) + 1;
         contestEpoch.current.set(contest.contestId, token);
         try {
-          const stations = await loadContest(contest, text.station);
+          const stations = await loadContest(contest, textRef.current.station);
           if (cancelled || contestEpoch.current.get(contest.contestId) !== token) return;
           cache.current.set(contest.contestId, stations);
         } catch {
-          if (!cancelled && contestEpoch.current.get(contest.contestId) === token) setError(text.unavailable);
+          if (!cancelled && contestEpoch.current.get(contest.contestId) === token) setError(textRef.current.unavailable);
         }
       })).then(() => {
         if (!cancelled) setTick((value) => value + 1);
@@ -267,7 +269,7 @@ export function StationOverview({
       cancelled = true;
       stop();
     };
-  }, [text.unavailable]);
+  }, []);
 
   useEffect(() => {
     alignLiveSubscriptions();
