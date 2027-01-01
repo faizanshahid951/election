@@ -2180,6 +2180,13 @@ tbody tr:hover {
 .urdu-mode .page-heading > div:first-child {
   direction: rtl;
 }
+.urdu-mode .role-results,
+.urdu-mode .role-results-head h1,
+.urdu-mode .role-results-filters,
+.urdu-mode .role-results-card,
+.urdu-mode .role-results-table {
+  font-family: "Noto Sans Arabic", Inter, sans-serif;
+}
 .urdu-mode .page-heading h1,
 .urdu-mode .page-heading p,
 .urdu-mode .nav-item span,
@@ -10345,7 +10352,88 @@ tbody tr:hover {
 }
 .role-results {
   display: grid;
-  gap: 18px;
+  gap: 14px;
+  width: 100%;
+  min-width: 0;
+}
+.role-results-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.role-results-head h1 {
+  margin: 0;
+  color: #17313b;
+  font-size: 22px;
+  font-weight: 750;
+  line-height: 1.2;
+}
+.role-results-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px;
+}
+.role-results-filters label {
+  display: grid;
+  gap: 4px;
+  color: #5d7178;
+  font-size: 11px;
+  font-weight: 650;
+}
+.role-results-filters select,
+.role-results-filters input {
+  height: 34px;
+  min-width: 148px;
+  max-width: 240px;
+  padding: 0 8px;
+  border: 1px solid #d7e0dc;
+  border-radius: 8px;
+  background: #fff;
+  color: #17313b;
+  font-size: 13px;
+}
+.role-results-search input {
+  min-width: 220px;
+}
+.role-results-form49 {
+  display: grid;
+  gap: 8px;
+}
+.role-results-form49 h2 {
+  margin: 0;
+  font-size: 15px;
+}
+.role-results-form49 p {
+  margin: 0;
+  color: #5d7178;
+  font-size: 12px;
+}
+.role-results-detail {
+  color: #0c795f;
+  font-weight: 700;
+  text-decoration: none;
+}
+.role-results-cards {
+  display: none;
+}
+.role-results .sa-table th.is-numeric,
+.role-results .sa-table td.is-numeric,
+.role-results-margin,
+.role-results-progress,
+.role-results-progress strong,
+.role-results-progress small {
+  font-variant-numeric: tabular-nums;
+}
+.role-results .sa-table th.is-numeric,
+.role-results .sa-table td.is-numeric {
+  text-align: end;
+}
+.role-results .sa-table td.is-numeric,
+.role-results-margin {
+  direction: ltr;
+  unicode-bidi: isolate;
 }
 .role-results-status {
   margin: 0;
@@ -10387,18 +10475,175 @@ tbody tr:hover {
 }
 .role-results-table {
   overflow-x: auto;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
 }
 .role-results-table .sa-table {
-  min-width: 1280px;
+  width: 100%;
+  min-width: 980px;
+  table-layout: fixed;
+}
+.role-results-col-constituency { width: 12%; }
+.role-results-col-candidate { width: 15%; }
+.role-results-col-votes { width: 16%; }
+.role-results-col-rank { width: 7%; }
+.role-results-col-margin { width: 10%; }
+.role-results-col-progress { width: 16%; }
+.role-results-col-standing { width: 11%; }
+.role-results-col-details { width: 13%; }
+.role-results .sa-table th.role-results-votes,
+.role-results .sa-table td.role-results-votes {
+  text-align: start;
+}
+.role-results .sa-table td.role-results-candidate {
+  white-space: normal;
+}
+.role-results .sa-table th,
+.role-results .sa-table td {
+  height: auto;
+  padding: 7px 10px;
+  vertical-align: middle;
+  font-size: 13px;
+  line-height: 1.25;
+  color: #17313b;
+}
+.role-results .sa-table th {
+  height: auto;
+  min-height: 34px;
+  overflow: hidden;
+  color: #5d7178;
+  font-size: 11px;
+  font-weight: 700;
+  background: #f7fafa;
+  white-space: normal;
+}
+.role-results .sa-table td {
+  min-height: 56px;
+}
+.role-results .sa-table tbody tr {
+  height: 60px;
+}
+.role-results-candidate {
+  color: #122830;
+  font-weight: 650;
+  text-align: start;
+  overflow-wrap: anywhere;
 }
 .role-results-coverage {
   display: block;
-  margin-top: 4px;
+  margin-top: 2px;
   color: #4d6570;
   font-size: 12px;
   font-weight: 600;
 }
+.role-results-standing {
+  display: inline-flex;
+  align-items: center;
+  min-height: 22px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.role-results-margin {
+  font-weight: 600;
+}
+.role-results-progress {
+  display: grid;
+  gap: 4px;
+  min-width: 92px;
+}
+.role-results-progress-copy {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.role-results-progress strong {
+  color: #17313b;
+  font-size: 13px;
+  font-weight: 700;
+}
+.role-results-progress small,
+.role-results-progress.is-empty {
+  color: #4d6570;
+  font-size: 12px;
+  font-weight: 600;
+}
+.role-results-progress-track {
+  display: block;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--standing-waiting);
+}
+.role-results-progress-track b {
+  display: block;
+  height: 100%;
+  background: var(--standing-ahead);
+}
 @media (max-width: 720px) {
+  .role-results-head {
+    flex-wrap: wrap;
+  }
+  .role-results-filters,
+  .role-results-filters label,
+  .role-results-filters select,
+  .role-results-filters input,
+  .role-results-search input {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+  }
+  .role-results-table {
+    display: none;
+  }
+  .role-results-cards {
+    display: grid;
+    gap: 8px;
+  }
+  .role-results-card {
+    display: grid;
+    gap: 6px;
+    padding: 10px 12px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface, #fff);
+  }
+  .role-results-card header {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    align-items: center;
+  }
+  .role-results-card p,
+  .role-results-card small {
+    margin: 0;
+  }
+  .role-results-card .role-results-candidate {
+    font-size: 14px;
+  }
+  .role-results-card .role-results-progress {
+    min-width: 0;
+  }
+  .role-results-card dl {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px 10px;
+    margin: 0;
+  }
+  .role-results-card dt {
+    color: #5d7178;
+    font-size: 11px;
+  }
+  .role-results-card dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
+    font-weight: 700;
+  }
   .role-results-pager {
     flex-wrap: wrap;
   }

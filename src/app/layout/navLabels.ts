@@ -10,6 +10,7 @@ export const NAV_UR: Record<string, string> = {
   "Ballot list": "بیلٹ فہرست",
   "Polling Stations": "پولنگ اسٹیشن",
   "Polling Agents": "پولنگ ایجنٹس",
+  Results: "نتائج",
   "Election Results": "الیکشن نتائج",
   "Activity Log": "سرگرمی لاگ",
   "Collapse sidebar": "سائیڈبار بند کریں",

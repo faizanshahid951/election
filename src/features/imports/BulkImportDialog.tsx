@@ -34,9 +34,13 @@ type Preview = {
 export function BulkImportButton({
   module,
   onImported,
+  buttonLabel,
+  title,
 }: {
   module: keyof typeof TEMPLATES;
   onImported?: () => void;
+  buttonLabel?: string;
+  title?: string;
 }) {
   const { notify } = useShell();
   const [open, setOpen] = useState(false);
@@ -166,7 +170,7 @@ export function BulkImportButton({
   return (
     <>
       <button type="button" className="button secondary" onClick={() => setOpen(true)}>
-        Import CSV / Excel
+        {buttonLabel || "Import CSV / Excel"}
       </button>
       {open && parties ? (
         <div className="sa-modal bulk-import-modal" role="dialog" aria-modal="true" aria-labelledby="bulk-import-title">
@@ -314,7 +318,7 @@ export function BulkImportButton({
           <button type="button" className="sa-modal-scrim" aria-label="Close import" onClick={close} />
           <div className="sa-modal-card bulk-import-card">
             <header>
-              <h2 id="bulk-import-title">Import CSV / Excel</h2>
+              <h2 id="bulk-import-title">{title || "Import CSV / Excel"}</h2>
               <button type="button" className="button secondary" onClick={close}>Close</button>
             </header>
             <div className="bulk-import-body">

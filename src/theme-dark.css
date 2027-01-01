@@ -3759,6 +3759,51 @@ html[data-theme="dark"] .role-results-coverage {
   color: var(--muted);
 }
 
+html[data-theme="dark"] .role-results-head h1,
+html[data-theme="dark"] .role-results-form49 h2,
+html[data-theme="dark"] .role-results .sa-table td,
+html[data-theme="dark"] .role-results-candidate,
+html[data-theme="dark"] .role-results-progress strong {
+  color: var(--text-strong);
+}
+
+html[data-theme="dark"] .role-results .sa-table th {
+  background: var(--surface-muted);
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .role-results-table {
+  background: var(--surface);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .role-results-progress small,
+html[data-theme="dark"] .role-results-progress.is-empty {
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .role-results .sa-table td.role-results-margin {
+  font-weight: 600;
+}
+
+html[data-theme="dark"] .role-results-filters label,
+html[data-theme="dark"] .role-results-form49 p,
+html[data-theme="dark"] .role-results-card dt {
+  color: var(--muted);
+}
+
+html[data-theme="dark"] .role-results-filters select,
+html[data-theme="dark"] .role-results-filters input,
+html[data-theme="dark"] .role-results-card {
+  background: var(--surface);
+  color: var(--text-strong);
+  border-color: var(--line);
+}
+
+html[data-theme="dark"] .role-results-detail {
+  color: #7dceb6;
+}
+
 html[data-theme="dark"] .candidate-header-brand strong {
   color: var(--text-strong);
 }

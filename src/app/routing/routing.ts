@@ -66,6 +66,7 @@ export const NAV_BY_ROLE: Record<Role, NavItem[]> = {
     { label: "Candidates", icon: "candidates", to: "/party-admin/candidates" },
     { label: "Ballot list", icon: "clipboard", to: "/party-admin/contestants" },
     { label: "Polling Stations", icon: "stations", to: "/party-admin/stations" },
+    { label: "Results", icon: "activity", to: "/party-admin/results" },
   ],
   CANDIDATE: [
     { label: "Overview", icon: "home", to: "/candidate/dashboard", end: true },
