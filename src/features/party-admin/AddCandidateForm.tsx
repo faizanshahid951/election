@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { api } from "../../shared/api/api";
+import { useShell } from "../../app/layout/AppShell";
+import { candidateText } from "./candidateLabels";
+import { fill } from "../../shared/language/sharedLabels";
 
 type ElectionTypeOption = { id: string; name: string; active?: boolean };
 type ElectionOption = {
@@ -72,6 +75,8 @@ export function AddCandidateForm({
   onCreated?: () => void;
   candidate?: CandidateEditTarget;
 }) {
+  const { language } = useShell();
+  const text = candidateText(language);
   const editing = Boolean(candidate);
   const [fullName, setFullName] = useState(candidate?.fullName || "");
   const [email, setEmail] = useState(candidate?.email || "");
@@ -101,7 +106,7 @@ export function AddCandidateForm({
         setElections(items.filter((row) => AUTHORIZED.has(row.status)));
       })
       .catch((err: Error) => {
-        if (live) setError(err.message || "Could not load elections.");
+        if (live) setError(err.message || text.electionsFailed);
       })
       .finally(() => {
         if (live) setLoadingOptions(false);
@@ -141,7 +146,7 @@ export function AddCandidateForm({
     };
     load()
       .catch((err: Error) => {
-        if (live) setError(err.message || "Could not load constituencies.");
+        if (live) setError(err.message || text.constituenciesFailed);
       })
       .finally(() => {
         if (live) setLoadingContests(false);
@@ -200,7 +205,7 @@ export function AddCandidateForm({
     }
     for (const seat of candidate?.seats || []) {
       if (seat.electionId === electionId && seat.electionTypeId && !catalog.has(seat.electionTypeId)) {
-        catalog.set(seat.electionTypeId, { id: seat.electionTypeId, name: seat.electionTypeName || "Assembly" });
+        catalog.set(seat.electionTypeId, { id: seat.electionTypeId, name: seat.electionTypeName || text.assembly });
       }
     }
     return [...catalog.values()].sort((left, right) => left.name.localeCompare(right.name));
@@ -237,12 +242,12 @@ export function AddCandidateForm({
   }
 
   function validate() {
-    if (!fullName.trim()) return "Full name is required.";
-    if (!email.trim()) return "Email is required.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return "Enter a valid email address.";
-    if (!electionId) return "Select an election.";
-    if (!typeIds.length) return "Select at least one assembly.";
-    if (!contestIds.length) return "Select at least one constituency.";
+    if (!fullName.trim()) return text.nameRequired;
+    if (!email.trim()) return text.emailRequired;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return text.emailInvalid;
+    if (!electionId) return text.electionRequired;
+    if (!typeIds.length) return text.assemblyRequired;
+    if (!contestIds.length) return text.constituencyRequired;
     return "";
   }
 
@@ -281,7 +286,7 @@ export function AddCandidateForm({
             electionId,
             constituencies,
           });
-      notify(res.message || (editing ? "Candidate updated." : "Candidate saved."));
+      notify(res.message || (editing ? text.updated : text.saved));
       if (!editing) {
         setFullName("");
         setEmail("");
@@ -290,7 +295,7 @@ export function AddCandidateForm({
       }
       onCreated?.();
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : editing ? "Could not update candidate." : "Could not create candidate.";
+      const message = err instanceof Error ? err.message : editing ? text.updateFailed : text.createFailed;
       setError(message);
       notify(message);
     } finally {
@@ -301,21 +306,21 @@ export function AddCandidateForm({
   const fields = (
     <>
       <label>
-        <span>Full name</span>
+        <span>{text.fullName}</span>
         <input required value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" />
       </label>
       <label>
-        <span>Email</span>
+        <span>{text.email}</span>
         <input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" readOnly={editing} disabled={editing} />
       </label>
       <label>
-        <span>Phone (optional)</span>
+        <span>{text.phoneOptional}</span>
         <input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="tel" />
       </label>
       <label>
-        <span>Election</span>
+        <span>{text.election}</span>
         <select required value={electionId} onChange={(e) => setElectionId(e.target.value)} disabled={loadingOptions}>
-          <option value="">{loadingOptions ? "Loading elections…" : "Select election"}</option>
+          <option value="">{loadingOptions ? text.loadingElections : text.selectElection}</option>
           {electionOptions.map((row) => (
             <option key={row.id} value={row.id}>
               {row.title}
@@ -324,50 +329,50 @@ export function AddCandidateForm({
         </select>
       </label>
       <fieldset className="candidate-multi full" disabled={!electionId}>
-        <legend>Assemblies</legend>
+        <legend>{text.assemblies}</legend>
         <input
           value={typeQuery}
           onChange={(event) => setTypeQuery(event.target.value)}
-          placeholder={electionId ? "Search assemblies" : "Select an election first"}
-          aria-label="Search assemblies"
+          placeholder={electionId ? text.searchAssemblies : text.selectElectionFirst}
+          aria-label={text.searchAssemblies}
           disabled={!electionId}
         />
-        <div className="candidate-multi-list" role="group" aria-label="Assemblies">
-          {!electionId ? <p>Select an election first.</p> : null}
-          {electionId && !electionTypes.length ? <p>This election has no assemblies.</p> : null}
+        <div className="candidate-multi-list" role="group" aria-label={text.assemblies}>
+          {!electionId ? <p>{text.selectElectionFirstPeriod}</p> : null}
+          {electionId && !electionTypes.length ? <p>{text.noAssemblies}</p> : null}
           {visibleTypes.map((type) => (
             <label key={type.id}>
               <input type="checkbox" checked={typeIds.includes(type.id)} onChange={() => toggleType(type.id)} />
               <span>{type.name}</span>
             </label>
           ))}
-          {electionId && electionTypes.length > 0 && !visibleTypes.length ? <p>No matching assemblies.</p> : null}
+          {electionId && electionTypes.length > 0 && !visibleTypes.length ? <p>{text.noMatchingAssemblies}</p> : null}
         </div>
       </fieldset>
       <fieldset className="candidate-multi full" disabled={!typeIds.length || loadingContests}>
-        <legend>Constituencies</legend>
+        <legend>{text.constituencies}</legend>
         <input
           value={seatQuery}
           onChange={(event) => setSeatQuery(event.target.value)}
-          placeholder={!typeIds.length ? "Select assemblies first" : loadingContests ? "Loading constituencies…" : "Search code or name"}
-          aria-label="Search constituencies"
+          placeholder={!typeIds.length ? text.selectAssembliesFirst : loadingContests ? text.loadingConstituencies : text.searchCodeOrName}
+          aria-label={text.searchConstituencies}
           disabled={!typeIds.length || loadingContests}
         />
-        <div className="candidate-multi-list" role="group" aria-label="Constituencies">
-          {!typeIds.length ? <p>Select an assembly first.</p> : null}
+        <div className="candidate-multi-list" role="group" aria-label={text.constituencies}>
+          {!typeIds.length ? <p>{text.selectAssemblyFirst}</p> : null}
           {selectedTypes.map((type) => {
             const rows = contests.filter((row) => row.constituency.electionType?.id === type.id);
             const visible = rows.filter((row) => matches(seatQuery, constituencyLabel(row, rows)));
             return (
               <div key={type.id} className="candidate-multi-group">
                 <strong>{type.name}</strong>
-                {!rows.length && !loadingContests ? <p>No constituencies for this assembly.</p> : null}
+                {!rows.length && !loadingContests ? <p>{text.noConstituencies}</p> : null}
                 {visible.map((row) => {
                   const locked = candidate?.seats.find((seat) => seat.contestId === row.id)?.lockedReason;
                   const takenNames = occupiedByConstituency.get(row.constituency.id) || [];
-                  const taken = takenNames.length ? `Assigned to ${takenNames.join(", ")}` : "";
+                  const taken = takenNames.length ? fill(text.assignedTo, { names: takenNames.join(", ") }) : "";
                   return (
-                    <label key={row.id} title={taken ? "This constituency is already assigned to another candidate from your party." : undefined}>
+                    <label key={row.id} title={taken ? text.occupied : undefined}>
                       <input
                         type="checkbox"
                         checked={contestIds.includes(row.id)}
@@ -381,15 +386,15 @@ export function AddCandidateForm({
                     </label>
                   );
                 })}
-                {rows.length > 0 && !visible.length ? <p>No matching constituencies.</p> : null}
+                {rows.length > 0 && !visible.length ? <p>{text.noMatchingConstituencies}</p> : null}
               </div>
             );
           })}
         </div>
       </fieldset>
       {selectedContests.length ? (
-        <section className="candidate-registration-summary full" aria-label="Registration summary">
-          <h3>Registration summary</h3>
+        <section className="candidate-registration-summary full" aria-label={text.summary}>
+          <h3>{text.summary}</h3>
           <p>{electionTitle}</p>
           {selectedTypes.map((type) => {
             const rows = selectedContests.filter((row) => row.constituency.electionType?.id === type.id);
@@ -405,7 +410,7 @@ export function AddCandidateForm({
               </div>
             );
           })}
-          <p>{editing ? "The existing login stays the same." : "One candidate account and one password setup email will be created."}</p>
+          <p>{editing ? text.loginStays : text.accountCreated}</p>
         </section>
       ) : null}
       {fieldError ? (
@@ -420,7 +425,7 @@ export function AddCandidateForm({
       ) : null}
       <div className="sa-modal-footer">
         <button className="button primary" type="submit" disabled={submitting || loadingOptions}>
-          {submitting ? "Saving…" : editing ? "Save changes" : "Add Candidate"}
+          {submitting ? text.saving : editing ? text.saveChanges : text.add}
         </button>
       </div>
     </>

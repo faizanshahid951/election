@@ -1,10 +1,14 @@
 import { FormEvent, ReactNode, useState } from "react";
+import { useShell } from "../../app/layout/AppShell";
+import { importText } from "./importLabels";
+import type { Language } from "../../shared/language/language";
 
-export function importPreviewLabel(file: File | null, busy: boolean) {
-  if (!busy) return "Preview Import";
+export function importPreviewLabel(file: File | null, busy: boolean, language: Language = "EN") {
+  const text = importText(language);
+  if (!busy) return text.preview;
   const name = file?.name.toLowerCase() || "";
-  if (file?.type === "application/pdf" || name.endsWith(".pdf")) return "Extracting PDF…";
-  return "Checking…";
+  if (file?.type === "application/pdf" || name.endsWith(".pdf")) return text.extracting;
+  return text.checking;
 }
 
 export function ImportDrawer({
@@ -34,13 +38,15 @@ export function ImportDrawer({
   fields: ReactNode;
   children?: ReactNode;
 }) {
+  const { language } = useShell();
+  const text = importText(language);
   return (
     <div className="agent-drawer-layer">
       <button type="button" className="agent-drawer-scrim" aria-label={closeLabel} onClick={onClose} />
       <aside className="agent-drawer import-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
         <header className="agent-drawer-head">
           <h2 id={titleId}>{title}</h2>
-          <button type="button" className="button secondary" onClick={onClose}>Close</button>
+          <button type="button" className="button secondary" onClick={onClose}>{text.close}</button>
         </header>
         <div className="import-drawer-body">
           <p className="import-guidance">{guidance}</p>
@@ -50,7 +56,7 @@ export function ImportDrawer({
           {children}
         </div>
         <footer className="import-drawer-foot">
-          <button type="button" className="button secondary" onClick={onClose}>Cancel</button>
+          <button type="button" className="button secondary" onClick={onClose}>{text.cancel}</button>
           <button type="submit" form={formId} className="button primary" disabled={busy || !canPreview}>
             {previewLabel}
           </button>
@@ -84,13 +90,15 @@ export function ImportFileSection({
   inputLabel: string;
   onFile: (file: File | null) => void;
 }) {
+  const { language } = useShell();
+  const text = importText(language);
   const [over, setOver] = useState(false);
   const readingPdf = Boolean(busy && file && (file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf")));
   return (
     <section className="import-upload">
       <div className="import-upload-head">
-        <h3>Upload file</h3>
-        <button type="button" className="button secondary" onClick={onDownload}>Download template</button>
+        <h3>{text.upload}</h3>
+        <button type="button" className="button secondary" onClick={onDownload}>{text.download}</button>
       </div>
       <label
         className={`import-drop${over ? " is-over" : ""}${file ? " has-file" : ""}`}
@@ -119,14 +127,14 @@ export function ImportFileSection({
           accept={accept}
           onChange={(event) => onFile(event.target.files?.[0] || null)}
         />
-        <span className="import-drop-title">{file ? file.name : "Drop a file here"}</span>
-        <span className="import-drop-hint">{file ? "Drop another file to replace it, or browse" : "or click to browse"}</span>
-        <span className="import-drop-formats">PDF, XLS, XLSX, or CSV</span>
+        <span className="import-drop-title">{file ? file.name : text.drop}</span>
+        <span className="import-drop-hint">{file ? text.replace : text.browse}</span>
+        <span className="import-drop-formats">{text.formats}</span>
       </label>
       {busy ? (
         <p className="import-loading" role="status">
           <span className="import-spinner" aria-hidden="true" />
-          {readingPdf ? "Extracting PDF…" : "Checking the file…"}
+          {readingPdf ? text.extracting : text.checkingFile}
         </p>
       ) : null}
     </section>

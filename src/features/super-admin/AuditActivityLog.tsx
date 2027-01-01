@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api } from "../../shared/api/api";
 import { useAuth } from "../../app/providers/AuthContext";
+import { useShell } from "../../app/layout/AppShell";
 import { Icon } from "../../shared/components/Icon";
+import { fill, sharedText } from "../../shared/language/sharedLabels";
+import { pageDir } from "../../shared/language/uiText";
+import { auditText } from "./auditLabels";
 import {
   actionFilterOptions,
   formatActionTitle,
@@ -9,6 +13,7 @@ import {
   type AuditEntry,
   type PresentedAudit,
 } from "./auditPresentation";
+import type { Language } from "../../shared/language/language";
 
 const PAGE_SIZE = 50;
 
@@ -17,6 +22,9 @@ type PartyOption = { id: string; name: string };
 
 export function AuditActivityLog({ notify }: { notify: (message: string) => void }) {
   const { user } = useAuth();
+  const { language } = useShell();
+  const text = auditText(language);
+  const shared = sharedText(language);
   const superAdmin = user?.role === "SUPER_ADMIN";
   const [rows, setRows] = useState<AuditEntry[]>([]);
   const [total, setTotal] = useState(0);
@@ -81,7 +89,7 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
       })
       .catch((err: Error) => {
         if (cancelled) return;
-        const message = err.message || "Activity could not be loaded.";
+        const message = err.message || text.loadFailed;
         setError(message);
         setLoading(false);
         notify(message);
@@ -89,9 +97,9 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
     return () => {
       cancelled = true;
     };
-  }, [appliedQuery, action, actor, party, from, to, page, notify, superAdmin]);
+  }, [appliedQuery, action, actor, party, from, to, page, notify, superAdmin, text.loadFailed]);
 
-  const actionOptions = useMemo(() => actionFilterOptions(seenActions), [seenActions]);
+  const actionOptions = useMemo(() => actionFilterOptions(seenActions, language), [seenActions, language]);
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filtersActive = Boolean(appliedQuery || action || actor || party || from || to);
   const dateOrderInvalid = Boolean(from && to && from > to);
@@ -121,15 +129,15 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
     try {
       await navigator.clipboard.writeText(recordId);
       setCopiedId(rowKey);
-      notify("Record id copied");
+      notify(text.copied);
     } catch {
-      notify("Could not copy the record id");
+      notify(text.copyFailed);
     }
   };
 
   const exportSnapshot = async () => {
     if (dateOrderInvalid) {
-      notify("The end date is earlier than the start date.");
+      notify(text.dateOrder);
       return;
     }
     try {
@@ -148,46 +156,47 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
       link.download = "audit-logs.csv";
       link.click();
       URL.revokeObjectURL(url);
-      notify("Audit CSV download started");
+      notify(text.exportStarted);
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : "Audit export failed");
+      notify(err instanceof Error ? err.message : text.exportFailed);
     }
   };
 
   return (
-    <section className="audit-log" aria-label="Activity and audit log">
+    <section className="audit-log" aria-label={text.aria} dir={pageDir(language)}>
       <header className="audit-log-header">
         <div className="audit-log-heading">
           <div>
-            <h1>Activity and audit log</h1>
-            <p>Track important system activities and record changes.</p>
+            <h1>{text.title}</h1>
+            <p>{text.subtitle}</p>
           </div>
           <button type="button" className="button secondary audit-log-export" onClick={exportSnapshot}>
             <Icon name="download" size={16} />
-            Export audit snapshot
+            {text.export}
           </button>
         </div>
         {rows.some((row) => row.simulated) ? (
           <div className="ops-demo-banner" role="status">
             <Icon name="alert" size={16} />
-            <strong>Simulated election records</strong>
-            <span>Some activity on this page comes from simulated elections. Other records are unchanged.</span>
+            <strong>{text.simulated}</strong>
+            <span>{text.simulatedBody}</span>
           </div>
         ) : null}
         <form className="audit-log-filters" onSubmit={commitSearch}>
           <label className="audit-log-field audit-log-search">
-            Search
+            {text.search}
             <span>
               <Icon name="search" size={16} />
               <input
                 value={query}
                 onChange={(event) => setQuery(event.target.value)}
                 onBlur={() => commitSearch()}
-                placeholder="Search actor, party, election, or station"
+                placeholder={text.searchPlaceholder}
               />
             </span>
           </label>
           <ActorFilter
+            language={language}
             selectedId={actor}
             selectedLabel={actorLabel}
             party={superAdmin ? party : ""}
@@ -199,7 +208,7 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
           />
           {superAdmin ? (
             <label className="audit-log-field">
-              Political party
+              {text.party}
               <select
                 value={party}
                 onChange={(event) => {
@@ -207,8 +216,8 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
                   setParty(event.target.value);
                 }}
               >
-                <option value="">All parties</option>
-                <option value="none">System activities without a political party</option>
+                <option value="">{text.allParties}</option>
+                <option value="none">{text.systemNoParty}</option>
                 {parties.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
@@ -218,7 +227,7 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
             </label>
           ) : null}
           <label className="audit-log-field">
-            Action
+            {text.action}
             <select
               value={action}
               onChange={(event) => {
@@ -226,18 +235,18 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
                 setAction(event.target.value);
               }}
             >
-              <option value="">All actions</option>
+              <option value="">{text.allActions}</option>
               {actionOptions.map((code) => (
                 <option key={code} value={code}>
-                  {formatActionTitle(code)}
+                  {formatActionTitle(code, language)}
                 </option>
               ))}
             </select>
           </label>
           <fieldset className="audit-log-dates">
-            <legend>Date range</legend>
+            <legend>{text.dateRange}</legend>
             <label>
-              From
+              {text.from}
               <input
                 type="date"
                 value={from}
@@ -248,7 +257,7 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
               />
             </label>
             <label>
-              To
+              {text.to}
               <input
                 type="date"
                 value={to}
@@ -261,13 +270,13 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
           </fieldset>
           {filtersActive ? (
             <button type="button" className="audit-log-clear" onClick={clearFilters}>
-              Clear filters
+              {text.clearFilters}
             </button>
           ) : null}
         </form>
         {dateOrderInvalid ? (
           <p className="audit-log-error" role="alert">
-            The end date is earlier than the start date.
+            {text.dateOrder}
           </p>
         ) : null}
       </header>
@@ -277,31 +286,32 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
           {error}
         </p>
       ) : null}
-      {loading && rows.length > 0 ? <p className="audit-log-note">Updating activity…</p> : null}
+      {loading && rows.length > 0 ? <p className="audit-log-note">{text.updating}</p> : null}
 
-      <div className="audit-log-table" role="table" aria-label="Activity records">
+      <div className="audit-log-table" role="table" aria-label={text.records}>
         <div className="audit-log-table-head" role="row">
-          <span role="columnheader">Performed by</span>
-          <span role="columnheader">Political party</span>
-          <span role="columnheader">Activity</span>
-          <span role="columnheader">Affected record</span>
-          <span role="columnheader">Date and time</span>
+          <span role="columnheader">{text.performedBy}</span>
+          <span role="columnheader">{text.party}</span>
+          <span role="columnheader">{text.activity}</span>
+          <span role="columnheader">{text.affected}</span>
+          <span role="columnheader">{text.when}</span>
           <span role="columnheader">
-            <span className="audit-log-sr">Expand details</span>
+            <span className="audit-log-sr">{text.expand}</span>
           </span>
         </div>
         {rows.length === 0 ? (
           <div className="audit-log-empty" role="row">
-            <strong>{loading ? "Loading activity…" : filtersActive ? "No activity matches these filters." : "No activity has been recorded yet."}</strong>
-            {!loading && filtersActive ? <span>Clear a filter or try another name, action, or date.</span> : null}
+            <strong>{loading ? text.loading : filtersActive ? text.noMatch : text.empty}</strong>
+            {!loading && filtersActive ? <span>{text.noMatchBody}</span> : null}
           </div>
         ) : (
           rows.map((row, index) => {
-            const view = presentAuditEntry(row);
+            const view = presentAuditEntry(row, language);
             const rowKey = row.id || `${row.action}-${index}`;
             return (
               <AuditRow
                 key={rowKey}
+                language={language}
                 view={view}
                 open={openId === rowKey}
                 copied={copiedId === rowKey}
@@ -315,17 +325,17 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
 
       <footer className="audit-log-pager">
         <span>
-          Showing {rows.length} of {total}
+          {fill(text.showing, { shown: rows.length, total })}
         </span>
         <div>
           <button type="button" className="button secondary" disabled={page <= 1 || loading} onClick={() => setPage((current) => Math.max(1, current - 1))}>
-            Previous
+            {shared.previous}
           </button>
           <span>
-            Page {page} of {pageCount}
+            {fill(shared.pageOfShort, { page, pages: pageCount })}
           </span>
           <button type="button" className="button secondary" disabled={page >= pageCount || loading} onClick={() => setPage((current) => current + 1)}>
-            Next
+            {shared.next}
           </button>
         </div>
       </footer>
@@ -334,40 +344,43 @@ export function AuditActivityLog({ notify }: { notify: (message: string) => void
 }
 
 function AuditRow({
+  language,
   view,
   open,
   copied,
   onToggle,
   onCopy,
 }: {
+  language: Language;
   view: PresentedAudit;
   open: boolean;
   copied: boolean;
   onToggle: () => void;
   onCopy: () => void;
 }) {
-  const roleLabel = view.roleAtEvent || (view.currentRole ? `${view.currentRole} · current` : "Role not recorded");
+  const text = auditText(language);
+  const roleLabel = view.roleAtEvent || (view.currentRole ? `${view.currentRole} · ${text.current}` : text.roleMissing);
   return (
     <div className={open ? "audit-log-block is-open" : "audit-log-block"} role="row">
-      <div className="audit-log-cell" role="cell" data-label="Performed by">
+      <div className="audit-log-cell" role="cell" data-label={text.performedBy}>
         <strong>{view.actorName}</strong>
         <span>{roleLabel}</span>
       </div>
-      <div className="audit-log-cell" role="cell" data-label="Political party">
+      <div className="audit-log-cell" role="cell" data-label={text.party}>
         {view.party}
       </div>
-      <div className="audit-log-cell" role="cell" data-label="Activity">
+      <div className="audit-log-cell" role="cell" data-label={text.activity}>
         {view.activity}
       </div>
-      <div className="audit-log-cell" role="cell" data-label="Affected record">
+      <div className="audit-log-cell" role="cell" data-label={text.affected}>
         {view.affected}
       </div>
-      <div className="audit-log-cell" role="cell" data-label="Date and time">
-        <time dateTime={view.storedTime || undefined}>{view.when}</time>
+      <div className="audit-log-cell" role="cell" data-label={text.when}>
+        <time dateTime={view.storedTime || undefined} dir="ltr">{view.when}</time>
       </div>
       <div className="audit-log-cell audit-log-expand" role="cell">
         <button type="button" aria-expanded={open} onClick={onToggle}>
-          {open ? "Hide" : "Details"}
+          {open ? text.hide : text.details}
         </button>
       </div>
       {open ? (
@@ -382,16 +395,16 @@ function AuditRow({
           </dl>
           {view.detailsJson || view.recordId ? (
             <details className="audit-log-advanced">
-              <summary>Advanced details</summary>
+              <summary>{text.advanced}</summary>
               {view.recordId ? (
                 <p>
-                  <code>{view.recordId}</code>
+                  <code dir="ltr">{view.recordId}</code>
                   <button type="button" onClick={onCopy}>
-                    {copied ? "Copied" : "Copy record id"}
+                    {copied ? text.copiedShort : text.copyId}
                   </button>
                 </p>
               ) : null}
-              {view.detailsJson ? <pre>{view.detailsJson}</pre> : <p>No technical metadata was stored.</p>}
+              {view.detailsJson ? <pre dir="ltr">{view.detailsJson}</pre> : <p>{text.noMetadata}</p>}
             </details>
           ) : null}
         </div>
@@ -401,29 +414,32 @@ function AuditRow({
 }
 
 function ActorFilter({
+  language,
   selectedId,
   selectedLabel,
   party,
   onChange,
 }: {
+  language: Language;
   selectedId: string;
   selectedLabel: string;
   party: string;
   onChange: (id: string, name: string) => void;
 }) {
-  const [text, setText] = useState(selectedLabel);
+  const copy = auditText(language);
+  const [typed, setTyped] = useState(selectedLabel);
   const [open, setOpen] = useState(false);
   const [options, setOptions] = useState<ActorOption[]>([]);
   useEffect(() => {
-    setText(selectedLabel);
+    setTyped(selectedLabel);
   }, [selectedLabel]);
   useEffect(() => {
     if (!open) return;
     let cancelled = false;
     const handle = window.setTimeout(() => {
       const params = new URLSearchParams();
-      const typed = text.trim();
-      if (typed && typed !== selectedLabel) params.set("q", typed);
+      const query = typed.trim();
+      if (query && query !== selectedLabel) params.set("q", query);
       if (party) params.set("party", party);
       api
         .get(`/audit-logs/actors?${params.toString()}`)
@@ -438,26 +454,26 @@ function ActorFilter({
       cancelled = true;
       window.clearTimeout(handle);
     };
-  }, [open, text, selectedLabel, party]);
+  }, [open, typed, selectedLabel, party]);
   return (
     <label className="audit-log-field audit-log-actor">
-      Actor
+      {copy.actor}
       <input
-        value={text}
-        placeholder="All actors"
+        value={typed}
+        placeholder={copy.allActors}
         role="combobox"
         aria-expanded={open}
         aria-autocomplete="list"
         onFocus={() => setOpen(true)}
         onChange={(event) => {
-          setText(event.target.value);
+          setTyped(event.target.value);
           setOpen(true);
           if (!event.target.value.trim()) onChange("", "");
         }}
         onBlur={() => {
           window.setTimeout(() => {
             setOpen(false);
-            setText(selectedLabel);
+            setTyped(selectedLabel);
           }, 150);
         }}
         onKeyDown={(event) => {
@@ -471,11 +487,11 @@ function ActorFilter({
             onMouseDown={(event) => event.preventDefault()}
             onClick={() => {
               onChange("", "");
-              setText("");
+              setTyped("");
               setOpen(false);
             }}
           >
-            All actors
+            {copy.allActors}
           </button>
           {options.map((person) => (
             <button
@@ -486,15 +502,15 @@ function ActorFilter({
               onMouseDown={(event) => event.preventDefault()}
               onClick={() => {
                 onChange(person.id, person.name);
-                setText(person.name);
+                setTyped(person.name);
                 setOpen(false);
               }}
             >
               {person.name}
-              {person.preserved ? <small>Preserved identity</small> : null}
+              {person.preserved ? <small>{copy.preserved}</small> : null}
             </button>
           ))}
-          {options.length === 0 ? <p>No matching actors</p> : null}
+          {options.length === 0 ? <p>{copy.noActors}</p> : null}
         </div>
       ) : null}
     </label>

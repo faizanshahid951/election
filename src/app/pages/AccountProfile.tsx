@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import type { AuthUser } from "../../shared/api/api";
 import { api } from "../../shared/api/api";
 import { useCandidateContest } from "../../features/candidate/candidateContest";
+import { pageDir } from "../../shared/language/uiText";
 
 type Language = "EN" | "UR";
 
@@ -28,6 +29,7 @@ const TEXT = {
     loading: "Loading assignment…",
     changePassword: "Reset Password",
     lastLogin: "Last successful login",
+    account: "Account",
     roles: {
       SUPER_ADMIN: "Super Admin",
       PARTY_ADMIN: "Party Admin",
@@ -63,6 +65,7 @@ const TEXT = {
     loading: "اسائنمنٹ لوڈ ہو رہی ہے…",
     changePassword: "پاس ورڈ ری سیٹ کریں",
     lastLogin: "آخری کامیاب لاگ اِن",
+    account: "اکاؤنٹ",
     roles: {
       SUPER_ADMIN: "سپر ایڈمن",
       PARTY_ADMIN: "پارٹی ایڈمن",
@@ -84,8 +87,8 @@ type AgentAssignment = {
   contest?: { constituency?: { code?: string | null; name?: string | null } | null } | null;
 };
 
-function displayName(user: AuthUser) {
-  return user.fullName?.trim() || user.name?.trim() || user.email || "Account";
+function displayName(user: AuthUser, fallback: string) {
+  return user.fullName?.trim() || user.name?.trim() || user.email || fallback;
 }
 
 function initials(name: string | null | undefined) {
@@ -114,7 +117,7 @@ function Field({ label, value }: { label: string; value: string }) {
   return (
     <div>
       <dt>{label}</dt>
-      <dd>{value}</dd>
+      <dd dir={/[@+]|\d/.test(value) ? "ltr" : undefined}>{value}</dd>
     </div>
   );
 }
@@ -124,7 +127,7 @@ export function AccountProfile({ user, language }: { user: AuthUser; language: L
   const role = text.roles[user.role] || user.role;
   const status = text.statuses[user.status] || user.status;
   const partyName = user.organizationName || text.none;
-  const name = displayName(user);
+  const name = displayName(user, text.account);
   const party = user.organizationCode && user.organizationName
     ? `${user.organizationCode} · ${user.organizationName}`
     : partyName;
@@ -161,7 +164,7 @@ export function AccountProfile({ user, language }: { user: AuthUser; language: L
     : text.noConstituency;
 
   return (
-    <section className="profile-sheet" aria-labelledby="profile-title">
+    <section className="profile-sheet" aria-labelledby="profile-title" dir={pageDir(language)}>
       <header className="profile-sheet-head">
         <span className="profile-sheet-avatar" aria-hidden="true">{initials(name)}</span>
         <div>

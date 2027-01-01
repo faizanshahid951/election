@@ -6,6 +6,9 @@ import { RoleResults } from "./features/party-admin/RoleResults";
 import { CandidateResults } from "./features/candidate/CandidateResults";
 import { authStorage } from "./shared/api/api";
 import { lazy, Suspense, type ReactNode } from "react";
+import { useShell } from "./app/layout/AppShell";
+import { sharedText } from "./shared/language/sharedLabels";
+import { pageDir } from "./shared/language/uiText";
 
 const AuditActivityLog = lazy(() =>
   import("./features/super-admin/AuditActivityLog").then((module) => ({ default: module.AuditActivityLog })),
@@ -29,6 +32,8 @@ export function OperationsView({
   stationId,
 }: OperationsProps) {
   const role = authStorage.getUser()?.role;
+  const { language } = useShell();
+  const text = sharedText(language);
   let content: ReactNode = null;
   if (activeView === "Candidates") {
     content = <PartyCandidateDirectory notify={notify} selectedId={selectedId} />;
@@ -57,7 +62,7 @@ export function OperationsView({
         fallback={
           <div className="route-loading">
             <span />
-            <strong>Loading activity log…</strong>
+            <strong>{text.loadingActivity}</strong>
           </div>
         }
       >
@@ -66,7 +71,7 @@ export function OperationsView({
     );
 
   return (
-    <div className="operations-view">
+    <div className="operations-view" dir={pageDir(language)}>
       {content}
     </div>
   );

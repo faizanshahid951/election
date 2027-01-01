@@ -51,22 +51,33 @@ function codePrefix(code: string) {
   return PREFIXES.find((rule) => normalized.startsWith(`${rule.prefix}-`) || new RegExp(`^${rule.prefix}\\d`).test(normalized)) || null;
 }
 
-export function constituencyPrefixProblem(code: string, province: string, assembly: string) {
+export function constituencyPrefixProblem(code: string, province: string, assembly: string, language: "EN" | "UR" = "EN") {
   const family = assemblyFamily(assembly);
   const rule = codePrefix(code);
   const canonical = canonicalProvince(province);
-  if (!canonical) return "Province must be Punjab, Sindh, Khyber Pakhtunkhwa, Balochistan, Islamabad, Gilgit-Baltistan, or AJK.";
-  if (!family) return `Assembly ${assembly} is not a recognized National, Provincial, Local, Gilgit-Baltistan, or AJK assembly.`;
+  const ur = language === "UR";
+  if (!canonical) return ur
+    ? "صوبہ پنجاب، سندھ، خیبر پختونخوا، بلوچستان، اسلام آباد، گلگت بلتستان یا آزاد جموں و کشمیر ہونا چاہیے۔"
+    : "Province must be Punjab, Sindh, Khyber Pakhtunkhwa, Balochistan, Islamabad, Gilgit-Baltistan, or AJK.";
+  if (!family) return ur
+    ? `اسمبلی ${assembly} تسلیم شدہ قومی، صوبائی، مقامی، گلگت بلتستان یا آزاد جموں و کشمیر اسمبلی نہیں۔`
+    : `Assembly ${assembly} is not a recognized National, Provincial, Local, Gilgit-Baltistan, or AJK assembly.`;
   if (family === "local") {
-    if (rule) return `${rule.prefix} constituencies do not belong to a Local Government election.`;
+    if (rule) return ur
+      ? `${rule.prefix} حلقے مقامی حکومت کے الیکشن سے تعلق نہیں رکھتے۔`
+      : `${rule.prefix} constituencies do not belong to a Local Government election.`;
     return null;
   }
-  if (!rule) return `${code.trim().toUpperCase()} does not use an assembly prefix that matches ${assembly}.`;
+  if (!rule) return ur
+    ? `${code.trim().toUpperCase()} کا اسمبلی سابقہ ${assembly} سے میل نہیں کھاتا۔`
+    : `${code.trim().toUpperCase()} does not use an assembly prefix that matches ${assembly}.`;
   if (rule.family !== family) {
-    const expected = rule.family === "national" ? "National Assembly" : rule.family === "provincial" ? "Provincial Assembly" : rule.family === "gilgit" ? "Gilgit-Baltistan Assembly" : "AJK Legislative Assembly";
-    return `${rule.prefix} constituencies belong to the ${expected}.`;
+    const expected = rule.family === "national" ? (ur ? "قومی اسمبلی" : "National Assembly") : rule.family === "provincial" ? (ur ? "صوبائی اسمبلی" : "Provincial Assembly") : rule.family === "gilgit" ? (ur ? "گلگت بلتستان اسمبلی" : "Gilgit-Baltistan Assembly") : (ur ? "آزاد جموں و کشمیر قانون ساز اسمبلی" : "AJK Legislative Assembly");
+    return ur ? `${rule.prefix} حلقے ${expected} سے تعلق رکھتے ہیں۔` : `${rule.prefix} constituencies belong to the ${expected}.`;
   }
-  if (rule.province && canonical !== rule.province) return `${rule.prefix} constituencies belong to ${rule.province}.`;
+  if (rule.province && canonical !== rule.province) return ur
+    ? `${rule.prefix} حلقے ${rule.province} سے تعلق رکھتے ہیں۔`
+    : `${rule.prefix} constituencies belong to ${rule.province}.`;
   return null;
 }
 

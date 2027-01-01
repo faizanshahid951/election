@@ -1,6 +1,9 @@
 import { FormEvent, useEffect, useState } from "react";
 import { api } from "../../shared/api/api";
 import { ImportDrawer, ImportField, ImportFileSection, importPreviewLabel } from "./ImportDrawer";
+import { useShell } from "../../app/layout/AppShell";
+import { candidateText } from "./candidateLabels";
+import { fill } from "../../shared/language/sharedLabels";
 
 type ElectionOption = { id: string; title: string; code?: string | null; status: string };
 type ContestOption = {
@@ -38,6 +41,8 @@ type Hold = {
 const OPEN = new Set(["SCHEDULED", "POLLING_ACTIVE"]);
 
 export function CandidateImport({ onClose, onImported }: { onClose: () => void; onImported: () => void }) {
+  const { language } = useShell();
+  const text = candidateText(language);
   const [elections, setElections] = useState<ElectionOption[]>([]);
   const [contests, setContests] = useState<ContestOption[]>([]);
   const [electionId, setElectionId] = useState("");
@@ -101,7 +106,7 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
   async function upload(event: FormEvent) {
     event.preventDefault();
     if (!file) {
-      setError("Choose a CSV or Excel file.");
+      setError(text.chooseFile);
       return;
     }
     setBusy(true);
@@ -124,7 +129,7 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
         constituencyCode: row.constituencyCode,
       }])));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not read that file.");
+      setError(err instanceof Error ? err.message : text.readFailed);
     } finally {
       setBusy(false);
     }
@@ -161,7 +166,7 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
         setError("");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not confirm the import.");
+      setError(err instanceof Error ? err.message : text.confirmFailed);
     } finally {
       setBusy(false);
     }
@@ -170,7 +175,7 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
   async function invite(hold: Hold) {
     const email = holdEmails[hold.id]?.trim();
     if (!email) {
-      setError(`Enter an email for ${hold.fullName}.`);
+      setError(fill(text.emailRequiredFor, { name: hold.fullName }));
       return;
     }
     setBusy(true);
@@ -180,7 +185,7 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
       setHolds((current) => current.filter((row) => row.id !== hold.id));
       onImported();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send the invitation.");
+      setError(err instanceof Error ? err.message : text.inviteFailed);
     } finally {
       setBusy(false);
     }
@@ -188,29 +193,29 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
 
   return (
     <ImportDrawer
-      title="Import Candidates"
+      title={text.importTitle}
       titleId="candidate-import-title"
-      closeLabel="Close import"
-      guidance="Only this party's candidates are imported. Correct unclear values before you confirm."
+      closeLabel={text.closeImport}
+      guidance={text.importGuidance}
       formId="candidate-import-form"
       busy={busy}
       canPreview={Boolean(file)}
-      previewLabel={importPreviewLabel(file, busy)}
+      previewLabel={importPreviewLabel(file, busy, language)}
       onClose={onClose}
       onSubmit={upload}
       fields={
         <>
-      <ImportField label="Election">
-        <select aria-label="Election" value={electionId} onChange={(event) => setElectionId(event.target.value)}>
-          <option value="">Choose when the file has no election code</option>
+      <ImportField label={text.election}>
+        <select aria-label={text.election} value={electionId} onChange={(event) => setElectionId(event.target.value)}>
+          <option value="">{text.chooseElection}</option>
           {elections.map((row) => (
             <option key={row.id} value={row.id}>{row.code ? `${row.code} · ${row.title}` : row.title}</option>
           ))}
         </select>
       </ImportField>
-      <ImportField label="Constituency">
-        <select aria-label="Constituency" value={constituencyId} onChange={(event) => setConstituencyId(event.target.value)}>
-          <option value="">Choose when the file has no constituency</option>
+      <ImportField label={text.constituency}>
+        <select aria-label={text.constituency} value={constituencyId} onChange={(event) => setConstituencyId(event.target.value)}>
+          <option value="">{text.chooseConstituency}</option>
           {contests.map((row) => (
             <option key={row.constituency.id} value={row.constituency.id}>{row.constituency.code} · {row.constituency.name}</option>
           ))}
@@ -221,7 +226,7 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
         file={file}
         busy={busy}
         accept=".csv,.xls,.xlsx,.pdf,application/pdf"
-        inputLabel="Candidate file"
+        inputLabel={text.candidateFile}
         onFile={(next) => {
           setFile(next);
           setPreview(null);
@@ -234,23 +239,23 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
       {preview ? (
         <section className="import-preview">
           <p className="import-summary">
-            {preview.importCount} ready, {preview.skippedCount} skipped, {preview.errorCount} need a correction.
+            {fill(text.readySkipped, { ready: preview.importCount, skipped: preview.skippedCount, errors: preview.errorCount })}
             <button type="button" className="button secondary" onClick={() => {
               const row = Math.max(0, ...preview.rows.map((item) => item.row), ...added.map((item) => item.row)) + 1;
               const blank = { fullName: "", partyName: "", symbol: "", constituencyCode: "" };
-              setAdded((current) => [...current, { row, email: "", decision: "import", detail: "Added", needsEmail: false, ...blank }]);
+              setAdded((current) => [...current, { row, email: "", decision: "import", detail: text.added, needsEmail: false, ...blank }]);
               setEdits((current) => ({ ...current, [row]: blank }));
-            }}>Add row</button>
+            }}>{text.addRow}</button>
           </p>
           <div className="ballot-table-wrap">
             <table className="ballot-table">
               <thead>
                 <tr>
-                  <th>Row</th>
-                  <th>Name</th>
-                  <th>Constituency</th>
-                  <th>Email</th>
-                  <th>Result</th>
+                  <th>{text.row}</th>
+                  <th>{text.name}</th>
+                  <th>{text.constituency}</th>
+                  <th>{text.email}</th>
+                  <th>{text.result}</th>
                 </tr>
               </thead>
               <tbody>
@@ -269,34 +274,34 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
                     <tr key={row.row}>
                       <td>
                         {row.row}
-                        <button type="button" className="button secondary" aria-label={`Remove row ${row.row}`} onClick={() => {
+                        <button type="button" className="button secondary" aria-label={fill(text.removeRow, { row: row.row })} onClick={() => {
                           if (added.some((item) => item.row === row.row)) setAdded((current) => current.filter((item) => item.row !== row.row));
                           else setRemoved((current) => [...current, row.row]);
-                        }}>Remove</button>
+                        }}>{text.remove}</button>
                       </td>
                       <td>
                         <div className="import-stack">
-                          <input aria-label={`Name for row ${row.row}`} value={edit.fullName} onChange={(event) => change("fullName", event.target.value)} />
-                          <input aria-label={`Party for row ${row.row}`} value={edit.partyName} onChange={(event) => change("partyName", event.target.value)} />
+                          <input aria-label={fill(text.nameForRow, { row: row.row })} value={edit.fullName} onChange={(event) => change("fullName", event.target.value)} />
+                          <input aria-label={fill(text.partyForRow, { row: row.row })} value={edit.partyName} onChange={(event) => change("partyName", event.target.value)} />
                         </div>
                       </td>
                       <td>
                         <div className="import-stack">
-                          <input aria-label={`Constituency for row ${row.row}`} value={edit.constituencyCode} onChange={(event) => change("constituencyCode", event.target.value)} />
-                          <input aria-label={`Symbol for row ${row.row}`} value={edit.symbol} onChange={(event) => change("symbol", event.target.value)} />
+                          <input aria-label={fill(text.constituencyForRow, { row: row.row })} value={edit.constituencyCode} onChange={(event) => change("constituencyCode", event.target.value)} />
+                          <input aria-label={fill(text.symbolForRow, { row: row.row })} value={edit.symbol} onChange={(event) => change("symbol", event.target.value)} />
                         </div>
                       </td>
                       <td>
                         {row.needsEmail ? (
                           <input
-                            aria-label={`Email for ${row.fullName}`}
+                            aria-label={fill(text.emailFor, { name: row.fullName })}
                             value={emails[row.row] || ""}
                             onChange={(event) => setEmails((current) => ({ ...current, [row.row]: event.target.value }))}
                           />
                         ) : row.email || "—"}
                       </td>
                       <td className={row.decision === "error" ? "import-check is-error" : "import-check"}>
-                        {row.decision === "skip" ? `Skipped. ${row.detail}` : row.detail}
+                        {row.decision === "skip" ? fill(text.skipped, { detail: row.detail }) : row.detail}
                       </td>
                     </tr>
                   );
@@ -306,25 +311,25 @@ export function CandidateImport({ onClose, onImported }: { onClose: () => void; 
           </div>
           <div className="import-preview-actions">
             <button type="button" className="button primary" disabled={busy || [...preview.rows.filter((row) => !removed.includes(row.row)), ...added].some((row) => row.decision !== "skip" && ((row.uncertain || []).some((field) => !touched[`${row.row}:${field}`]) || (row.decision === "error" && !/unclear/i.test(row.detail))))} onClick={() => void confirm()}>
-              Confirm import
+              {text.confirmImport}
             </button>
           </div>
         </section>
       ) : null}
       {holds.length ? (
         <section className="import-holds">
-          <h3>Pending account setup</h3>
+          <h3>{text.pendingSetupTitle}</h3>
           <ul>
             {holds.map((hold) => (
               <li key={hold.id}>
-                <span>{hold.fullName} · {hold.constituencyCodes.join(", ") || "Constituency saved"}</span>
+                <span>{hold.fullName} · {hold.constituencyCodes.join(", ") || text.constituencySaved}</span>
                 <input
-                  aria-label={`Email for ${hold.fullName}`}
+                  aria-label={fill(text.emailFor, { name: hold.fullName })}
                   value={holdEmails[hold.id] || ""}
                   onChange={(event) => setHoldEmails((current) => ({ ...current, [hold.id]: event.target.value }))}
                 />
                 <button type="button" className="button secondary" disabled={busy} onClick={() => void invite(hold)}>
-                  Send invitation
+                  {text.sendInvitation}
                 </button>
               </li>
             ))}

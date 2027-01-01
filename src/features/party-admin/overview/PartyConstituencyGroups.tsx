@@ -1,4 +1,6 @@
 import { useMemo, type ComponentProps } from "react";
+import { useShell } from "../../../app/layout/AppShell";
+import { displayRank } from "../../../shared/language/sharedLabels";
 import { AssemblyResultCards } from "./AssemblyResultCards";
 import { formatTileMargin, performanceStanding, type HalqaStanding } from "../../results/candidateOverviewMath";
 import { constituencySections } from "../constituencyGroups";
@@ -52,9 +54,10 @@ export function PartyConstituencyGroups({
   onOpenHalqa,
   selectedContestId = "",
 }: PartyConstituencyGroupsProps) {
+  const { language } = useShell();
   const groups = useMemo(
-    () => constituencySections(tiles, text.provincialAssemblies),
-    [tiles, text.provincialAssemblies],
+    () => constituencySections(tiles, text.provincialAssemblies, language),
+    [tiles, text.provincialAssemblies, language],
   );
 
   const renderConstituencyTiles = (rows: HalqaTile[]) => (
@@ -68,7 +71,7 @@ export function PartyConstituencyGroups({
             contestId={row.contestId}
             selected={selectedContestId === row.contestId}
             code={row.code}
-            rank={row.position}
+            rank={displayRank(row.position, language)}
             margin={formatTileMargin(row.margin, row.state)}
             reportedStations={reportedStations}
             totalStations={row.party?.totalStations ?? row.totalStations}
@@ -77,7 +80,7 @@ export function PartyConstituencyGroups({
             dimmed={Boolean(standingFilter && row.state !== standingFilter)}
             background={appearance.color}
             color={appearance.ink}
-            ariaLabel={`${row.code}, ${row.candidateName || text.candidate}, ${row.position}, ${formatTileMargin(row.margin, row.state)}, ${countLabel(row.ownVotes)} ${text.votesCount}${countingFinal ? `, ${text.countingFinal}` : ""}`}
+            ariaLabel={`${row.code}, ${row.candidateName || text.candidate}, ${displayRank(row.position, language)}, ${formatTileMargin(row.margin, row.state)}, ${countLabel(row.ownVotes)} ${text.votesCount}${countingFinal ? `, ${text.countingFinal}` : ""}`}
             onClick={() => onOpenHalqa(`/party-admin/dashboard/contests/${row.contestId}`)}
           />
         );

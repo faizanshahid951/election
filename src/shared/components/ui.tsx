@@ -1,4 +1,6 @@
 import { type ReactNode } from "react";
+import { useLanguage } from "../../app/providers/LanguageContext";
+import { fill, sharedText } from "../language/sharedLabels";
 
 export function EmptyState({ title, body }: { title: string; body: string }) {
   return (
@@ -24,16 +26,18 @@ export function SetupPager({
   total: number;
   onPage: (page: number) => void;
 }) {
+  const { language } = useLanguage();
+  const text = sharedText(language);
   return (
     <div className="setup-pager">
       <button type="button" className="button secondary" disabled={page <= 1} onClick={() => onPage(page - 1)}>
-        Previous
+        {text.previous}
       </button>
-      <span>
-        Page {page} of {pages} · {total} records
+      <span dir="ltr">
+        {fill(text.pageOf, { page, pages, total })}
       </span>
       <button type="button" className="button secondary" disabled={page >= pages} onClick={() => onPage(page + 1)}>
-        Next
+        {text.next}
       </button>
     </div>
   );

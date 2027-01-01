@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { api } from "../../shared/api/api";
 import { useShell } from "../../app/layout/AppShell";
+import { fill, sharedText } from "../../shared/language/sharedLabels";
+import { pageDir } from "../../shared/language/uiText";
+import { bulkImportText } from "./bulkImportLabels";
+import type { Language } from "../../shared/language/language";
 
 const PARTY_PAGE_SIZE = 20;
 
@@ -38,7 +42,9 @@ export function BulkImportButton({
   module: keyof typeof TEMPLATES;
   onImported?: () => void;
 }) {
-  const { notify } = useShell();
+  const { notify, language } = useShell();
+  const text = bulkImportText(language);
+  const shared = sharedText(language);
   const [open, setOpen] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -86,7 +92,7 @@ export function BulkImportButton({
       form.append("file", next);
       setPreview(await api.upload(`/imports/${module}/preview`, form, setProgress));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "The file could not be read.");
+      setError(err instanceof Error ? err.message : text.readFailed);
     } finally {
       setBusy(false);
     }
@@ -134,20 +140,20 @@ export function BulkImportButton({
         rows: preview.rows.map((row) => ({ ...row.values, ...Object.fromEntries(columns.map((column) => [column, row.values[column] || ""])) })),
         officialTotal: preview.officialTotal ?? null,
       });
-      notify(`${result.inserted} inserted, ${result.updated} updated.`);
+      notify(fill(text.imported, { inserted: result.inserted, updated: result.updated }));
       onImported?.();
       close();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Import failed.");
+      setError(err instanceof Error ? err.message : text.importFailed);
     } finally {
       setBusy(false);
     }
   }
 
   const heading = (column: string) => {
-    if (module === "parties" && column === "short_name") return "Suggested short name";
-    if (module === "parties" && column === "source_reference") return "Sr.";
-    return column.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
+    if (module === "parties" && column === "short_name") return text.suggestedShortName;
+    if (module === "parties" && column === "source_reference") return text.serial;
+    return text.columns[column] || column.replace(/_/g, " ").replace(/\b\w/g, (letter) => letter.toUpperCase());
   };
 
   const partyRows = preview?.rows ?? [];
@@ -166,15 +172,15 @@ export function BulkImportButton({
   return (
     <>
       <button type="button" className="button secondary" onClick={() => setOpen(true)}>
-        Import CSV / Excel
+        {text.importCsv}
       </button>
       {open && parties ? (
-        <div className="sa-modal bulk-import-modal" role="dialog" aria-modal="true" aria-labelledby="bulk-import-title">
-          <button type="button" className="sa-modal-scrim" aria-label="Close import" onClick={close} />
+        <div className="sa-modal bulk-import-modal" role="dialog" aria-modal="true" aria-labelledby="bulk-import-title" dir={pageDir(language)}>
+          <button type="button" className="sa-modal-scrim" aria-label={text.closeImport} onClick={close} />
           <div className="sa-modal-card bulk-import-card is-parties">
             <header>
-              <h2 id="bulk-import-title">Import Political Parties</h2>
-              <button type="button" className="button secondary" onClick={close}>Close</button>
+              <h2 id="bulk-import-title">{text.importParties}</h2>
+              <button type="button" className="button secondary" onClick={close}>{shared.close}</button>
             </header>
             <div className="party-import-body">
               <div
@@ -187,11 +193,11 @@ export function BulkImportButton({
                 }}
               >
                 <div>
-                  <strong>{file ? file.name : "No file selected"}</strong>
-                  <span>{file ? fileSize(file.size) : "CSV, Excel, or the ECP party-list PDF"}</span>
+                  <strong>{file ? file.name : text.noFile}</strong>
+                  <span>{file ? fileSize(file.size) : text.partyFileHint}</span>
                 </div>
                 <label className="button secondary">
-                  {file ? "Replace file" : "Choose file"}
+                  {file ? text.replaceFile : text.chooseFile}
                   <input
                     type="file"
                     accept=".csv,.xls,.xlsx,.pdf,text/csv,application/pdf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -202,34 +208,34 @@ export function BulkImportButton({
                   />
                 </label>
               </div>
-              {busy ? <p className="bulk-import-status" role="status">Reading the file… {progress ? `${progress}%` : ""}</p> : null}
+              {busy ? <p className="bulk-import-status" role="status">{text.reading} {progress ? `${progress}%` : ""}</p> : null}
               {error ? <p className="bulk-error" role="alert">{error}</p> : null}
               {preview ? (
                 <>
                   <div className="party-import-stats">
                     <article>
-                      <span>Total Records</span>
+                      <span>{text.totalRecords}</span>
                       <strong>{partyRows.length}</strong>
                     </article>
                     <article className="is-ready">
-                      <span>New Parties</span>
+                      <span>{text.newParties}</span>
                       <strong>{partyNew}</strong>
                     </article>
                     <article>
-                      <span>Already Exist</span>
+                      <span>{text.alreadyExist}</span>
                       <strong>{partyExisting}</strong>
                     </article>
                     <button
                       type="button"
                       className={partyErrors ? "is-error" : ""}
                       aria-pressed={issuesOnly}
-                      title={partyErrors ? "Show only the rows that need review" : "No validation errors"}
+                      title={partyErrors ? text.showIssues : text.noErrors}
                       onClick={() => {
                         setIssuesOnly((current) => !current);
                         setPage(1);
                       }}
                     >
-                      <span>Validation Errors</span>
+                      <span>{text.validationErrors}</span>
                       <strong>{partyErrors}</strong>
                     </button>
                   </div>
@@ -237,14 +243,14 @@ export function BulkImportButton({
                     <input
                       type="search"
                       value={query}
-                      placeholder="Search party name, head, or code"
-                      aria-label="Search preview rows"
+                      placeholder={text.searchPreview}
+                      aria-label={text.searchPreviewAria}
                       onChange={(event) => {
                         setQuery(event.target.value);
                         setPage(1);
                       }}
                     />
-                    <button type="button" className="button secondary" onClick={addRow}>Add row</button>
+                    <button type="button" className="button secondary" onClick={addRow}>{text.addRow}</button>
                   </div>
                   <div className="party-import-table-wrap">
                     <table className="party-import-table">
@@ -257,29 +263,29 @@ export function BulkImportButton({
                       </colgroup>
                       <thead>
                         <tr>
-                          <th>Serial Number</th>
-                          <th>Party Name</th>
-                          <th>Party Head</th>
-                          <th>Party Code</th>
-                          <th><span className="party-import-sr">Delete</span></th>
+                          <th>{text.serialNumber}</th>
+                          <th>{text.partyName}</th>
+                          <th>{text.partyHead}</th>
+                          <th>{text.partyCode}</th>
+                          <th><span className="party-import-sr">{text.delete}</span></th>
                         </tr>
                       </thead>
                       <tbody>
                         {partyVisible.length ? partyVisible.map((row) => (
                           <tr key={row.line} className={row.errors.length ? "is-invalid" : ""}>
-                            <PartyCell row={row} column="source_reference" heading={heading("source_reference")} onChange={changeCell} />
-                            <PartyCell row={row} column="full_name" heading="Party Name" onChange={changeCell} multiline />
-                            <PartyCell row={row} column="party_head" heading="Party Head" onChange={changeCell} multiline />
-                            <PartyCell row={row} column="party_code" heading="Party Code" onChange={changeCell} />
+                            <PartyCell language={language} row={row} column="source_reference" heading={heading("source_reference")} onChange={changeCell} />
+                            <PartyCell language={language} row={row} column="full_name" heading={text.partyName} onChange={changeCell} multiline />
+                            <PartyCell language={language} row={row} column="party_head" heading={text.partyHead} onChange={changeCell} multiline />
+                            <PartyCell language={language} row={row} column="party_code" heading={text.partyCode} onChange={changeCell} />
                             <td>
-                              <button type="button" className="party-import-remove" aria-label={`Remove row ${row.line}`} onClick={() => removeRow(row.line)}>
+                              <button type="button" className="party-import-remove" aria-label={fill(text.removeRow, { line: row.line })} onClick={() => removeRow(row.line)}>
                                 <TrashIcon />
                               </button>
                             </td>
                           </tr>
                         )) : (
                           <tr>
-                            <td className="party-import-empty" colSpan={5}>{issuesOnly ? "No rows need review." : "No rows match this search."}</td>
+                            <td className="party-import-empty" colSpan={5}>{issuesOnly ? text.noReviewRows : text.noSearchRows}</td>
                           </tr>
                         )}
                       </tbody>
@@ -288,34 +294,34 @@ export function BulkImportButton({
                   <div className="party-import-pager">
                     <span>
                       {partyFiltered.length
-                        ? `${(partyPage - 1) * PARTY_PAGE_SIZE + 1}–${Math.min(partyPage * PARTY_PAGE_SIZE, partyFiltered.length)} of ${partyFiltered.length}`
-                        : "0 rows"}
+                        ? fill(text.rangeOf, { from: (partyPage - 1) * PARTY_PAGE_SIZE + 1, to: Math.min(partyPage * PARTY_PAGE_SIZE, partyFiltered.length), total: partyFiltered.length })
+                        : text.zeroRows}
                     </span>
                     <div>
-                      <button type="button" className="button secondary" disabled={partyPage <= 1} onClick={() => setPage(partyPage - 1)}>Previous</button>
-                      <span>Page {partyPage} of {partyPages}</span>
-                      <button type="button" className="button secondary" disabled={partyPage >= partyPages} onClick={() => setPage(partyPage + 1)}>Next</button>
+                      <button type="button" className="button secondary" disabled={partyPage <= 1} onClick={() => setPage(partyPage - 1)}>{shared.previous}</button>
+                      <span>{fill(shared.pageOfShort, { page: partyPage, pages: partyPages })}</span>
+                      <button type="button" className="button secondary" disabled={partyPage >= partyPages} onClick={() => setPage(partyPage + 1)}>{shared.next}</button>
                     </div>
                   </div>
                 </>
               ) : null}
             </div>
             <div className="party-import-footer">
-              <button type="button" className="button secondary" onClick={download}>Download Sample Template</button>
+              <button type="button" className="button secondary" onClick={download}>{text.downloadTemplate}</button>
               <button type="button" className="button primary" disabled={busy || partyErrors > 0 || partyNew === 0} onClick={() => void confirm()}>
-                Import {partyNew} parties
+                {fill(text.importPartyCount, { count: partyNew })}
               </button>
             </div>
           </div>
         </div>
       ) : null}
       {open && !parties ? (
-        <div className="sa-modal bulk-import-modal" role="dialog" aria-modal="true" aria-labelledby="bulk-import-title">
-          <button type="button" className="sa-modal-scrim" aria-label="Close import" onClick={close} />
+        <div className="sa-modal bulk-import-modal" role="dialog" aria-modal="true" aria-labelledby="bulk-import-title" dir={pageDir(language)}>
+          <button type="button" className="sa-modal-scrim" aria-label={text.closeImport} onClick={close} />
           <div className="sa-modal-card bulk-import-card">
             <header>
-              <h2 id="bulk-import-title">Import CSV / Excel</h2>
-              <button type="button" className="button secondary" onClick={close}>Close</button>
+              <h2 id="bulk-import-title">{text.importCsv}</h2>
+              <button type="button" className="button secondary" onClick={close}>{shared.close}</button>
             </header>
             <div className="bulk-import-body">
               <label className={`bulk-drop ${file ? "has-file" : ""}`}>
@@ -327,27 +333,27 @@ export function BulkImportButton({
                     if (next) void inspect(next);
                   }}
                 />
-                <strong>{file ? file.name : "Drop a .csv, .xls, .xlsx, or .pdf file here"}</strong>
-                <span>{file ? "Choose another file to replace this one." : "Templates use the column headings. Official ECP files are read from their headings."}</span>
+                <strong>{file ? file.name : text.dropFile}</strong>
+                <span>{file ? text.replaceHint : text.templateHint}</span>
               </label>
-              {busy ? <p className="bulk-import-status" role="status">Reading the file… {progress ? `${progress}%` : ""}</p> : null}
+              {busy ? <p className="bulk-import-status" role="status">{text.reading} {progress ? `${progress}%` : ""}</p> : null}
               {error ? <p className="bulk-error" role="alert">{error}</p> : null}
               {preview ? (
                 <section className="bulk-preview-panel">
                   <div className="bulk-preview-summary">
-                    <span>{preview.rows.filter((row) => row.errors.length === 0).length} ready</span>
+                    <span>{fill(text.ready, { count: preview.rows.filter((row) => row.errors.length === 0).length })}</span>
                     <span className={preview.rows.some((row) => row.errors.length) ? "is-error" : ""}>
-                      {preview.rows.filter((row) => row.errors.length).length} with errors
+                      {fill(text.withErrors, { count: preview.rows.filter((row) => row.errors.length).length })}
                     </span>
-                    <button type="button" className="button secondary" onClick={addRow}>Add row</button>
+                    <button type="button" className="button secondary" onClick={addRow}>{text.addRow}</button>
                   </div>
                   <div className="bulk-preview-wrap">
                     <table className="bulk-preview">
                       <thead>
                         <tr>
-                          <th>Row</th>
+                          <th>{text.row}</th>
                           {columns.map((column) => <th key={column}>{heading(column)}</th>)}
-                          <th>Result</th>
+                          <th>{text.result}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -355,12 +361,12 @@ export function BulkImportButton({
                           <tr key={row.line} className={row.errors.length ? "is-invalid" : ""}>
                             <td>
                               {row.line}
-                              <button type="button" className="button secondary" aria-label={`Remove row ${row.line}`} onClick={() => removeRow(row.line)}>Remove</button>
+                              <button type="button" className="button secondary" aria-label={fill(text.removeRow, { line: row.line })} onClick={() => removeRow(row.line)}>{text.remove}</button>
                             </td>
                             {columns.map((column) => (
                               <td key={column} className={(row.uncertain || []).includes(column) ? "is-uncertain" : ""}>
                                 <input
-                                  aria-label={`${heading(column)} for row ${row.line}`}
+                                  aria-label={fill(text.fieldForRow, { heading: heading(column), line: row.line })}
                                   value={row.values[column] || ""}
                                   onChange={(event) => changeCell(row.line, column, event.target.value)}
                                 />
@@ -368,7 +374,7 @@ export function BulkImportButton({
                             ))}
                             <td>
                               <span className={row.errors.length ? "bulk-pill is-error" : "bulk-pill"}>
-                                {row.errors.join(" ") || ((row.uncertain || []).length ? "Check the highlighted cells" : row.action === "update" ? "Update" : "New")}
+                                {row.errors.join(" ") || ((row.uncertain || []).length ? text.checkCells : row.action === "update" ? text.update : text.created)}
                               </span>
                             </td>
                           </tr>
@@ -379,9 +385,9 @@ export function BulkImportButton({
                 </section>
               ) : null}
               <div className="bulk-import-footer">
-                <button type="button" className="button secondary" onClick={download}>Download Sample Template</button>
+                <button type="button" className="button secondary" onClick={download}>{text.downloadTemplate}</button>
                 <button type="button" className="button primary" disabled={!preview?.rows.length || busy} onClick={() => void confirm()}>
-                  Import {preview?.rows.length || 0} rows
+                  {fill(text.importRows, { count: preview?.rows.length || 0 })}
                 </button>
               </div>
             </div>
@@ -409,23 +415,26 @@ function partyCellMessages(row: PreviewRow, column: string) {
 }
 
 function PartyCell({
+  language,
   row,
   column,
   heading,
   onChange,
   multiline = false,
 }: {
+  language: Language;
   row: PreviewRow;
   column: string;
   heading: string;
   onChange: (line: number, column: string, value: string) => void;
   multiline?: boolean;
 }) {
+  const text = bulkImportText(language);
   const note = partyCellMessages(row, column);
   const classes = [note.errors.length ? "is-invalid" : "", note.uncertain ? "is-uncertain" : ""].filter(Boolean).join(" ");
   const field = multiline ? (
     <textarea
-      aria-label={`${heading} for row ${row.line}`}
+      aria-label={fill(text.fieldForRow, { heading, line: row.line })}
       aria-invalid={note.errors.length > 0}
       rows={1}
       value={row.values[column] || ""}
@@ -437,7 +446,7 @@ function PartyCell({
     />
   ) : (
     <input
-      aria-label={column === "source_reference" ? `Serial number for row ${row.line}` : `${heading} for row ${row.line}`}
+      aria-label={column === "source_reference" ? fill(text.serialForRow, { line: row.line }) : fill(text.fieldForRow, { heading, line: row.line })}
       aria-invalid={note.errors.length > 0}
       value={row.values[column] || ""}
       placeholder={column === "source_reference" ? String(row.line) : undefined}
@@ -448,7 +457,7 @@ function PartyCell({
     <td className={classes}>
       {field}
       {note.errors.map((error) => <span key={error} className="party-import-note is-error">{error}</span>)}
-      {note.uncertain ? <span className="party-import-note">Uncertain reading. Review before import.</span> : null}
+      {note.uncertain ? <span className="party-import-note">{text.uncertain}</span> : null}
     </td>
   );
 }

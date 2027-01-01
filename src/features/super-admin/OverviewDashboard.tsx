@@ -25,6 +25,7 @@ const COPY = {
     invitedHint: "A party admin account is still Invited",
     missingStations: "Constituencies without stations",
     missingStationsHint: "No polling station is linked",
+    loadFailed: "Setup status could not be loaded.",
   },
   UR: {
     title: "جائزہ",
@@ -42,6 +43,7 @@ const COPY = {
     invitedHint: "پارٹی ایڈمن اکاؤنٹ ابھی مدعو ہے",
     missingStations: "بغیر اسٹیشن والے حلقے",
     missingStationsHint: "کوئی پولنگ اسٹیشن منسلک نہیں",
+    loadFailed: "سیٹ اپ کی حالت لوڈ نہیں ہو سکی۔",
   },
 } as const;
 
@@ -96,7 +98,7 @@ export function OverviewDashboard({
 
       {liveError ? (
         <p role="alert" className="empty-search">
-          {liveError}
+          {liveError === "Setup status could not be loaded." || liveError === "سیٹ اپ کی حالت لوڈ نہیں ہو سکی۔" ? text.loadFailed : liveError}
         </p>
       ) : null}
       {!live && !liveError ? <p className="empty-search">{text.loading}</p> : null}

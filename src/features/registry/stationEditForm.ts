@@ -27,3 +27,20 @@ export function stationCapacityProblem(
     return `Polling station registered voters (${sum}) cannot exceed this constituency's registered voters (${cap}).`;
   return null;
 }
+
+export function stationCapacityProblemFor(
+  data: Record<string, string | number>,
+  station: StationCapacity | null,
+  stations: StationCapacity[],
+  context: StationContestOption,
+  language: "EN" | "UR" = "EN",
+) {
+  const problem = stationCapacityProblem(data, station, stations, context);
+  if (!problem || language !== "UR") return problem;
+  const typed = data.registeredVoters;
+  const next = typeof typed === "number" ? typed : station ? station.registeredVoters : 0;
+  const others = stations.reduce((total, row) => total + (row.id === station?.id ? 0 : row.registeredVoters || 0), 0);
+  const sum = others + next;
+  const cap = context.constituency.registeredVoters || 0;
+  return `پولنگ اسٹیشن کے رجسٹرڈ ووٹر (${sum}) اس حلقے کے رجسٹرڈ ووٹرز (${cap}) سے زیادہ نہیں ہو سکتے۔`;
+}

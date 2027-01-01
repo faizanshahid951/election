@@ -15,6 +15,7 @@ import { BrandLogo } from "../../shared/components/BrandLogo";
 import { HeaderBrand } from "../../shared/components/HeaderBrand";
 import { useLanguage } from "../providers/LanguageContext";
 import type { Language } from "../../shared/language/language";
+import { sharedText } from "../../shared/language/sharedLabels";
 
 export type ShellContext = {
   notify: (msg: string) => void;
@@ -121,7 +122,7 @@ export function AppShell() {
       } catch (err: unknown) {
         if (cancelled) return;
         setLive(null);
-        setLiveError(err instanceof Error ? err.message : "Setup status could not be loaded.");
+        setLiveError(err instanceof Error ? err.message : sharedText(language).setupFailed);
         setLink("down");
       }
     };
@@ -129,7 +130,7 @@ export function AppShell() {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, language]);
 
   useEffect(() => {
     if (!user || user.role !== "PARTY_ADMIN") return undefined;
@@ -218,7 +219,7 @@ export function AppShell() {
     <div className={`app ${collapsed ? "is-collapsed" : ""} ${language === "UR" ? "urdu-mode" : ""}`}>
       <aside id="app-sidebar" className={`sidebar ${drawerOpen ? "mobile-open" : ""}`}>
         <div className="sidebar-mobile-bar">
-          <button className="icon-button sidebar-close" onClick={closeDrawer} aria-label="Close navigation">
+          <button className="icon-button sidebar-close" onClick={closeDrawer} aria-label={sharedText(language).closeNavigation}>
             <Icon name="close" />
           </button>
         </div>
@@ -241,7 +242,7 @@ export function AppShell() {
             </div>
           </div>
         )}
-        <nav className="main-nav" aria-label="Main navigation">
+        <nav className="main-nav" aria-label={sharedText(language).mainNavigation}>
           {items.map((item) => (
             <div key={item.to}>
               {item.section && <div className="nav-section">{navLabel(item.section)}</div>}
@@ -269,15 +270,15 @@ export function AppShell() {
         </div>
       </aside>
       {drawerOpen && (
-        <button className="scrim" aria-label="Close navigation" onClick={closeDrawer} />
+        <button className="scrim" aria-label={sharedText(language).closeNavigation} onClick={closeDrawer} />
       )}
       <div className="workspace">
         <header className="topbar">
           <div className="topbar-left">
-            <button ref={menuRef} type="button" className="icon-button menu-button" onClick={toggleSidebar} aria-expanded={expanded} aria-controls="app-sidebar" aria-label={expanded ? "Collapse navigation" : "Open navigation"}>
+            <button ref={menuRef} type="button" className="icon-button menu-button" onClick={toggleSidebar} aria-expanded={expanded} aria-controls="app-sidebar" aria-label={expanded ? sharedText(language).collapseNavigation : sharedText(language).openNavigation}>
               <Icon name="menu" />
             </button>
-            <Link className="topbar-brand" to={ROLE_HOME[user.role]} aria-label="Election Command home">
+            <Link className="topbar-brand" to={ROLE_HOME[user.role]} aria-label={sharedText(language).electionCommandHome}>
               <BrandLogo />
               <strong>Election Command</strong>
             </Link>
@@ -286,14 +287,14 @@ export function AppShell() {
             <ConnectionStatus state={link} language={language} />
             <LanguageToggle />
             <ThemeToggle language={language} />
-            <Link className="profile-button" to={profilePath(user.role)} title="Open profile" aria-label="Open profile">
+            <Link className="profile-button" to={profilePath(user.role)} title={sharedText(language).openProfile} aria-label={sharedText(language).openProfile}>
               <span className="avatar">{user.fullName?.slice(0, 2).toUpperCase() || "EC"}</span>
             </Link>
             <button
               type="button"
               className="logout-button"
               onClick={() => {
-                void signOut().then(() => notify("Signed out successfully.")).catch(() => notify("Logout could not be completed."));
+                void signOut().then(() => notify(sharedText(language).signedOut)).catch(() => notify(sharedText(language).logoutFailed));
               }}
               title={navLabel("Logout")}
               aria-label={navLabel("Logout")}

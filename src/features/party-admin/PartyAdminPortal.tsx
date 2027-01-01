@@ -6,6 +6,10 @@ import { alignLiveSubscriptions, watchContests } from "../../shared/live/liveRes
 import { cachedPartyDashboard, loadPartyDashboard, partyScopeKey } from "./partyDashboard";
 import type { ComparisonRow, PartyRow } from "./partyHalqaData";
 import { PartyHalqaMap } from "./overview/PartyHalqaMap";
+import { useShell } from "../../app/layout/AppShell";
+import { candidateText } from "./candidateLabels";
+import { fill, sharedText } from "../../shared/language/sharedLabels";
+import { pageDir } from "../../shared/language/uiText";
 
 interface PartyAdminPortalProps {
   notify: (msg: string) => void;
@@ -58,6 +62,8 @@ if (typeof window !== "undefined") {
 }
 
 export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPortalProps) {
+  const { language } = useShell();
+  const text = candidateText(language);
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [contestSelection, setContestSelection] = useState<Record<string,string>>({});
   const [loading, setLoading] = useState(mode !== "dashboard");
@@ -83,7 +89,8 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
       if (partyScopeKey() !== scope) return;
       setPendingRequests(readPendingRequests(res));
     } catch (err: any) {
-      const message = err.message || "Failed to load pending candidates";
+      const raw = err.message || text.pendingFailed;
+      const message = raw === UNEXPECTED_LIST_RESPONSE ? sharedText(language).unexpectedResponse : raw;
       setPendingError(message);
       notify(message);
     } finally {
@@ -112,7 +119,7 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
         })
         .catch((err: unknown) => {
           if (cancelled || token !== epoch || partyScopeKey() !== scope) return;
-          setDashboardError(err instanceof Error ? err.message : "Results could not be loaded.");
+          setDashboardError(err instanceof Error ? err.message : text.resultsFailed);
         });
     };
     void load(false);
@@ -140,19 +147,19 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
       notify(res.message);
       fetchPending();
     } catch (err: any) {
-      notify(err.message || "Failed to approve candidate");
+      notify(err.message || text.approveFailed);
     }
   };
 
   const handleReject = async (requestId: string) => {
     try {
       const res = await api.post(`/party/candidates/${requestId}/reject`, {
-        rejectionReason: "Incomplete documentation or unverified affiliation.",
+        rejectionReason: text.rejectReason,
       });
       notify(res.message);
       fetchPending();
     } catch (err: any) {
-      notify(err.message || "Failed to reject candidate");
+      notify(err.message || text.rejectFailed);
     }
   };
 
@@ -168,26 +175,26 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
   }
 
   return (
-    <section className="ops-panel">
+    <section className="ops-panel" dir={pageDir(language)}>
       <div className="ops-panel-head">
         <div>
-          <h1>Candidate requests</h1>
-          <p>Approve applicants for {user?.organizationName || "your party"}. After approval they sign in with the password they registered.</p>
+          <h1>{text.requests}</h1>
+          <p>{fill(text.requestsBody, { party: user?.organizationName || text.yourParty })}</p>
         </div>
         <button className="button secondary" onClick={fetchPending} disabled={loading}>
-          {loading ? "Refreshing..." : "Refresh applications"}
+          {loading ? text.refreshing : text.refreshApplications}
         </button>
       </div>
 
-      {activationLink ? <p style={{ padding: "0 1.25rem" }}>Activation link: <code>{activationLink}</code></p> : null}
+      {activationLink ? <p style={{ padding: "0 1.25rem" }}>{text.activationLink} <code dir="ltr">{activationLink}</code></p> : null}
       {mode === "candidate-requests" && (
       <div className="candidate-directory">
         {pendingError ? <p role="alert">{pendingError}</p> : null}
-        {loading ? <p role="status">Loading applications…</p> : null}
+        {loading ? <p role="status">{text.loadingApplications}</p> : null}
         {!loading && !pendingError && pendingRequests.length === 0 ? (
           <EmptyState
-            title="No pending applications"
-            body="No pending candidate registration applications for this party."
+            title={text.noPending}
+            body={text.noPendingBody}
           />
         ) : (
           pendingRequests.map((req) => (
@@ -198,20 +205,20 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
                 </div>
                 <div>
                   <h3>{req.fullName}</h3>
-                  <p>Constituency requested: <strong>{req.requestedConstituencyCode}</strong></p>
+                  <p>{text.requested} <strong dir="ltr">{req.requestedConstituencyCode}</strong></p>
                 </div>
               </div>
-              <label>Contest <select value={contestSelection[req.id] || (req.contests?.length === 1 ? req.contests[0].id : "")}
+              <label>{text.contest} <select value={contestSelection[req.id] || (req.contests?.length === 1 ? req.contests[0].id : "")}
                 onChange={e=>setContestSelection({...contestSelection,[req.id]:e.target.value})}>
-                <option value="">Select contest</option>{(Array.isArray(req.contests) ? req.contests : []).map((c:{id:string;title:string})=><option key={c.id} value={c.id}>{c.title}</option>)}
+                <option value="">{text.selectContest}</option>{(Array.isArray(req.contests) ? req.contests : []).map((c:{id:string;title:string})=><option key={c.id} value={c.id}>{c.title}</option>)}
               </select></label>
               <dl>
                 <div>
-                  <dt>Contact</dt>
-                  <dd>{req.email} · {req.phone}</dd>
+                  <dt>{text.contact}</dt>
+                  <dd dir="ltr">{req.email} · {req.phone}</dd>
                 </div>
                 <div>
-                  <dt>Submitted</dt>
+                  <dt>{text.submitted}</dt>
                   <dd>{req.createdAt ? new Date(req.createdAt).toLocaleString() : "—"}</dd>
                 </div>
               </dl>
@@ -221,7 +228,7 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
                   style={{ fontSize: "0.8rem", padding: "0.35rem 0.75rem" }}
                   onClick={() => handleReject(req.id)}
                 >
-                  Reject
+                  {text.reject}
                 </button>
                 <button
                   className="button primary"
@@ -229,7 +236,7 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
                   disabled={!contestSelection[req.id] && req.contests?.length!==1}
                   onClick={() => handleApprove(req.id, contestSelection[req.id] || req.contests[0].id)}
                 >
-                  Approve Nomination
+                  {text.approve}
                 </button>
               </div>
             </article>

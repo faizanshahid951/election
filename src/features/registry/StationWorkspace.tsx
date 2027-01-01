@@ -6,9 +6,14 @@ import { api, authStorage } from "../../shared/api/api";
 import { readNamedRecordArray, readRecordArray, UNEXPECTED_LIST_RESPONSE } from "../../shared/api/readArrayResponse";
 import { compareStationNumbers, filterStations, stationReportingProgress } from "./stationFilters";
 import type { StationContestOption } from "./stationFormOptions";
-import { numericStationFields as numeric, stationCapacityProblem, stationEditData } from "./stationEditForm";
+import { numericStationFields as numeric, stationCapacityProblemFor, stationEditData } from "./stationEditForm";
 import { EmptyState, SetupPager } from "../../shared/components/ui";
 import { BulkImportButton } from "../imports/BulkImportDialog";
+import { useShell } from "../../app/layout/AppShell";
+import { stationText } from "./stationLabels";
+import { fill, provinceLabel } from "../../shared/language/sharedLabels";
+import { pageDir } from "../../shared/language/uiText";
+import type { Language } from "../../shared/language/language";
 type Context = StationContestOption & { contestTitle: string };
 type Agent = { id: string; fullName: string; email: string };
 type Link = { id: string; userId: string; user: Agent };
@@ -42,18 +47,25 @@ type History = {
   createdAt: string;
   errors: { number: number; errors: string[] }[];
 };
-const fields = {
-  stationNumber: "Station number",
-  name: "Station name",
-  province: "Province or territory",
-  district: "District",
-  tehsil: "Tehsil",
-  area: "Area",
-  fullAddress: "Full address",
-  latitude: "Latitude",
-  longitude: "Longitude",
-  registeredVoters: "Registered voters",
-};
+function stationFields(language: Language) {
+  const text = stationText(language);
+  return {
+    stationNumber: text.stationNumber,
+    name: text.stationName,
+    province: text.province,
+    district: text.district,
+    tehsil: text.tehsil,
+    area: text.area,
+    fullAddress: text.fullAddress,
+    latitude: text.latitude,
+    longitude: text.longitude,
+    registeredVoters: text.registeredVoters,
+  };
+}
+function useStationLanguage(): Language {
+  const { language } = useShell();
+  return authStorage.getUser()?.role === "CANDIDATE" ? "EN" : language;
+}
 const optional = ["tehsil", ...numeric];
 
 function readContestList(payload: unknown): Context[] {
@@ -89,6 +101,8 @@ export function StationWorkspace({
 }) {
   const user = authStorage.getUser();
   const isCandidate = user?.role === "CANDIDATE";
+  const language = useStationLanguage();
+  const text = stationText(language);
   const [contexts, setContexts] = useState<Context[]>([]),
     [id, select] = useState(""),
     [error, setError] = useState("");
@@ -104,7 +118,7 @@ export function StationWorkspace({
           const assigned = user?.candidateProfile?.assignedContestId;
           select((assigned && rows.some((row) => row.id === assigned) ? assigned : rows[0]?.id) || "");
         }
-        if (!rows.length) setError("No authorized contests are available.");
+        if (!rows.length) setError(text.noContests);
       })
       .catch((e) => {
         if (live) setError(e.message);
@@ -146,17 +160,17 @@ export function StationWorkspace({
   const uniqueSeats = [...new Map(seatChoices.map((row) => [row.constituency.id, row])).values()];
   const contestChoices = contexts.filter((row) => row.constituency.id === active?.constituency.id);
   const activeElectionLabel =
-    electionChoices.find(([electionId]) => electionId === active?.constituency.election.id)?.[1] || "Election";
+    electionChoices.find(([electionId]) => electionId === active?.constituency.election.id)?.[1] || text.election;
   const activeSeatLabel = active
     ? `${active.constituency.code} · ${active.constituency.name}${active.constituency.electionType?.name ? ` · ${active.constituency.electionType.name}` : ""}`
-    : "Constituency";
+    : text.constituency;
   if (isCandidate) {
     return (
-      <div className="station-workspace candidate-stations">
+      <div className="station-workspace candidate-stations" dir={pageDir(language)}>
         {!selectedStationId ? (
           <div className="ops-page-title">
             <div>
-              <h1>Polling Stations</h1>
+              <h1>{text.title}</h1>
             </div>
           </div>
         ) : null}
@@ -172,7 +186,7 @@ export function StationWorkspace({
               selectedStationId={selectedStationId}
             />
           ) : (
-            <p role="status">{contexts.length ? "Loading…" : error || "This station is not in an assigned halqa."}</p>
+            <p role="status">{contexts.length ? text.loading : error || text.notAssigned}</p>
           )
         ) : (
           <CandidateStationBoard contexts={contexts} />
@@ -181,19 +195,19 @@ export function StationWorkspace({
     );
   }
   return (
-    <div className={`station-workspace ${isCandidate ? "candidate-stations" : ""}${user?.role === "PARTY_ADMIN" || user?.role === "SUPER_ADMIN" ? " party-stations" : ""}`}>
+    <div className={`station-workspace ${isCandidate ? "candidate-stations" : ""}${user?.role === "PARTY_ADMIN" || user?.role === "SUPER_ADMIN" ? " party-stations" : ""}`} dir={pageDir(language)}>
       {!setup && !(isCandidate && selectedStationId) ? <div className="ops-page-title">
         <div>
-          <h1>Polling Stations</h1>
+          <h1>{text.title}</h1>
           {user?.role === "PARTY_ADMIN" ? (
-            <p>Authorized polling stations and the agents assigned to them. Assignment stays with the candidate.</p>
+            <p>{text.partySubtitle}</p>
           ) : null}
         </div>
       </div> : null}
       {!setup && !isCandidate && user?.role !== "PARTY_ADMIN" ? (
       <div className="ops-context-bar">
         <label>
-          Election, constituency and contest{" "}
+          {text.electionConstituencyContest}{" "}
           <select value={id} onChange={(e) => select(e.target.value)}>
             {contexts.map((c) => (
               <option key={c.id} value={c.id}>
@@ -216,7 +230,7 @@ export function StationWorkspace({
           toolbar={setup || user?.role === "PARTY_ADMIN" ? (
         <>
           <select
-            aria-label="Election"
+            aria-label={text.election}
             title={activeElectionLabel}
             value={active?.constituency.election.id || ""}
             onChange={(event) => {
@@ -229,7 +243,7 @@ export function StationWorkspace({
             ))}
           </select>
           <select
-            aria-label="Constituency"
+            aria-label={text.constituency}
             title={activeSeatLabel}
             value={active?.constituency.id || ""}
             onChange={(event) => {
@@ -249,9 +263,9 @@ export function StationWorkspace({
             })}
           </select>
           {contestChoices.length > 1 ? (
-            <select aria-label="Contest" title="Contest" value={id} onChange={(event) => select(event.target.value)}>
+            <select aria-label={text.contest} title={text.contest} value={id} onChange={(event) => select(event.target.value)}>
               {contestChoices.map((row, index) => (
-                <option key={row.id} value={row.id}>Contest {index + 1}</option>
+                <option key={row.id} value={row.id}>{fill(text.contestN, { n: index + 1 })}</option>
               ))}
             </select>
           ) : null}
@@ -282,23 +296,25 @@ function StationSummary({
   coverage?: "all" | "assigned" | "unassigned";
   onCoverage?: (value: "all" | "assigned" | "unassigned") => void;
 }) {
+  const language = useStationLanguage();
+  const text = stationText(language);
   const total = stations.length;
   const assignedStations = stations.filter((row) => row.assignments.length > 0).length;
   const unassignedStations = stations.filter((row) => row.assignments.length === 0).length;
   const activeAssignments = stations.reduce((count, row) => count + row.assignments.length, 0);
   const cards = [
-    { value: total, label: "Total Polling Stations", filter: "all" },
-    { value: assignedStations, label: "Assigned Stations", filter: "assigned" },
-    { value: unassignedStations, label: "Unassigned Stations", filter: "unassigned" },
-    { value: activeAssignments, label: "Active Assignments", filter: "assigned" },
+    { value: total, label: text.total, filter: "all" },
+    { value: assignedStations, label: text.assigned, filter: "assigned" }, // Assigned Stations
+    { value: unassignedStations, label: text.unassigned, filter: "unassigned" },
+    { value: activeAssignments, label: text.active, filter: "assigned" },
   ] as const;
   const summaryClass =
     variant === "party" ? "party-station-stats" : variant === "candidate" ? "candidate-station-stats" : "station-summary";
   return (
     <div className={summaryClass}>
       {cards.map(({ value, label, filter }) => {
-        const attention = (variant === "party" || variant === "candidate") && label === "Unassigned Stations" && value > 0;
-        const selected = Boolean(onCoverage) && coverage === filter && label !== "Active Assignments";
+        const attention = (variant === "party" || variant === "candidate") && label === text.unassigned && value > 0;
+        const selected = Boolean(onCoverage) && coverage === filter && label !== text.active;
         const className = [attention ? "is-attention" : "", selected ? "is-selected" : ""].filter(Boolean).join(" ") || undefined;
         if (!onCoverage) {
           return (
@@ -335,6 +351,8 @@ function halqaLabel(row: Context) {
 }
 
 function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
+  const language = useStationLanguage();
+  const text = stationText(language);
   const [rows, setRows] = useState<CandidateStationRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -391,7 +409,7 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
         })
         .catch((err: unknown) => {
           if (!live || token !== epoch || silent) return;
-          setError(err instanceof Error ? err.message : "Polling stations could not be loaded.");
+          setError(err instanceof Error ? err.message : text.loadFailed);
         })
         .finally(() => {
           if (live && token === epoch) setLoading(false);
@@ -432,7 +450,7 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
       <section className="candidate-station-panel">
       <div className="candidate-station-filters">
         <select
-          aria-label="Election"
+          aria-label={text.election}
           value={electionId}
           onChange={(event) => {
             setElectionId(event.target.value);
@@ -440,54 +458,54 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
             setPage(1);
           }}
         >
-          <option value="all">All elections</option>
+          <option value="all">{text.allElections}</option>
           {elections.map(([id, title]) => (
             <option key={id} value={id}>{title}</option>
           ))}
         </select>
         <select
-          aria-label="Constituency"
+          aria-label={text.constituency}
           value={halqas.some((row) => row.id === contestId) ? contestId : "all"}
           onChange={(event) => {
             setContestId(event.target.value);
             setPage(1);
           }}
         >
-          <option value="all">All Halqas</option>
+          <option value="all">{text.allHalqas}</option>
           {halqas.map((row) => (
             <option key={row.id} value={row.id}>{halqaLabel(row)}</option>
           ))}
         </select>
         <input
-          aria-label="Search stations"
-          placeholder="Search by station number or name"
+          aria-label={text.search}
+          placeholder={text.searchPlaceholder}
           value={query}
           onChange={(event) => {
             setQuery(event.target.value);
             setPage(1);
           }}
         />
-        <select aria-label="Reporting status" value={reporting} onChange={(event) => { setReporting(event.target.value as typeof reporting); setPage(1); }}>
-          <option value="all">All stations</option>
-          <option value="reported">Reported</option>
-          <option value="pending">Pending</option>
+        <select aria-label={text.reporting} value={reporting} onChange={(event) => { setReporting(event.target.value as typeof reporting); setPage(1); }}>
+          <option value="all">{text.allStations}</option>
+          <option value="reported">{text.reported}</option>
+          <option value="pending">{text.pending}</option>
         </select>
-        <select aria-label="Agent coverage" value={coverage} onChange={(event) => { setCoverage(event.target.value as typeof coverage); setPage(1); }}>
-          <option value="all">All agents</option>
-          <option value="assigned">Assigned</option>
-          <option value="unassigned">Unassigned</option>
+        <select aria-label={text.coverage} value={coverage} onChange={(event) => { setCoverage(event.target.value as typeof coverage); setPage(1); }}>
+          <option value="all">{text.allAgents}</option>
+          <option value="assigned">{text.assignedFilter}</option>
+          <option value="unassigned">{text.unassignedFilter}</option>
         </select>
       </div>
       {error ? <p role="alert">{error}</p> : null}
-      {loading ? <p role="status">Loading…</p> : null}
-      {!loading && !error && !filtered.length ? <EmptyState title="No matching stations" body="Adjust the election, halqa, or search." /> : null}
+      {loading ? <p role="status">{text.loading}</p> : null}
+      {!loading && !error && !filtered.length ? <EmptyState title={text.noMatch} body={text.adjust} /> : null}
       {visible.length ? (
         <ul className="candidate-station-rows">
           {visible.map((row) => {
-            const agentLabel = row.assignments.length ? row.assignments.map((agent) => agent.user.fullName).join(", ") : "Unassigned";
+            const agentLabel = row.assignments.length ? row.assignments.map((agent) => agent.user.fullName).join(", ") : text.unassignedLabel;
             const reported = row.reportingStatus === "reported";
             const votes = reported && row.votes !== null ? row.votes : "—";
-            const evidence = evidenceText(row.photoStatus);
+            const evidence = evidenceText(row.photoStatus, language);
             return (
               <li key={`${row.contestId}:${row.id}`} className="candidate-station-row">
                 <div className="candidate-station-identity">
@@ -500,20 +518,20 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
                 <span
                   className={row.assignments.length ? "candidate-station-agent" : "candidate-station-agent is-empty"}
                   title={agentLabel}
-                  data-label="Agent"
+                  data-label={text.agent}
                 >
                   {agentLabel}
                 </span>
-                <span className={votes === "—" ? "candidate-station-votes is-empty" : "candidate-station-votes"} title="Reported votes" data-label="Reported votes">
+                <span className={votes === "—" ? "candidate-station-votes is-empty" : "candidate-station-votes"} title={text.reportedVotes} data-label={text.reportedVotes}>
                   {votes}
                 </span>
-                <span className="candidate-station-status" data-label="Reporting status">
+                <span className="candidate-station-status" data-label={text.reporting}>
                   <span className={reported ? "candidate-station-pill is-reported" : "candidate-station-pill"}>
-                    {reported ? "Reported" : "Pending"}
+                    {reported ? text.reported : text.pending}
                   </span>
                 </span>
-                <span className="candidate-station-evidence" title={evidence} data-label="Form-45">{evidence}</span>
-                <Link className="button secondary small candidate-station-link" to={`/candidate/stations/${row.id}`}>Open</Link>
+                <span className="candidate-station-evidence" title={evidence} data-label={text.form45}>{evidence}</span>
+                <Link className="button secondary small candidate-station-link" to={`/candidate/stations/${row.id}`}>{text.open}</Link>
               </li>
             );
           })}
@@ -542,18 +560,20 @@ function PartyStationList<T extends {
   selectedId: string;
   onOpen: (station: T) => void;
 }) {
+  const language = useStationLanguage();
+  const text = stationText(language);
   return (
-    <div className="party-station-list" role="table" aria-label="Polling stations">
+    <div className="party-station-list" role="table" aria-label={text.list}>
       <div className="party-station-list-head" role="row">
-        <span role="columnheader">Station number / name</span>
-        <span role="columnheader">Constituency / halqa</span>
-        <span role="columnheader">District</span>
-        <span role="columnheader">Assigned agents</span>
-        <span role="columnheader">Actions</span>
+        <span role="columnheader">{text.stationNumberName}</span>
+        <span role="columnheader">{text.identity}</span>
+        <span role="columnheader">{text.district}</span>
+        <span role="columnheader">{text.assignedAgents}</span>
+        <span role="columnheader">{text.actions}</span>
       </div>
       <div className="party-station-list-body" role="rowgroup">
         {stations.map((row) => {
-          const agents = row.assignments.map((assignment) => assignment.user.fullName).join(", ") || "Unassigned";
+          const agents = row.assignments.map((assignment) => assignment.user.fullName).join(", ") || text.unassignedLabel;
           return (
             <div
               key={row.id}
@@ -562,16 +582,16 @@ function PartyStationList<T extends {
               onClick={() => onOpen(row)}
             >
               <span role="cell" className="party-station-identity">
-                <span className="party-station-badge" title={row.stationNumber}>{row.stationNumber}</span>
+                <span className="party-station-badge" title={row.stationNumber} dir="ltr">{row.stationNumber}</span>
                 <span className="party-station-name" title={row.name}>{row.name}</span>
               </span>
-              <span role="cell" className="party-station-muted" title={halqa} data-label="Constituency / halqa">{halqa}</span>
-              <span role="cell" className="party-station-muted" title={row.district || undefined} data-label="District">{row.district}</span>
+              <span role="cell" className="party-station-muted" title={halqa} data-label={text.identity}>{halqa}</span>
+              <span role="cell" className="party-station-muted" title={row.district || undefined} data-label={text.district}>{row.district}</span>
               <span
                 role="cell"
                 className={row.assignments.length ? "party-station-agent" : "party-station-agent is-empty"}
                 title={agents}
-                data-label="Assigned agents"
+                data-label={text.assignedAgents}
               >
                 {agents}
               </span>
@@ -584,7 +604,7 @@ function PartyStationList<T extends {
                     onOpen(row);
                   }}
                 >
-                  View Details
+                  {text.viewDetails}
                 </button>
               </span>
             </div>
@@ -595,9 +615,10 @@ function PartyStationList<T extends {
   );
 }
 
-function evidenceText(value?: string) {
-  if (!value || value === "Photo Pending" || value === "Form-45 Pending" || value === "Pending") return "Not attached";
-  if (value === "Photo Uploaded" || value === "Form-45 Attached" || value === "Attached" || value === "Form-45 Uploaded") return "Attached";
+function evidenceText(value: string | undefined, language: Language = "EN") {
+  const text = stationText(language);
+  if (!value || value === "Photo Pending" || value === "Form-45 Pending" || value === "Pending") return text.notAttached;
+  if (value === "Photo Uploaded" || value === "Form-45 Attached" || value === "Attached" || value === "Form-45 Uploaded") return text.attached;
   return value.replace(/^Form-45\s+/i, "").replace(/^Photo\s+/i, "");
 }
 
@@ -616,6 +637,9 @@ function StationPanel({
   selectedStationId?: string;
   toolbar?: ReactNode;
 }) {
+  const language = useStationLanguage();
+  const text = stationText(language);
+  const fields = stationFields(language);
   const role = authStorage.getUser()?.role,
     isCandidate = role === "CANDIDATE",
     base = "/polling/contests/" + context.id;
@@ -746,7 +770,7 @@ function StationPanel({
     await run(async () => {
       await api.post(`/polling/contests/${contestId}/stations`, data);
       if (contestId !== context.id) onSelect(contestId);
-      else saved("Station saved.");
+      else saved(text.saved);
     });
   }
   async function save(e: FormEvent<HTMLFormElement>) {
@@ -755,17 +779,17 @@ function StationPanel({
     await run(async () => {
       if (mode === "station") {
         const data = stationEditData(input);
-        const problem = stationCapacityProblem(data, station, stations, context);
+        const problem = stationCapacityProblemFor(data, station, stations, context, language);
         if (problem) throw new Error(problem);
         if (station) {
           await api.patch(base + "/stations/" + station.id, data);
-          saved("Station saved.");
+          saved(text.saved);
         }
       } else if (mode === "assign") {
         const data = Object.fromEntries(input);
         if (link) await api.patch(base + "/assignments/" + link.id, data);
         else await api.post(base + "/assignments", data);
-        saved("Assignment saved.");
+        saved(text.assignmentSaved);
       } else {
         const form = new FormData();
         form.set("file", input.get("file")!);
@@ -813,13 +837,13 @@ function StationPanel({
       {setup ? (
         <div className="setup-heading">
           <div>
-            <h1>Polling Stations</h1>
-            <p>Polling stations for each constituency, and the agents assigned to them.</p>
+            <h1>{text.title}</h1>
+            <p>{text.setupSubtitle}</p>
           </div>
           {canManageStations ? (
             <div className="setup-actions">
               <BulkImportButton module="stations" onImported={() => reload((value) => value + 1)} />
-              <button className="button primary" onClick={() => open("station")}>Add Station</button>
+              <button className="button primary" onClick={() => open("station")}>{text.add}</button>
             </div>
           ) : null}
         </div>
@@ -839,10 +863,10 @@ function StationPanel({
       <div className="ops-stat-grid four">
         {(
           [
-            [stations.length, "Stations"],
-            [assigned, "Assigned stations"],
-            [stations.length - assigned, "Unassigned stations"],
-            [stations.reduce((n, s) => n + s.assignments.length, 0), "Active assignments"],
+            [stations.length, text.stations],
+            [assigned, text.assignedStations],
+            [stations.length - assigned, text.unassignedStations],
+            [stations.reduce((n, s) => n + s.assignments.length, 0), text.activeAssignments],
           ] as const
         ).map(([n, label]) => (
           <div key={label} className="ops-stat">
@@ -857,9 +881,9 @@ function StationPanel({
           <div className="station-setup-toolbar party-station-toolbar">
             {toolbar}
             <input
-              aria-label="Search by station number or name"
-              placeholder="Search by station number or name"
-              title="Search by station number or name"
+              aria-label={text.searchPlaceholder}
+              placeholder={text.searchPlaceholder}
+              title={text.searchPlaceholder}
               value={query}
               onChange={(e) => {
                 setQuery(e.target.value);
@@ -867,28 +891,28 @@ function StationPanel({
               }}
             />
             <select
-              aria-label="Agent coverage"
+              aria-label={text.coverage}
               value={coverage}
               onChange={(e) => {
                 setCoverage(e.target.value);
                 setPage(1);
               }}
             >
-              <option value="all">All assignment</option>
-              <option value="assigned">Assigned</option>
-              <option value="unassigned">Unassigned</option>
+              <option value="all">{text.allAssignment}</option>
+              <option value="assigned">{text.assignedFilter}</option>
+              <option value="unassigned">{text.unassignedFilter}</option>
             </select>
           </div>
         ) : null}
         {!setup && !partyView && !isCandidate ? <div className="ops-panel-head">
-          <h2>Polling stations</h2>
+          <h2>{text.list}</h2>
           <div className="ops-title-actions">
             {(canImportStations || canManageStations) && !setup && (
               <>
                 {canImportStations ? (
                   <>
                     <button className="button secondary" onClick={() => open("import")}>
-                      Import stations
+                      {text.import}
                     </button>
                     <button
                       className="button secondary"
@@ -899,20 +923,20 @@ function StationPanel({
                         })
                       }
                     >
-                      Import history
+                      {text.history}
                     </button>
                   </>
                 ) : null}
                 {canManageStations ? (
                   <button className="button primary" onClick={() => open("station")}>
-                    Add station
+                    {text.addStation}
                   </button>
                 ) : null}
               </>
             )}
             {canAssign && (
               <button className="button secondary" onClick={() => open("assign")}>
-                Assign agent
+                {text.assign}
               </button>
             )}
           </div>
@@ -921,7 +945,7 @@ function StationPanel({
         {message && <p role="status">{message}</p>}
         {tokens.map((t) => (
           <p key={t.token}>
-            {t.email} · Deliver this invitation privately: <code>{t.token}</code>
+            {t.email} · {text.invitePrivate} <code dir="ltr">{t.token}</code>
           </p>
         ))}
         {mode && !superStationDrawer && (
@@ -935,29 +959,29 @@ function StationPanel({
                   </span>
                 ) : (
                   {
-                    station: station ? "Edit station" : "Add station",
-                    assign: link ? "Reassign agent" : "Assign agent",
-                    import: "Import stations",
-                    history: "Import history",
+                    station: station ? text.editStation : text.addStation,
+                    assign: link ? text.reassign : text.assign,
+                    import: text.import,
+                    history: text.history,
                     details: station?.name,
                   }[mode]
                 )}
               </h3>
               <button className="button secondary" onClick={() => open("")}>
-                Close
+                {text.close}
               </button>
             </div>
             {mode === "history" &&
               (!history.length ? (
-                <p>No imports recorded.</p>
+                <p>{text.noImports}</p>
               ) : (
                 history.map((h) => (
                   <article key={h.id + h.action}>
-                    <strong>{h.filename}</strong> · {h.action} · {h.rowCount} rows ·{" "}
+                    <strong>{h.filename}</strong> · {h.action} · {h.rowCount} {text.rowsWord} ·{" "}
                     {new Date(h.createdAt).toLocaleString()}
                     {h.errors.map((r) => (
                       <p key={r.number}>
-                        Row {r.number}: {r.errors.join(" ")}
+                        {fill(text.rowN, { n: r.number })}: {r.errors.join(" ")}
                       </p>
                     ))}
                   </article>
@@ -967,28 +991,28 @@ function StationPanel({
               <div className="party-station-detail-body">
                 <div className="party-station-detail-highlights">
                   <div>
-                    <span>Constituency / Halqa</span>
+                    <span>{text.constituencyHalqa}</span>
                     <strong>{halqa}</strong>
                   </div>
                   <div>
-                    <span>Assigned agents</span>
+                    <span>{text.assignedAgents}</span>
                     <strong className={station.assignments.length ? "" : "is-empty"}>
                       {station.assignments.length
                         ? station.assignments.map((assignment) => assignment.user.fullName).join(", ")
-                        : "Unassigned"}
+                        : text.unassignedLabel}
                     </strong>
                   </div>
                 </div>
                 <dl className="party-station-facts">
                   {(
                     [
-                      ["stationNumber", "Station number"],
-                      ["registeredVoters", "Registered voters"],
-                      ["province", "Province"],
-                      ["district", "District"],
-                      ["area", "Area"],
-                      ["tehsil", "Tehsil"],
-                      ["fullAddress", "Full address"],
+                      ["stationNumber", text.stationNumber],
+                      ["registeredVoters", text.registeredVoters],
+                      ["province", text.provincePlain],
+                      ["district", text.district],
+                      ["area", text.area],
+                      ["tehsil", text.tehsil],
+                      ["fullAddress", text.fullAddress],
                     ] as const
                   ).map(([key, label]) => {
                     const raw = station[key];
@@ -996,18 +1020,18 @@ function StationPanel({
                     return (
                       <div key={key} className={key === "fullAddress" ? "is-wide" : ""}>
                         <dt>{label}</dt>
-                        <dd className={value === "—" ? "is-empty" : ""}>{value}</dd>
+                        <dd className={value === "—" ? "is-empty" : ""} dir={key === "stationNumber" || key === "registeredVoters" ? "ltr" : undefined}>{key === "province" ? provinceLabel(language, String(raw || "")) || value : value}</dd>
                       </div>
                     );
                   })}
                   {String(station.latitude || "").trim() || String(station.longitude || "").trim() ? (
                     <>
                       <div>
-                        <dt>Latitude</dt>
+                        <dt>{text.latitude}</dt>
                         <dd className={station.latitude ? "" : "is-empty"}>{station.latitude || "—"}</dd>
                       </div>
                       <div>
-                        <dt>Longitude</dt>
+                        <dt>{text.longitude}</dt>
                         <dd className={station.longitude ? "" : "is-empty"}>{station.longitude || "—"}</dd>
                       </div>
                     </>
@@ -1020,7 +1044,7 @@ function StationPanel({
                 <dl>
                   {setup ? (
                     <div>
-                      <dt>Constituency / Halqa</dt>
+                      <dt>{text.constituencyHalqa}</dt>
                       <dd>{halqa}</dd>
                     </div>
                   ) : null}
@@ -1033,35 +1057,35 @@ function StationPanel({
                   {isCandidate ? (
                     <>
                       <div>
-                        <dt>Constituency / Halqa</dt>
+                        <dt>{text.constituencyHalqa}</dt>
                         <dd>{halqa}</dd>
                       </div>
                       <div>
-                        <dt>Assigned Polling Agent</dt>
+                        <dt>{text.assignedPollingAgent}</dt>
                         <dd>
                           {station.assignments.length
                             ? station.assignments.map((a) => a.user.fullName).join(", ")
-                            : "Unassigned"}
+                            : text.unassignedLabel}
                         </dd>
                       </div>
                       <div>
-                        <dt>Reported Candidate Votes</dt>
+                        <dt>{text.reportedCandidateVotes}</dt>{/* Reported Candidate Votes */}
                         <dd>
                           {reports[station.id]?.reportingStatus === "reported" && reports[station.id].votes !== null
                             ? reports[station.id].votes
-                            : "Pending — no accepted submission"}
+                            : text.pendingSubmission}
                         </dd>
                       </div>
                       <div>
-                        <dt>Form-45 Evidence Status</dt>
-                        <dd>{reports[station.id]?.photoStatus || "Photo Pending"}</dd>
+                        <dt>{text.form45Evidence}</dt>
+                        <dd>{evidenceText(reports[station.id]?.photoStatus, language)}</dd>
                       </div>
                     </>
                   ) : null}
                 </dl>
                 {role === "SUPER_ADMIN" && writable && (
                   <button className="button secondary" onClick={() => open("station", station)}>
-                    Edit reference details
+                    {text.editReference}
                   </button>
                 )}
               </>
@@ -1088,9 +1112,9 @@ function StationPanel({
                 {mode === "assign" && (
                   <>
                     <label>
-                      Station
+                      {text.station}
                       <select required name="stationId" defaultValue={station?.id || ""}>
-                        <option value="">Select station</option>
+                        <option value="">{text.selectStation}</option>
                         {[...stations].sort((left, right) => compareStationNumbers(left.stationNumber, right.stationNumber)).map((s) => (
                           <option value={s.id} key={s.id}>
                             {s.stationNumber} · {s.name}
@@ -1099,9 +1123,9 @@ function StationPanel({
                       </select>
                     </label>
                     <label>
-                      Activated agent
+                      {text.activatedAgent}
                       <select required name="userId" defaultValue={link?.userId || ""}>
-                        <option value="">Select agent</option>
+                        <option value="">{text.selectAgent}</option>
                         {agents.map((a) => (
                           <option value={a.id} key={a.id}>
                             {a.fullName} · {a.email}
@@ -1129,10 +1153,10 @@ function StationPanel({
                         })
                       }
                     >
-                      Download XLSX template
+                      {text.downloadXlsx}
                     </button>
                     <label>
-                      XLSX or CSV · 2 MB maximum
+                      {text.xlsxHint}
                       <input
                         required
                         type="file"
@@ -1144,7 +1168,7 @@ function StationPanel({
                   </>
                 )}
                 <button disabled={busy} className="button primary">
-                  {mode === "import" ? "Preview import" : "Save"}
+                  {mode === "import" ? text.preview : text.save}
                 </button>
               </form>
             )}
@@ -1153,11 +1177,11 @@ function StationPanel({
                 <table className="ops-table">
                   <thead>
                     <tr>
-                      <th>Row</th>
-                      <th>Station</th>
-                      <th>Agent email</th>
-                      <th>Phone</th>
-                      <th>Validation</th>
+                      <th>{text.row}</th>
+                      <th>{text.station}</th>
+                      <th>{text.agentEmail}</th>
+                      <th>{text.phone}</th>
+                      <th>{text.validation}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1169,7 +1193,7 @@ function StationPanel({
                         </td>
                         <td>{r.data.agentEmail || "—"}</td>
                         <td>{r.data.agentPhone || "—"}</td>
-                        <td>{r.errors.join(" ") || "Ready"}</td>
+                        <td>{r.errors.join(" ") || text.ready}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -1180,12 +1204,12 @@ function StationPanel({
                   onClick={() =>
                     run(async () => {
                       const r = await api.post(base + "/imports/" + preview.id + "/confirm");
-                      saved(r.count + " station rows imported.");
+                      saved(fill(text.imported, { count: r.count }));
                       setTokens(r.invitations);
                     })
                   }
                 >
-                  Confirm import
+                  {text.confirmImport}
                 </button>
               </>
             )}
@@ -1193,7 +1217,7 @@ function StationPanel({
         )}
         {isCandidate && selectedStationId ? (
           !selectedStation ? (
-            <p role="status">{loading ? "Loading…" : "This station is not in your contest."}</p>
+            <p role="status">{loading ? text.loading : text.notContest}</p>
           ) : (
             <article className="station-sheet" aria-labelledby="candidate-station-title">
               <header className="station-sheet-head">
@@ -1201,37 +1225,37 @@ function StationPanel({
                   <h1 id="candidate-station-title">{selectedStation.stationNumber}</h1>
                   <p>{selectedStation.name}</p>
                 </div>
-                <Link className="button secondary" to="/candidate/stations">Back</Link>
+                <Link className="button secondary" to="/candidate/stations">{text.back}</Link>
               </header>
               <div className="station-sheet-status">
                 {selectedStation.reportingStatus === "reported" && selectedStation.votes !== null ? (
                   <div className="station-sheet-votes">
                     <strong>{selectedStation.votes}</strong>
-                    <span>Your votes</span>
+                    <span>{text.yourVotes}</span>
                   </div>
                 ) : (
-                  <p className="station-sheet-empty">No report yet</p>
+                  <p className="station-sheet-empty">{text.noReport}</p>
                 )}
                 <ul className="station-sheet-meta">
                   <li>
-                    <span>Agent</span>
-                    <b>{selectedStation.assignments.length ? selectedStation.assignments.map((a) => a.user.fullName).join(", ") : "Unassigned"}</b>
+                    <span>{text.agent}</span>
+                    <b>{selectedStation.assignments.length ? selectedStation.assignments.map((a) => a.user.fullName).join(", ") : text.unassignedLabel}</b>
                   </li>
                   <li>
-                    <span>Status</span>
-                    <b>{selectedStation.reportingStatus === "reported" ? "Reported" : "Pending"}</b>
+                    <span>{text.status}</span>
+                    <b>{selectedStation.reportingStatus === "reported" ? text.reported : text.pending}</b>
                   </li>
                   <li>
-                    <span>Form-45</span>
-                    <b>{evidenceText(selectedStation.photoStatus)}</b>
+                    <span>{text.form45}</span>
+                    <b>{evidenceText(selectedStation.photoStatus, language)}</b>
                   </li>
                   <li>
-                    <span>Registered voters</span>
+                    <span>{text.registeredVoters}</span>
                     <b>{selectedStation.registeredVoters.toLocaleString()}</b>
                   </li>
                   {selectedStation.fullAddress || selectedStation.district ? (
                     <li>
-                      <span>Address</span>
+                      <span>{text.address}</span>
                       <b>{selectedStation.fullAddress || selectedStation.district}</b>
                     </li>
                   ) : null}
@@ -1244,39 +1268,39 @@ function StationPanel({
         <div className={isCandidate ? "candidate-station-toolbar" : "ops-panel-head"}>
           {isCandidate ? (
             <p className="candidate-station-summary">
-              {progress.total} {progress.total === 1 ? "station" : "stations"} · {progress.reported} reported · {progress.pending} pending
+              {progress.total} {progress.total === 1 ? text.stationWord : text.stationsWord} · {progress.reported} {text.reportedWord} · {progress.pending} {text.pendingWord}
             </p>
           ) : null}
           <div className="ops-search">
             <input
-              aria-label="Search stations"
-              placeholder="Search by station name or number"
+              aria-label={text.search}
+              placeholder={text.searchNameNumber}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
             />
           </div>
           {isCandidate ? (
-            <select aria-label="Reporting status" value={reporting} onChange={(e) => setReporting(e.target.value as typeof reporting)}>
-              <option value="all">All stations</option>
-              <option value="reported">Reported</option>
-              <option value="pending">Pending</option>
+            <select aria-label={text.reporting} value={reporting} onChange={(e) => setReporting(e.target.value as typeof reporting)}>
+              <option value="all">{text.allStations}</option>
+              <option value="reported">{text.reported}</option>
+              <option value="pending">{text.pending}</option>
             </select>
           ) : null}
           <select
-            aria-label="Agent coverage"
+            aria-label={text.coverage}
             value={coverage}
             onChange={(e) => setCoverage(e.target.value)}
           >
-            <option value="all">{isCandidate ? "All agents" : "All assignment"}</option>
-            <option value="assigned">Assigned</option>
-            <option value="unassigned">Unassigned</option>
+            <option value="all">{isCandidate ? text.allAgents : text.allAssignment}</option>
+            <option value="assigned">{text.assignedFilter}</option>
+            <option value="unassigned">{text.unassignedFilter}</option>
           </select>
         </div>
         ) : null}
         {isCandidate && selectedStationId ? null : loading ? (
-          <p role="status">Loading…</p>
+          <p role="status">{text.loading}</p>
         ) : !filtered.length ? (
-          error ? null : setup || partyView ? <EmptyState title="No matching stations" body={setup ? "Adjust the search or add a station for this constituency." : "Adjust the election, halqa, or search."} /> : <p>No matching stations.</p>
+          error ? null : setup || partyView ? <EmptyState title={text.noMatch} body={setup ? text.adjustAdd : text.adjust} /> : <p>{text.noMatch}.</p>
         ) : isCandidate ? (
           <ul className="candidate-station-list">
             {visible.map((s) => (
@@ -1286,22 +1310,22 @@ function StationPanel({
                   <span>{s.name}</span>
                 </div>
                 <div>
-                  <span>Agent</span>
-                  <b>{s.assignments.length ? s.assignments.map((a) => a.user.fullName).join(", ") : "Unassigned"}</b>
+                  <span>{text.agent}</span>
+                  <b>{s.assignments.length ? s.assignments.map((a) => a.user.fullName).join(", ") : text.unassignedLabel}</b>
                 </div>
                 <div>
-                  <span>Votes</span>
+                  <span>{text.votes}</span>
                   <b>{s.reportingStatus === "reported" && s.votes !== null ? s.votes : "—"}</b>
                 </div>
                 <div>
-                  <span>Status</span>
-                  <b>{s.reportingStatus === "reported" ? "Reported" : "Pending"}</b>
+                  <span>{text.status}</span>
+                  <b>{s.reportingStatus === "reported" ? text.reported : text.pending}</b>
                 </div>
                 <div>
-                  <span>Form-45</span>
-                  <b>{evidenceText(s.photoStatus)}</b>
+                  <span>{text.form45}</span>
+                  <b>{evidenceText(s.photoStatus, language)}</b>
                 </div>
-                <Link className="button secondary" to={`/candidate/stations/${s.id}`}>Open</Link>
+                <Link className="button secondary" to={`/candidate/stations/${s.id}`}>{text.open}</Link>
               </li>
             ))}
           </ul>
@@ -1309,7 +1333,7 @@ function StationPanel({
           <>
             {coverage !== "all" ? (
               <p className="party-station-filter-note">
-                Showing {filtered.length} {coverage} {filtered.length === 1 ? "station" : "stations"}.
+                {fill(text.showingStations, { count: filtered.length, coverage: coverage === "assigned" ? text.assignedFilter : text.unassignedFilter, stations: filtered.length === 1 ? text.stationWord : text.stationsWord })}
               </p>
             ) : null}
             <PartyStationList
@@ -1327,19 +1351,19 @@ function StationPanel({
                 <tr>
                   {setup ? (
                     <>
-                      <th>Station Number</th>
-                      <th>Station Name</th>
-                      <th>Constituency / Halqa</th>
-                      <th>District</th>
-                      <th>Registered Voters</th>
-                      <th>Actions</th>
+                      <th>{text.stationNumberCol}</th>
+                      <th>{text.stationNameCol}</th>
+                      <th>{text.constituencyHalqa}</th>
+                      <th>{text.district}</th>
+                      <th>{text.registeredVotersCol}</th>
+                      <th>{text.actions}</th>
                     </>
                   ) : (
                     <>
-                      <th>Station</th>
-                      <th>District</th>
-                      <th>Active agents</th>
-                      <th>Actions</th>
+                      <th>{text.station}</th>
+                      <th>{text.district}</th>
+                      <th>{text.activeAgents}</th>
+                      <th>{text.actions}</th>
                     </>
                   )}
                 </tr>
@@ -1355,7 +1379,7 @@ function StationPanel({
                         <td>{s.district}</td>
                         <td>{s.registeredVoters.toLocaleString()}</td>
                         <td>
-                          <button className="button secondary small" onClick={() => open("details", s)}>View Details</button>
+                          <button className="button secondary small" onClick={() => open("details", s)}>{text.viewDetails}</button>
                         </td>
                       </>
                     ) : (
@@ -1368,7 +1392,7 @@ function StationPanel({
                     <td>{s.district}</td>
                     <td>
                       {!s.assignments.length
-                        ? "Unassigned"
+                        ? text.unassignedLabel
                         : s.assignments.map((a) => (
                             <div key={a.id}>
                               {a.user.fullName}
@@ -1377,11 +1401,11 @@ function StationPanel({
                     </td>
                     <td>
                       <button className="button secondary" onClick={() => open("details", s)}>
-                        Details
+                        {text.details}
                       </button>
                       {canAssign && (
                         <button className="button secondary" onClick={() => open("assign", s)}>
-                          Assign
+                          {text.assignShort}
                         </button>
                       )}
                     </td>
@@ -1416,27 +1440,16 @@ function StationPanel({
   return setup ? <div className="station-setup">{content}</div> : content;
 }
 
-const stationMainFields = [
-  ["stationNumber", "Station number"],
-  ["name", "Station name"],
-  ["fullAddress", "Full address"],
-  ["province", "Province or territory"],
-  ["district", "District"],
-] as const;
-const stationLowerFields = [
-  ["tehsil", "Tehsil"],
-  ["area", "Area"],
-  ["latitude", "Latitude"],
-  ["longitude", "Longitude"],
-  ["registeredVoters", "Registered voters"],
-] as const;
+const stationMainFields = ["stationNumber", "name", "fullAddress", "province", "district"] as const;
+const stationLowerFields = ["tehsil", "area", "latitude", "longitude", "registeredVoters"] as const;
 const stationOptionalFields = new Set(["tehsil", "area", "latitude", "longitude", "registeredVoters"]);
 
-function pollingStationType(station: Station) {
+function pollingStationType(station: Station, language: Language = "EN") {
+  const text = stationText(language);
   const source = (station.genderType || station.area || "").trim().toLowerCase();
-  if (source === "male") return "Male";
-  if (source === "female") return "Female";
-  if (source === "combined") return "Combined";
+  if (source === "male") return text.male;
+  if (source === "female") return text.female;
+  if (source === "combined") return text.combined;
   return "—";
 }
 
@@ -1494,84 +1507,87 @@ function SuperStationDrawer({
   onCreate: (contestId: string, data: Record<string, string | number>) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }) {
+  const language = useStationLanguage();
+  const text = stationText(language);
+  const fields = stationFields(language);
   const details = mode === "details" && station;
-  const title = details ? `${station.stationNumber} · ${station.name}` : station ? "Edit Station" : "Add Station";
+  const title = details ? `${station.stationNumber} · ${station.name}` : station ? text.edit : text.add;
   return (
     <div className="agent-drawer-layer">
-      <button type="button" className="agent-drawer-scrim" aria-label="Close" onClick={onClose} />
-      <aside className="agent-drawer sa-station-drawer" role="dialog" aria-modal="true" aria-labelledby="sa-station-drawer-title">
+      <button type="button" className="agent-drawer-scrim" aria-label={text.close} onClick={onClose} />
+      <aside className="agent-drawer sa-station-drawer" role="dialog" aria-modal="true" aria-labelledby="sa-station-drawer-title" dir={pageDir(language)}>
         <header className="agent-drawer-head">
           <h2 id="sa-station-drawer-title">{title}</h2>
           <button type="button" className="button secondary" onClick={onClose}>
-            Close
+            {text.close}
           </button>
         </header>
         {details ? (
           <div className="sa-station-detail">
             <dl>
-              {stationMainFields.slice(2).map(([key, label]) => (
+              {stationMainFields.slice(2).map((key) => (
                 <div key={key}>
-                  <dt>{label}</dt>
+                  <dt>{fields[key]}</dt>
                   <dd>{stationFieldValue(station, key)}</dd>
                 </div>
               ))}
-              {stationLowerFields.map(([key, label]) => key === "area" ? (
+              {stationLowerFields.map((key) => key === "area" ? (
                 <div key="genderType">
-                  <dt>Polling Station Type</dt>
-                  <dd>{pollingStationType(station)}</dd>
+                  <dt>{text.stationType}</dt>
+                  <dd>{pollingStationType(station, language)}</dd>
                 </div>
               ) : key === "registeredVoters" ? (
                 <Fragment key="voters">
                   <div>
-                    <dt>Male registered voters</dt>
+                    <dt>{text.maleVoters}</dt>
                     <dd>{(station.maleVoters ?? 0).toLocaleString()}</dd>
                   </div>
                   <div>
-                    <dt>Female registered voters</dt>
+                    <dt>{text.femaleVoters}</dt>
                     <dd>{(station.femaleVoters ?? 0).toLocaleString()}</dd>
                   </div>
                   <div>
-                    <dt>Total Registered Voters</dt>
+                    <dt>{text.totalVoters}</dt>
                     <dd>{station.registeredVoters.toLocaleString()}</dd>
                   </div>
                 </Fragment>
               ) : (
                 <div key={key}>
-                  <dt>{label}</dt>
+                  <dt>{fields[key]}</dt>
                   <dd>{stationFieldValue(station, key)}</dd>
                 </div>
               ))}
               {stationArea(station) ? (
                 <div>
-                  <dt>Area</dt>
+                  <dt>{text.area}</dt>
                   <dd>{stationArea(station)}</dd>
                 </div>
               ) : null}
               <div>
-                <dt>Constituency / Halqa</dt>
+                <dt>{text.constituencyHalqa}</dt>
                 <dd>{halqa}</dd>
               </div>
             </dl>
             {error ? <p role="alert">{error}</p> : null}
             {canEdit ? (
               <button type="button" className="button secondary" onClick={onEdit}>
-                Edit reference details
+                {text.editReference}
               </button>
             ) : null}
           </div>
         ) : station ? (
           <form className="agent-drawer-form sa-station-form" onSubmit={onSubmit} key={station.id}>
-            {stationMainFields.map(([key, label]) => (
-              <StationField key={key} name={key} label={label} station={station} />
+            {stationMainFields.map((key) => (
+              <StationField key={key} name={key} label={fields[key]} station={station} />
             ))}
             <div className="sa-station-optional">
-              {stationLowerFields.map(([key, label]) => (
-                <StationField key={key} name={key} label={label} station={station} />
+              {stationLowerFields.map((key) => (
+                <StationField key={key} name={key} label={fields[key]} station={station} />
               ))}
             </div>
             {error ? <p role="alert">{error}</p> : null}
             <button disabled={busy || !canEdit} className="button primary">
-              Save
+              {text.save}
             </button>
           </form>
         ) : (

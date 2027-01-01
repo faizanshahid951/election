@@ -11,6 +11,7 @@ import { stationSort } from "../results/stationTiles";
 import type { ComparisonRow, PartyRow } from "./partyHalqaData";
 import { readDashboardRows } from "./partyDashboardRows";
 import { resolvePartyOverviewElection } from "./partyElectionDefault";
+import { displayRank, provinceLabel } from "../../shared/language/sharedLabels";
 
 const TEXT = {
   EN: {
@@ -47,6 +48,7 @@ const TEXT = {
     page: "Page",
     of: "of",
     stations: "stations",
+    loadError: "Results could not be loaded.",
   },
   UR: {
     title: "نتائج",
@@ -82,6 +84,7 @@ const TEXT = {
     page: "صفحہ",
     of: "از",
     stations: "اسٹیشن",
+    loadError: "نتائج لوڈ نہیں ہو سکے۔",
   },
 } as const;
 
@@ -199,8 +202,8 @@ function marginColor(label: string) {
   return standingTile(label).color;
 }
 
-function progressCount(reported: number, total: number, stations: string) {
-  if (!total) return "N/A";
+function progressCount(reported: number, total: number, stations: string, unavailable = "N/A") {
+  if (!total) return unavailable;
   return `${reported} / ${total} ${stations}`;
 }
 
@@ -209,13 +212,13 @@ function progressRatio(reported: number, total: number) {
   return Math.max(0, Math.min(1, reported / total));
 }
 
-function ProgressCell({ reported, total, stations }: { reported: number; total: number; stations: string }) {
-  if (!total) return <span className="role-results-progress is-empty">N/A</span>;
+function ProgressCell({ reported, total, stations, unavailable }: { reported: number; total: number; stations: string; unavailable: string }) {
+  if (!total) return <span className="role-results-progress is-empty">{unavailable}</span>;
   return (
     <div className="role-results-progress">
       <span className="role-results-progress-copy">
-        <strong>{reportingCoverageLabel(reported, total)}</strong>
-        <small>{progressCount(reported, total, stations)}</small>
+        <strong dir="ltr">{reportingCoverageLabel(reported, total, unavailable)}</strong>
+        <small dir="ltr">{progressCount(reported, total, stations, unavailable)}</small>
       </span>
       <i className="role-results-progress-track" aria-hidden="true">
         <b style={{ width: `${progressRatio(reported, total) * 100}%` }} />
@@ -301,7 +304,7 @@ export function RoleResults() {
         setError("");
       } catch (err) {
         if (!live || token !== epoch.current) return;
-        setError(err instanceof Error ? err.message : "Results could not be loaded.");
+        setError(err instanceof Error ? err.message : text.loadError);
       } finally {
         if (live && token === epoch.current) setLoading(false);
       }
@@ -421,7 +424,7 @@ export function RoleResults() {
               <span>{text.province}</span>
               <select aria-label={text.province} value={province} onChange={(event) => setProvince(event.target.value)}>
                 <option value="all">{text.allProvinces}</option>
-                {provinces.map((name) => <option key={name} value={name}>{name}</option>)}
+                {provinces.map((name) => <option key={name} value={name}>{provinceLabel(language, name)}</option>)}
               </select>
             </label>
             <label>
@@ -473,15 +476,15 @@ export function RoleResults() {
                       return (
                       <tr key={row.contestId}>
                         <td>
-                          <strong>{row.constituencyCode}</strong>
+                          <strong dir="ltr">{row.constituencyCode}</strong>
                           {row.constituencyName ? <small className="role-results-coverage">{row.constituencyName}</small> : null}
                         </td>
                         <td className="role-results-candidate">{row.candidateName}</td>
                         <td className="is-numeric role-results-votes">{votesLabel(row.votes)}</td>
-                        <td>{row.rank}</td>
-                        <td className="is-numeric role-results-margin" style={{ color: marginColor(standing) }}>{signed(row.margin)}</td>
+                        <td dir="ltr">{displayRank(row.rank, language)}</td>
+                        <td className="is-numeric role-results-margin" style={{ color: marginColor(standing) }} dir="ltr">{signed(row.margin)}</td>
                         <td>
-                          <ProgressCell reported={row.stationsReported} total={row.totalStations} stations={text.stations} />
+                          <ProgressCell reported={row.stationsReported} total={row.totalStations} stations={text.stations} unavailable={language === "UR" ? "دستیاب نہیں" : "N/A"} />
                         </td>
                         <td><StandingBadge label={standing} language={language} /></td>
                         <td>
@@ -499,16 +502,16 @@ export function RoleResults() {
                   return (
                   <article key={row.contestId} className="role-results-card">
                     <header>
-                      <strong>{row.constituencyCode}</strong>
+                      <strong dir="ltr">{row.constituencyCode}</strong>
                       <StandingBadge label={standing} language={language} />
                     </header>
                     <p className="role-results-candidate">{row.candidateName}</p>
                     {row.constituencyName ? <small>{row.constituencyName}</small> : null}
                     <dl>
                       <div><dt>{text.votes}</dt><dd>{votesLabel(row.votes)}</dd></div>
-                      <div><dt>{text.rank}</dt><dd>{row.rank}</dd></div>
-                      <div><dt>{text.margin}</dt><dd className="role-results-margin" style={{ color: marginColor(standing) }}>{signed(row.margin)}</dd></div>
-                      <div><dt>{text.progress}</dt><dd><ProgressCell reported={row.stationsReported} total={row.totalStations} stations={text.stations} /></dd></div>
+                      <div><dt>{text.rank}</dt><dd dir="ltr">{displayRank(row.rank, language)}</dd></div>
+                      <div><dt>{text.margin}</dt><dd className="role-results-margin" style={{ color: marginColor(standing) }} dir="ltr">{signed(row.margin)}</dd></div>
+                      <div><dt>{text.progress}</dt><dd><ProgressCell reported={row.stationsReported} total={row.totalStations} stations={text.stations} unavailable={language === "UR" ? "دستیاب نہیں" : "N/A"} /></dd></div>
                     </dl>
                     <Link className="role-results-detail" to={`/party-admin/dashboard/contests/${row.contestId}`}>{text.viewDetails}</Link>
                   </article>

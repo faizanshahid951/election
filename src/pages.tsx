@@ -13,6 +13,8 @@ import { useShell } from "./app/layout/AppShell";
 import { AuthLoading } from "./app/routing/NotFound";
 import { ROLE_HOME, safeNext, type Role } from "./app/routing/routing";
 import { AccountProfile } from "./app/pages/AccountProfile";
+import { sharedText } from "./shared/language/sharedLabels";
+import { pageDir } from "./shared/language/uiText";
 
 const OperationsView = lazy(() =>
   import("./Operations").then((module) => ({ default: module.OperationsView })),
@@ -162,14 +164,14 @@ export function OpsPage({
   stationMode?: string;
   mode?: "create";
 }) {
-  const { notify } = useShell();
+  const { notify, language } = useShell();
   const params = useParams();
   return (
     <Suspense
       fallback={
-        <div className="route-loading">
+        <div className="route-loading" dir={pageDir(language)}>
           <span />
-          <strong>Loading operational workspace…</strong>
+          <strong>{sharedText(language).loadingWorkspace}</strong>
         </div>
       }
     >

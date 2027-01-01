@@ -1,5 +1,8 @@
 import { useState, type FormEvent } from "react";
 import { api } from "../../shared/api/api";
+import { useShell } from "../../app/layout/AppShell";
+import { sharedText } from "../../shared/language/sharedLabels";
+import { partyText } from "./partyLabels";
 
 export type PartyEditTarget = {
   id: string;
@@ -17,6 +20,9 @@ export function AddPartyForm({
   onCreated?: () => void;
   party?: PartyEditTarget;
 }) {
+  const { language } = useShell();
+  const text = partyText(language);
+  const shared = sharedText(language);
   const editing = Boolean(party);
   const [code, setCode] = useState(party?.code || "");
   const [name, setName] = useState(party?.name || "");
@@ -29,12 +35,12 @@ export function AddPartyForm({
   const [fieldError, setFieldError] = useState("");
 
   function validate() {
-    if (!code.trim()) return "Party code is required.";
-    if (!name.trim()) return "Organization name is required.";
+    if (!code.trim()) return text.codeRequired;
+    if (!name.trim()) return text.nameRequired;
     if (editing) return "";
-    if (!adminName.trim()) return "Admin full name is required.";
-    if (!adminEmail.trim()) return "Admin email is required.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail.trim())) return "Enter a valid admin email.";
+    if (!adminName.trim()) return text.adminNameRequired;
+    if (!adminEmail.trim()) return text.adminEmailRequired;
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail.trim())) return text.adminEmailInvalid;
     return "";
   }
 
@@ -59,10 +65,10 @@ export function AddPartyForm({
             adminEmail: adminEmail.trim().toLowerCase(),
             adminPhone: adminPhone.trim() || undefined,
           });
-      notify(res.message || "Party saved.");
+      notify(res.message || text.partySaved);
       onCreated?.();
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Could not create party.";
+      const message = err instanceof Error ? err.message : text.createFailed;
       setError(message);
       notify(message);
     } finally {
@@ -73,30 +79,30 @@ export function AddPartyForm({
   return (
     <form className="agent-drawer-form" onSubmit={onSubmit} noValidate>
       <label>
-        <span>Party code</span>
-        <input required value={code} onChange={(e) => setCode(e.target.value)} placeholder="PTI, PMLN, PPP" />
+        <span>{text.partyCode}</span>
+        <input required value={code} onChange={(e) => setCode(e.target.value)} placeholder={text.codePlaceholder} dir="ltr" />
       </label>
       <label>
-        <span>Organization name</span>
-        <input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Full party name" />
+        <span>{text.organizationName}</span>
+        <input required value={name} onChange={(e) => setName(e.target.value)} placeholder={text.namePlaceholder} />
       </label>
       <label>
-        <span>Official symbol (optional)</span>
-        <input value={symbol} onChange={(e) => setSymbol(e.target.value)} placeholder="Bat, Tiger, Arrow" />
+        <span>{text.officialSymbol}</span>
+        <input value={symbol} onChange={(e) => setSymbol(e.target.value)} placeholder={text.symbolPlaceholder} />
       </label>
       {editing ? null : (
         <>
           <label>
-            <span>Admin full name</span>
+            <span>{text.adminFullName}</span>
             <input required value={adminName} onChange={(e) => setAdminName(e.target.value)} autoComplete="name" />
           </label>
           <label>
-            <span>Admin email</span>
-            <input type="email" required value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} autoComplete="email" />
+            <span>{text.adminEmail}</span>
+            <input type="email" required value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} autoComplete="email" dir="ltr" />
           </label>
           <label>
-            <span>Admin phone (optional)</span>
-            <input type="tel" value={adminPhone} onChange={(e) => setAdminPhone(e.target.value)} />
+            <span>{text.adminPhone}</span>
+            <input type="tel" value={adminPhone} onChange={(e) => setAdminPhone(e.target.value)} dir="ltr" />
           </label>
         </>
       )}
@@ -112,7 +118,7 @@ export function AddPartyForm({
       ) : null}
       <div className="sa-modal-footer">
         <button className="button primary" type="submit" disabled={submitting}>
-          {submitting ? "Saving…" : editing ? "Save party" : "Create party & admin"}
+          {submitting ? shared.saving : editing ? text.saveParty : text.createPartyAdmin}
         </button>
       </div>
     </form>

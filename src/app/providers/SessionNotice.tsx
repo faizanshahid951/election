@@ -2,16 +2,16 @@ import { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { api, endSharedSession, tryRefresh } from "../../shared/api/api";
 import { useAuth } from "./AuthContext";
+import { useLanguage } from "./LanguageContext";
+import { fill, remainingTime, sharedText } from "../../shared/language/sharedLabels";
+import { pageDir } from "../../shared/language/uiText";
 
 const WARNING_MS = 5 * 60 * 1000;
 
-function remainingLabel(ms: number) {
-  const minutes = Math.max(1, Math.ceil(ms / 60000));
-  return minutes === 1 ? "1 minute" : `${minutes} minutes`;
-}
-
 export function SessionNotice() {
   const { user, session, setSession } = useAuth();
+  const { language } = useLanguage();
+  const text = sharedText(language);
   const location = useLocation();
   const [now, setNow] = useState(() => Date.now());
   const [staying, setStaying] = useState(false);
@@ -57,16 +57,16 @@ export function SessionNotice() {
   };
 
   return (
-    <div className="session-notice fixed inset-x-0 bottom-0 z-50 border-t border-stone-200 bg-white px-4 py-3 shadow-lg" role="status">
+    <div className="session-notice fixed inset-x-0 bottom-0 z-50 border-t border-stone-200 bg-white px-4 py-3 shadow-lg" role="status" dir={pageDir(language)}>
       <div className="mx-auto flex max-w-3xl flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="session-notice-title text-sm font-medium text-stone-900">
             {absoluteWarning
-              ? `This session ends in ${remainingLabel(absoluteIn)}. You will need to sign in again.`
-              : `You will be signed out in ${remainingLabel(idleIn)} because this screen has been idle.`}
+              ? fill(text.sessionEnds, { time: remainingTime(language, absoluteIn) })
+              : fill(text.sessionIdle, { time: remainingTime(language, idleIn) })}
           </p>
           {absoluteWarning ? (
-            <p className="session-notice-copy text-sm text-stone-600">Staying on this page cannot extend the 12-hour limit.</p>
+            <p className="session-notice-copy text-sm text-stone-600">{text.sessionLimit}</p>
           ) : null}
           {onAgent ? (
             <p className="session-notice-copy text-sm text-stone-600">Keep the Form-45 photo with you. The photo is not saved with the draft.</p>
@@ -79,7 +79,7 @@ export function SessionNotice() {
             onClick={() => void stay()}
             disabled={staying}
           >
-            {staying ? "Checking…" : "Stay signed in"}
+            {staying ? text.checking : text.staySignedIn}
           </button>
         ) : null}
       </div>

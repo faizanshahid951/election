@@ -1,22 +1,27 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { useLanguage } from "../providers/LanguageContext";
+import { sharedText } from "../../shared/language/sharedLabels";
+import { pageDir } from "../../shared/language/uiText";
 
 export function RouteErrorPanel({ onRetry }: { onRetry?: () => void }) {
+  const { language } = useLanguage();
+  const text = sharedText(language);
   return (
-    <section className="ops-panel sa-portal" style={{ margin: "24px auto", maxWidth: 560 }}>
+    <section className="ops-panel sa-portal" style={{ margin: "24px auto", maxWidth: 560 }} dir={pageDir(language)}>
       <div className="sa-portal-head">
         <div>
-          <h2>Something went wrong</h2>
-          <p>This page could not be displayed. You can try again or return to the home page.</p>
+          <h2>{text.somethingWrong}</h2>
+          <p>{text.somethingWrongBody}</p>
         </div>
         <div className="ops-title-actions">
           {onRetry ? (
             <button type="button" className="button secondary" onClick={onRetry}>
-              Try again
+              {text.tryAgain}
             </button>
           ) : null}
           <Link className="button primary" to="/">
-            Go home
+            {text.goHome}
           </Link>
         </div>
       </div>

@@ -1,5 +1,8 @@
 /** Plain-language labels for stored audit action codes. Display only. */
 
+import type { Language } from "../../shared/language/language";
+import { ACTION_TITLES_UR, ACTIVITY_SENTENCES_UR, ROLE_LABELS_UR, auditText } from "./auditLabels";
+
 const ROLE_LABELS: Record<string, string> = {
   SUPER_ADMIN: "Super Admin",
   PARTY_ADMIN: "Party Admin",
@@ -201,10 +204,11 @@ export function sentenceFromCode(code: string) {
   return words.charAt(0).toUpperCase() + words.slice(1);
 }
 
-export function formatActionTitle(action?: string | null) {
+export function formatActionTitle(action?: string | null, language: Language = "EN") {
+  const copy = auditText(language);
   const code = action?.trim() || "";
-  if (!code) return "Activity recorded";
-  const known = ACTION_TITLES[code];
+  if (!code) return copy.activityRecorded;
+  const known = language === "UR" ? ACTION_TITLES_UR[code] || ACTION_TITLES[code] : ACTION_TITLES[code];
   if (known) return known;
   if (code.includes(" ") && !code.includes("_") && code !== code.toUpperCase()) {
     return code.charAt(0).toUpperCase() + code.slice(1);
@@ -212,34 +216,37 @@ export function formatActionTitle(action?: string | null) {
   return sentenceFromCode(code);
 }
 
-export function formatRole(role?: string | null) {
+export function formatRole(role?: string | null, language: Language = "EN") {
   if (!role) return "";
-  const known = ROLE_LABELS[role];
+  const known = language === "UR" ? ROLE_LABELS_UR[role] || ROLE_LABELS[role] : ROLE_LABELS[role];
   if (known) return known;
   if (role.includes(" ") && role !== role.toUpperCase()) return role;
   return sentenceFromCode(role);
 }
 
-export function actionFilterOptions(observed: Iterable<string> = []) {
+export function actionFilterOptions(observed: Iterable<string> = [], language: Language = "EN") {
   const codes = new Set<string>(Object.keys(ACTION_TITLES));
   for (const code of observed) {
     if (code && code.trim()) codes.add(code.trim());
   }
-  return [...codes].sort((left, right) => formatActionTitle(left).localeCompare(formatActionTitle(right), "en"));
+  const locale = language === "UR" ? "ur" : "en";
+  return [...codes].sort((left, right) => formatActionTitle(left, language).localeCompare(formatActionTitle(right, language), locale));
 }
 
-export function formatAuditTime(value?: string | null) {
+export function formatAuditTime(value?: string | null, language: Language = "EN") {
   const date = parseDate(value);
-  if (!date) return value?.trim() || "Time unavailable";
+  if (!date) return value?.trim() || auditText(language).timeUnavailable;
   return clockLabel(date);
 }
 
-export function presentAuditEntry(row: AuditEntry): PresentedAudit {
+export function presentAuditEntry(row: AuditEntry, language: Language = "EN"): PresentedAudit {
+  const copy = auditText(language);
+  const missing = language === "UR" ? copy.notRecorded : NOT_RECORDED;
   const action = row.action?.trim() || "";
   const when = row.createdAt || row.timestamp || "";
   const parsed = parseDate(when);
-  const currentRole = formatRole(row.user?.role) || null;
-  const roleAtEvent = formatRole(row.roleAtEvent) || null;
+  const currentRole = formatRole(row.user?.role, language) || null;
+  const roleAtEvent = formatRole(row.roleAtEvent, language) || null;
   const party = text(row.partyName);
   const election = text(row.electionTitle);
   const constituency = text(row.constituency);
@@ -247,42 +254,52 @@ export function presentAuditEntry(row: AuditEntry): PresentedAudit {
   const affected = text(row.affectedName);
   const previous = text(row.previousValue);
   const next = text(row.newValue);
+  const actor = cleanLabel(row.user?.fullName) || cleanLabel(row.actorName) || copy.system;
   const fields: AuditDetailField[] = [
-    { label: "Actor", value: cleanLabel(row.user?.fullName) || cleanLabel(row.actorName) || "System" },
-    { label: "Current role", value: currentRole || NOT_RECORDED },
-    { label: "Role at the time", value: roleAtEvent || NOT_RECORDED },
-    { label: "Political party", value: party || NOT_RECORDED },
+    { label: copy.actor, value: actor },
+    { label: copy.currentRole, value: currentRole || missing },
+    { label: copy.roleAtTime, value: roleAtEvent || missing },
+    { label: copy.party, value: party || missing },
   ];
-  if (election || electionRelated(action)) fields.push({ label: "Election", value: election || NOT_RECORDED });
-  if (constituency || constituencyRelated(action)) fields.push({ label: "Constituency", value: constituency || NOT_RECORDED });
-  if (station || stationRelated(action)) fields.push({ label: "Polling station", value: station || NOT_RECORDED });
-  fields.push({ label: "Affected record", value: affected || NOT_RECORDED });
+  if (election || electionRelated(action)) fields.push({ label: copy.election, value: election || missing });
+  if (constituency || constituencyRelated(action)) fields.push({ label: copy.constituency, value: constituency || missing });
+  if (station || stationRelated(action)) fields.push({ label: copy.station, value: station || missing });
+  fields.push({ label: copy.affected, value: affected || missing });
   if (previous || next || changeRelated(action)) {
-    fields.push({ label: "Previous value", value: previous || NOT_RECORDED });
-    fields.push({ label: "New value", value: next || NOT_RECORDED });
+    fields.push({ label: copy.previousValue, value: previous || missing });
+    fields.push({ label: copy.newValue, value: next || missing });
   }
-  fields.push({ label: "Date and time", value: formatAuditTime(when) });
+  fields.push({ label: copy.when, value: formatAuditTime(when, language) });
   return {
-    actorName: cleanLabel(row.user?.fullName) || cleanLabel(row.actorName) || "System",
+    actorName: actor,
     currentRole,
     roleAtEvent,
-    activity: row.activity?.trim() || activityText(row),
-    party: party || NOT_RECORDED,
-    affected: affected || NOT_RECORDED,
-    when: formatAuditTime(when),
+    activity: row.activity?.trim() || activityText(row, language),
+    party: party || missing,
+    affected: affected || missing,
+    when: formatAuditTime(when, language),
     storedTime: parsed ? parsed.toISOString() : when,
     fields,
-    detailsJson: detailsJson(row.metadata),
+    detailsJson: detailsJson(row.metadata, language),
     recordId: typeof row.entityId === "string" ? row.entityId : "",
   };
 }
 
-function activityText(row: AuditEntry) {
+function activityText(row: AuditEntry, language: Language = "EN") {
   const action = row.action?.trim() || "";
   if (action === "AGENT_REASSIGNED") {
     const agent = text(row.agentName);
     const from = text(row.previousStation) || text(row.previousValue);
     const to = text(row.nextStation) || text(row.newValue);
+    if (language === "UR") {
+      if (agent && from && to) return `${agent} کو ${from} سے ${to} منتقل کیا گیا۔`;
+      if (agent && to) return `${agent} کو ${to} پر منتقل کیا گیا۔`;
+      if (agent && from) return `${agent} کو ${from} سے منتقل کیا گیا۔`;
+      if (from && to) return `پولنگ ایجنٹ کو ${from} سے ${to} منتقل کیا گیا۔`;
+      if (to) return `پولنگ ایجنٹ کو ${to} پر منتقل کیا گیا۔`;
+      if (from) return `پولنگ ایجنٹ کو ${from} سے منتقل کیا گیا۔`;
+      return "پولنگ ایجنٹ منتقل کیا گیا۔";
+    }
     if (agent && from && to) return `${agent} was reassigned from ${from} to ${to}.`;
     if (agent && to) return `${agent} was reassigned to ${to}.`;
     if (agent && from) return `${agent} was reassigned from ${from}.`;
@@ -291,10 +308,10 @@ function activityText(row: AuditEntry) {
     if (from) return `Polling agent reassigned from ${from}.`;
     return "Polling agent reassigned.";
   }
-  const known = ACTIVITY_SENTENCES[action];
+  const known = language === "UR" ? ACTIVITY_SENTENCES_UR[action] || ACTIVITY_SENTENCES[action] : ACTIVITY_SENTENCES[action];
   if (known) return known;
-  const title = formatActionTitle(action);
-  return title.endsWith(".") ? title : `${title}.`;
+  const title = formatActionTitle(action, language);
+  return title.endsWith(".") || title.endsWith("۔") ? title : `${title}${language === "UR" ? "۔" : "."}`;
 }
 
 function electionRelated(action: string) {
@@ -314,12 +331,12 @@ function changeRelated(action: string) {
   return /REASSIGN|UNASSIGN|_UPDATED|_CORRECTED|_RENAMED|INCREMENT|_ACCEPTED|STATUS_|ELECTION_SCHEDULED|ELECTION_POLLING_|ELECTION_ARCHIVED|ELECTION_DRAFT|ELECTION_REOPENED/.test(action);
 }
 
-function detailsJson(raw: unknown) {
+function detailsJson(raw: unknown, language: Language = "EN") {
   const meta = asMeta(raw);
   if (raw == null) return null;
   if (meta && Object.keys(meta).length === 0) return null;
   try {
-    const textValue = JSON.stringify(redact(raw), null, 2);
+    const textValue = JSON.stringify(redact(raw, language), null, 2);
     return textValue && textValue !== "{}" && textValue !== "[]" ? textValue : null;
   } catch {
     return null;
@@ -340,13 +357,13 @@ function asMeta(value: unknown): Record<string, unknown> | null {
   return value as Record<string, unknown>;
 }
 
-function redact(value: unknown): unknown {
+function redact(value: unknown, language: Language = "EN"): unknown {
   if (typeof value === "string") return value.replace(/([?&](?:token|secret|password|code)=)[^&\s]+/gi, "$1hidden");
-  if (Array.isArray(value)) return value.map(redact);
+  if (Array.isArray(value)) return value.map((item) => redact(item, language));
   if (value && typeof value === "object") {
     const out: Record<string, unknown> = {};
     for (const [key, inner] of Object.entries(value as Record<string, unknown>)) {
-      out[key] = SECRET_KEY.test(key) ? "Hidden" : redact(inner);
+      out[key] = SECRET_KEY.test(key) ? auditText(language).hidden : redact(inner, language);
     }
     return out;
   }

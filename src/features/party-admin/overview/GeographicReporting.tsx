@@ -41,8 +41,8 @@ function reportKey(name: string) {
   return regionIdForName(name) ?? `name:${name}`;
 }
 
-function percentLabel(reported: number, total: number) {
-  return reportingCoverageLabel(reported, total);
+function percentLabel(reported: number, total: number, unavailable = "N/A") {
+  return reportingCoverageLabel(reported, total, unavailable);
 }
 
 function coverageWidth(reported: number, total: number) {
@@ -140,7 +140,7 @@ export function GeographicReporting({
               <strong>{summaryName}</strong>
               {selected ? (
                 <span>
-                  {selectedReport ? percentLabel(selectedReport.reported, selectedReport.total) : "N/A"}
+                  {selectedReport ? percentLabel(selectedReport.reported, selectedReport.total, language === "UR" ? "دستیاب نہیں" : "N/A") : (language === "UR" ? "دستیاب نہیں" : "N/A")}
                   {" · "}
                   {selectedReport && selectedReport.total > 0
                     ? `${formatCount(summaryReported)} ${text.reportedOf} ${formatCount(summaryTotal)} ${text.stationsWord}`
@@ -162,7 +162,7 @@ export function GeographicReporting({
                       onClick={() => choose(key)}
                     >
                       <span>{labelFor(row.name)}</span>
-                      <strong>{percentLabel(row.reported, row.total)}</strong>
+                      <strong dir="ltr">{percentLabel(row.reported, row.total, language === "UR" ? "دستیاب نہیں" : "N/A")}</strong>
                       <small>{formatCount(row.reported)} / {formatCount(row.total)}</small>
                       <i><b style={{ width: `${coverageWidth(row.reported, row.total)}%` }} /></i>
                     </button>
@@ -212,7 +212,7 @@ export function GeographicReporting({
                       <td>{formatCount(row.awaiting)}</td>
                       <td>
                         <span className="party-geo-pct">
-                          <strong>{percentLabel(row.reported, row.total)}</strong>
+                          <strong dir="ltr">{percentLabel(row.reported, row.total, language === "UR" ? "دستیاب نہیں" : "N/A")}</strong>
                           <i aria-hidden="true"><b style={{ width: `${width}%` }} /></i>
                         </span>
                       </td>

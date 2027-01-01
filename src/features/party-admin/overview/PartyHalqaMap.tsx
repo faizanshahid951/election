@@ -5,6 +5,7 @@ import { Icon } from "../../../shared/components/Icon";
 import { liveVoteTotals, shareOfRegisteredVoters, type HalqaStanding as StandingState } from "../../results/candidateOverviewMath";
 import { reportingCoverageLabel } from "../../results/reportingCoverage";
 import { GeographicReporting } from "./GeographicReporting";
+import { provinceLabel } from "../../../shared/language/sharedLabels";
 // Temporary preview: overview section is commented out below.
 // import { StationOverview } from "../../results/StationOverview";
 import { resolvePartyOverviewElection } from "../partyElectionDefault";
@@ -430,7 +431,7 @@ export function PartyHalqaMap({
   const ringRadius = 46;
   const ringLength = 2 * Math.PI * ringRadius;
   const progressRatio = reportedStations !== null && totalStations ? reportedStations / totalStations : 0;
-  const coverageLabel = reportingCoverageLabel(reportedStations, totalStations);
+  const coverageLabel = reportingCoverageLabel(reportedStations, totalStations, language === "UR" ? "دستیاب نہیں" : "N/A");
   const progressLabel = coverageLabel.endsWith("%") ? coverageLabel.slice(0, -1) : null;
   const ringOffset = ringLength - progressRatio * ringLength;
   const reportingFraction = totalStations
@@ -491,7 +492,7 @@ export function PartyHalqaMap({
             <select value={provinceActive} onChange={(event) => setProvince(event.target.value)} aria-label={text.province}>
               <option value="all">{text.allProvinces}</option>
               {provinces.map((name) => (
-                <option key={name} value={name}>{name}</option>
+                <option key={name} value={name}>{provinceLabel(language, name)}</option>
               ))}
             </select>
           </label>

@@ -7,6 +7,8 @@ import { formatTileMargin, precisePercent, type HalqaStanding as Standing } from
 import { reportingCoverageLabel } from "./reportingCoverage";
 import { watchContests } from "../../shared/live/liveResults";
 import { readHalqaScroll, writeHalqaScroll } from "./overviewMemory";
+import { displayRank } from "../../shared/language/sharedLabels";
+import { displayHalqaStatusLabel, presentHalqaLoadError } from "./halqaStatusLabels";
 import { stationCandidatePlace, stationSort } from "./stationTiles";
 import { FinalMark } from "./FinalMark";
 import { PERFORMANCE_TILE } from "./performanceColors";
@@ -130,6 +132,12 @@ const TEXT = {
     reason: "Reason for dispute",
     verifyWaiting: "Verify and dispute open after counting is complete and a Form-45 photo is attached.",
     partyOnly: "Party Admin actions",
+    yourCandidate: "Your candidate",
+    you: "You",
+    chatWhatsApp: "Chat on WhatsApp",
+    station: "Station",
+    halqa: "Halqa",
+    contestant: "Contestant",
   },
   UR: {
     backOverview: "جائزے پر واپس",
@@ -191,6 +199,12 @@ const TEXT = {
     reason: "تنازع کی وجہ",
     verifyWaiting: "تصدیق گنتی مکمل ہونے اور فارم 45 کے بعد کھلتی ہے۔",
     partyOnly: "پارٹی ایڈمن",
+    yourCandidate: "آپ کا امیدوار",
+    you: "آپ",
+    chatWhatsApp: "واٹس ایپ پر بات کریں",
+    station: "اسٹیشن",
+    halqa: "حلقہ",
+    contestant: "امیدوار",
   },
 } as const;
 
@@ -209,7 +223,8 @@ function voteShare(votes: number | null, total: number | null) {
   return precisePercent(votes, total);
 }
 
-function ordinal(place: number, tied: boolean) {
+function ordinal(place: number, tied: boolean, language: "EN" | "UR") {
+  if (language === "UR") return `${tied ? "=" : ""}${place}`;
   const hundred = place % 100;
   const ten = place % 10;
   const suffix = hundred >= 11 && hundred <= 13 ? "th" : ten === 1 ? "st" : ten === 2 ? "nd" : ten === 3 ? "rd" : "th";
@@ -225,11 +240,11 @@ function ranked(rows: Contestant[]) {
   });
 }
 
-function placeOf(row: Contestant, rows: Contestant[]) {
+function placeOf(row: Contestant, rows: Contestant[], language: "EN" | "UR") {
   if (row.votes === null) return "—";
   const higher = rows.filter((item) => item.votes !== null && item.votes > (row.votes as number)).length;
   const tied = rows.filter((item) => item.votes === row.votes).length > 1;
-  return ordinal(higher + 1, tied);
+  return ordinal(higher + 1, tied, language);
 }
 
 function marginOf(rows: Contestant[]) {
@@ -269,19 +284,19 @@ function aggregate(stations: Station[]) {
   return ranked([...totals.values()]);
 }
 
-function asStation(row: Record<string, unknown>): Station {
+function asStation(row: Record<string, unknown>, fallbacks: { station: string; contestant: string }): Station {
   const contestants = Array.isArray(row.contestants) ? row.contestants as Contestant[] : [];
   const files = Array.isArray(row.evidenceFiles) ? row.evidenceFiles as Station["evidenceFiles"] : [];
   return {
     pollingStationId: String(row.pollingStationId || ""),
     stationNumber: String(row.stationNumber || ""),
-    name: String(row.name || row.stationName || "Station"),
+    name: String(row.name || row.stationName || fallbacks.station),
     registeredVoters: typeof row.registeredVoters === "number" ? row.registeredVoters : null,
     assignedAgent: (row.assignedAgent as string | null) || (row.agentName as string | null) || null,
     assignedAgentPhone: typeof row.assignedAgentPhone === "string" && row.assignedAgentPhone.trim() ? row.assignedAgentPhone.trim() : null,
     contestants: contestants.map((item) => ({
       contestantId: item.contestantId,
-      name: item.name || (item as { displayName?: string }).displayName || "Contestant",
+      name: item.name || (item as { displayName?: string }).displayName || fallbacks.contestant,
       party: item.party || (item as { partyName?: string }).partyName || "",
       symbol: item.symbol || "",
       votes: item.votes ?? null,
@@ -300,7 +315,7 @@ function asStation(row: Record<string, unknown>): Station {
   };
 }
 
-function AgentPhone({ phone, missing }: { phone: string | null; missing: string }) {
+function AgentPhone({ phone, missing, chatLabel }: { phone: string | null; missing: string; chatLabel: string }) {
   const numbers = (phone || "").split(",").map((value) => value.trim()).filter(Boolean);
   if (numbers.length === 0) {
     return <span className="halqa-agent-phone is-missing">{missing}</span>;
@@ -329,8 +344,8 @@ function AgentPhone({ phone, missing }: { phone: string | null; missing: string 
               href={`https://wa.me/${chat}`}
               target="_blank"
               rel="noopener noreferrer"
-              title="Chat on WhatsApp"
-              aria-label="Chat on WhatsApp"
+              title={chatLabel}
+              aria-label={chatLabel}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M12.04 2C6.58 2 2.15 6.4 2.15 11.83c0 1.74.46 3.44 1.34 4.94L2 22l5.39-1.41a10.1 10.1 0 0 0 4.65 1.14h.01c5.46 0 9.89-4.4 9.89-9.83C21.94 6.4 17.5 2 12.04 2zm5.76 13.89c-.24.68-1.4 1.3-1.94 1.38-.5.08-1.12.11-1.81-.11-.42-.14-.95-.31-1.64-.6-2.88-1.24-4.76-4.14-4.9-4.33-.14-.19-1.16-1.54-1.16-2.94s.73-2.08 1-2.37c.24-.26.64-.38 1.02-.38.12 0 .23 0 .33.01.3.01.45.03.65.5.24.58.82 2 .89 2.15.07.14.12.32.02.51-.1.19-.14.31-.28.48-.14.16-.29.36-.42.49-.14.13-.28.28-.12.54.16.26.72 1.19 1.55 1.93 1.06.95 1.96 1.24 2.24 1.38.28.14.44.12.6-.07.16-.19.7-.81.88-1.09.19-.28.37-.23.62-.14.26.1 1.62.76 1.9.9.28.14.46.21.53.32.07.12.07.68-.17 1.36z" />
@@ -388,12 +403,12 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
         if (!live || token !== epoch) return;
         const rows = Array.isArray(listResult?.rows) ? listResult.rows : [];
         const row = rows.find((item: { contestId?: string }) => item.contestId === contestId) || {};
-        const loaded = (Array.isArray(stationResult?.stations) ? stationResult.stations : []).map((item: Record<string, unknown>) => asStation(item));
+        const loaded = (Array.isArray(stationResult?.stations) ? stationResult.stations : []).map((item: Record<string, unknown>) => asStation(item, { station: text.station, contestant: text.contestant }));
         const roll = typeof row.registeredVoters === "number"
           ? row.registeredVoters
           : loaded.reduce((total: number | null, item: Station) => item.registeredVoters === null ? total : (total || 0) + item.registeredVoters, null);
         setContext({
-          code: row.constituencyCode || String(row.halqa || "").split("·")[0]?.trim() || "Halqa",
+          code: row.constituencyCode || String(row.halqa || "").split("·")[0]?.trim() || text.halqa,
           name: row.constituencyName || String(row.halqa || "").split("·")[1]?.trim() || "",
           election: row.election || "",
           assembly: row.electionTypeName || "",
@@ -407,7 +422,8 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
         setError("");
       } catch (err) {
         if (!live || token !== epoch) return;
-        setError(err instanceof Error ? err.message : text.missing);
+        const message = err instanceof Error ? err.message : text.missing;
+        setError(presentHalqaLoadError(message, language, text.missing));
       }
     };
     void load();
@@ -416,7 +432,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
       live = false;
       stop();
     };
-  }, [contestId, portal, text.missing]);
+  }, [contestId, portal, language, text.missing, text.station, text.contestant, text.halqa]);
 
   useEffect(() => () => {
     if (photoUrl) URL.revokeObjectURL(photoUrl);
@@ -437,7 +453,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
   const pending = Math.max(0, totalStations - received);
   const progress = totalStations > 0 ? (received * 100) / totalStations : 0;
   const own = activeRows.find((row) => row.isOwn);
-  const ownRank = own ? placeOf(own, activeRows) : "—";
+  const ownRank = own ? placeOf(own, activeRows, language) : "—";
   const marginLabel = activeMargin.margin === null ? text.marginWaiting : activeMargin.margin > 0 ? text.leadingMargin : activeMargin.margin < 0 ? text.trailingBy : text.tiedBy;
   const marginValue = activeMargin.margin === null ? "—" : count(Math.abs(activeMargin.margin));
 
@@ -449,10 +465,11 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
           station.verificationStatus === "DISPUTED",
         );
         const kind: Standing = place.kind === "leading" ? "ahead" : place.kind === "trailing" ? "behind" : place.kind === "tied" ? "tied" : place.kind === "disputed" ? "disputed" : "waiting";
-        return { station, kind, rank: place.rank || "—", margin: place.margin };
+        const rank = place.rank || "—";
+        return { station, kind, rank: portal === "party" ? displayRank(rank, language) : rank, margin: place.margin };
       })
       .sort((left, right) => stationSort(left.station.stationNumber, right.station.stationNumber));
-  }, [stations]);
+  }, [language, portal, stations]);
   const counts = {
     ahead: tiles.filter((row) => row.kind === "ahead").length,
     behind: tiles.filter((row) => row.kind === "behind").length,
@@ -504,7 +521,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
         reason: status === "DISPUTED" ? reason.trim() : undefined,
       });
       const payload = await api.get(`/results/party-reported/contests/${contestId}/stations`);
-      setStations((Array.isArray(payload?.stations) ? payload.stations : []).map((item: Record<string, unknown>) => asStation(item)));
+      setStations((Array.isArray(payload?.stations) ? payload.stations : []).map((item: Record<string, unknown>) => asStation(item, { station: text.station, contestant: text.contestant })));
       if (status === "DISPUTED") setReason("");
     } catch (err) {
       setReviewError(err instanceof Error ? err.message : text.verifyWaiting);
@@ -528,18 +545,18 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
         const width = row.votes !== null && reportedVotes ? Math.min(100, Math.round((row.votes / reportedVotes) * 100)) : 0;
         return (
           <article key={row.contestantId} className={row.isOwn ? "is-own" : ""}>
-            <b>{placeOf(row, activeRows)}</b>
+            <b dir="ltr">{placeOf(row, activeRows, language)}</b>
             <div>
               <strong>
                 <i aria-hidden="true">{(row.symbol || row.party || row.name || "?").slice(0, 1)}</i>
                 {row.name}
-                {row.isOwn ? <em>{portal === "party" ? "Your candidate" : "You"}</em> : null}
+                {row.isOwn ? <em>{portal === "party" ? text.yourCandidate : text.you}</em> : null}
               </strong>
               <small>{[row.party, row.symbol].filter(Boolean).join(" · ") || "—"}</small>
             </div>
             <p>
-              <strong>{count(row.votes)}</strong>
-              <small>{share}</small>
+              <strong dir="ltr">{count(row.votes)}</strong>
+              <small dir="ltr">{share}</small>
             </p>
             <span className="halqa-page-meter" aria-hidden="true">
               <u style={{ width: `${width}%` }} />
@@ -554,7 +571,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
     <section className="halqa-page" dir={language === "UR" ? "rtl" : "ltr"}>
       <header className="halqa-page-head">
         <div>
-          {stationId ? <span className="halqa-page-kicker">{selected?.stationNumber || "Station"}</span> : null}
+          {stationId ? <span className="halqa-page-kicker" dir="ltr">{selected?.stationNumber || text.station}</span> : null}
           <h1>{stationId ? selected?.name || text.loading : [context?.code, context?.name].filter(Boolean).join(" ")}</h1>
           <p>{stationId ? [context?.code, context?.name, meta].filter(Boolean).join(" · ") : meta}</p>
         </div>
@@ -581,7 +598,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
         <>
           <article className={`halqa-page-banner is-${standing}`}>
             <div className="halqa-page-identity">
-              <span className="halqa-page-rank">{ownRank}</span>
+              <span className="halqa-page-rank" dir="ltr">{ownRank}</span>
               <div>
                 <h2>{context.candidateName || "—"}</h2>
                 <p className="halqa-page-status">{text[standing]}</p>
@@ -590,12 +607,12 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
             </div>
             <div className="halqa-page-margin">
               <span>{marginLabel}</span>
-              <strong>{marginValue === "—" ? "—" : `${activeMargin.margin !== null && activeMargin.margin > 0 ? "+" : ""}${marginValue}`}</strong>
+              <strong dir="ltr">{marginValue === "—" ? "—" : `${activeMargin.margin !== null && activeMargin.margin > 0 ? "+" : ""}${marginValue}`}</strong>
               <small>{activeMargin.margin !== null ? text.notCertified : text.noOpponent}</small>
             </div>
             <div className="halqa-page-share">
               <span>{text.shareRoll}</span>
-              <strong>{shareOfRoll(activeMargin.ownVotes, registered)}</strong>
+              <strong dir="ltr">{shareOfRoll(activeMargin.ownVotes, registered)}</strong>
             </div>
           </article>
 
@@ -616,7 +633,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
             <section className="halqa-page-progress" aria-label={text.progress}>
               <header>
                 <h2>{text.progress}</h2>
-                <strong>{reportingCoverageLabel(received, totalStations)}</strong>
+                <strong dir="ltr">{reportingCoverageLabel(received, totalStations, language === "UR" ? "دستیاب نہیں" : "N/A")}</strong>
                 <p>
                   <span className="is-reported">
                     {language === "UR"
@@ -685,9 +702,9 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
                       aria-label={`${row.station.stationNumber} ${row.station.name}, ${row.rank}, ${formatTileMargin(row.margin, row.kind)}${row.station.countingFinal ? `, ${text.countingFinal}` : ""}`}
                       onClick={() => openStation(row.station.pollingStationId)}
                     >
-                      <span>{row.station.stationNumber || "—"}</span>
-                      <strong>{row.rank}</strong>
-                      <small>{formatTileMargin(row.margin, row.kind)}</small>
+                      <span dir="ltr">{row.station.stationNumber || "—"}</span>
+                      <strong dir="ltr">{row.rank}</strong>
+                      <small dir="ltr">{formatTileMargin(row.margin, row.kind)}</small>
                       {row.station.countingFinal ? <FinalMark /> : null}
                     </button>
                   ))}
@@ -705,7 +722,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
                   {selected.assignedAgent && selected.assignedAgent !== "—" ? (
                     <div className="halqa-agent-row">
                       <strong>{selected.assignedAgent}</strong>
-                      <AgentPhone phone={selected.assignedAgentPhone} missing={text.phoneMissing} />
+                      <AgentPhone phone={selected.assignedAgentPhone} missing={text.phoneMissing} chatLabel={text.chatWhatsApp} />
                     </div>
                   ) : (
                     <strong>{text.unassigned}</strong>
@@ -713,14 +730,14 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
                 </article>
                 <article>
                   <h2>{text.counting}</h2>
-                  <p><span>{text.countingState}</span><strong>{selected.countingStatusLabel || "—"}</strong></p>
-                  <p><span>{text.lastSubmission}</span><strong>{selected.submittedAt ? new Date(selected.submittedAt).toLocaleString() : "—"}</strong></p>
+                  <p><span>{text.countingState}</span><strong>{displayHalqaStatusLabel(selected.countingStatusLabel, language) || "—"}</strong></p>
+                  <p><span>{text.lastSubmission}</span><strong dir="ltr">{selected.submittedAt ? new Date(selected.submittedAt).toLocaleString(language === "UR" ? "ur-PK" : "en-PK") : "—"}</strong></p>
                   <p><span>{text.resultStatus}</span><strong>{selected.countingFinal ? text.finalResult : selected.reportingStatus === "reported" ? text.provisional : text.waiting}</strong></p>
                 </article>
               </div>
               <article>
                 <h2>{text.evidence}</h2>
-                <p className="halqa-page-value">{selected.form45EvidenceStatus || "—"}</p>
+                <p className="halqa-page-value">{displayHalqaStatusLabel(selected.form45EvidenceStatus, language) || "—"}</p>
                 {files.length === 0 ? <p className="halqa-page-quiet">{text.noPhoto}</p> : null}
                 <div className="halqa-page-photos">
                   {files.map((file, index) => (
@@ -731,7 +748,7 @@ export function HalqaDetailPage({ portal }: { portal: "party" | "candidate" }) {
                 </div>
                 {photoUrl ? <img src={photoUrl} alt="" /> : null}
                 <h3>{text.verification}</h3>
-                <p className="halqa-page-value">{selected.verificationStatusLabel || selected.verificationStatus || "—"}</p>
+                <p className="halqa-page-value">{displayHalqaStatusLabel(selected.verificationStatusLabel || selected.verificationStatus, language) || "—"}</p>
                 {reviewError ? <p className="halqa-page-quiet" role="alert">{reviewError}</p> : null}
                 {canReview ? (
                   canVerify ? (

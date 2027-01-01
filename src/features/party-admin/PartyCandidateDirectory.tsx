@@ -5,6 +5,11 @@ import { assemblyLabel } from "./constituencyGroups";
 import { AddCandidateForm, type CandidateEditTarget } from "./AddCandidateForm";
 import { CandidateImport } from "./CandidateImport";
 import { EmptyState, SetupBadge, SetupPager } from "../../shared/components/ui";
+import { useShell } from "../../app/layout/AppShell";
+import { candidateText } from "./candidateLabels";
+import { fill } from "../../shared/language/sharedLabels";
+import { pageDir } from "../../shared/language/uiText";
+import type { Language } from "../../shared/language/language";
 
 type PartyCandidate = {
   id: string;
@@ -60,18 +65,20 @@ type AgentAssignment = {
   halqa?: string | null;
 };
 
-function setupStatus(status: string) {
-  if (status === "INVITED") return { label: "Pending setup", tone: "amber" as const };
-  if (status === "PENDING_APPROVAL") return { label: "Pending approval", tone: "amber" as const };
-  if (status === "ACTIVE") return { label: "Active", tone: "green" as const };
-  if (status === "SUSPENDED") return { label: "Suspended", tone: "red" as const };
-  if (status === "DEACTIVATED") return { label: "Deactivated", tone: "red" as const };
+function setupStatus(status: string, language: Language = "EN") {
+  const text = candidateText(language);
+  if (status === "INVITED") return { label: text.pendingSetup, tone: "amber" as const };
+  if (status === "PENDING_APPROVAL") return { label: text.pendingApproval, tone: "amber" as const };
+  if (status === "ACTIVE") return { label: text.active, tone: "green" as const };
+  if (status === "SUSPENDED") return { label: text.suspended, tone: "red" as const };
+  if (status === "DEACTIVATED") return { label: text.deactivated, tone: "red" as const };
   return { label: status.replace(/_/g, " "), tone: "gray" as const };
 }
 
-function reportingLabel(status?: string) {
-  if (status === "reported") return { label: "Reported", tone: "green" as const };
-  return { label: "Pending", tone: status === "pending" ? ("amber" as const) : ("gray" as const) };
+function reportingLabel(status: string | undefined, language: Language = "EN") {
+  const text = candidateText(language);
+  if (status === "reported") return { label: text.reported, tone: "green" as const };
+  return { label: text.pending, tone: status === "pending" ? ("amber" as const) : ("gray" as const) };
 }
 
 function seatsOf(row: PartyCandidate): CandidateSeat[] {
@@ -142,9 +149,9 @@ function readDirectoryMemory() {
   }
 }
 
-function halqaText(seat: CandidateSeat) {
+function halqaText(seat: CandidateSeat, empty = "No halqa") {
   if (seat.code && seat.name) return `${seat.code} · ${seat.name}`;
-  return seat.code || seat.name || "No halqa";
+  return seat.code || seat.name || empty;
 }
 
 function assemblyCode(name: string) {
@@ -169,21 +176,22 @@ function assemblyCode(name: string) {
   return trimmed;
 }
 
-function assembliesOf(seats: CandidateSeat[]) {
+function assembliesOf(seats: CandidateSeat[], fallback = "Assembly") {
   const seen = new Set<string>();
   const items: { id: string; code: string; name: string }[] = [];
   for (const seat of seats) {
     const id = seat.electionTypeId || seat.electionTypeName;
     if (!id || seen.has(id)) continue;
     seen.add(id);
-    const name = seat.electionTypeName || "Assembly";
+    const name = seat.electionTypeName || fallback;
     items.push({ id, code: assemblyCode(name) || name, name });
   }
   return items;
 }
 
-function halqaCount(count: number) {
-  return count === 1 ? "1 Halqa" : `${count} Halqas`;
+function halqaCount(count: number, language: Language = "EN") {
+  const text = candidateText(language);
+  return count === 1 ? text.oneHalqa : fill(text.manyHalqas, { count });
 }
 
 function EyeIcon() {
@@ -204,15 +212,15 @@ function PencilIcon() {
   );
 }
 
-function stationLabel(station?: { stationNumber?: string; name?: string } | null) {
+function stationLabel(station: { stationNumber?: string; name?: string } | null | undefined, empty = "No station") {
   const name = station?.name?.trim();
   const number = station?.stationNumber?.trim();
   if (name && number && name !== number) return `${number} · ${name}`;
-  return name || number || "No station";
+  return name || number || empty;
 }
 
-function contactLabel(user?: { email?: string; phone?: string | null }) {
-  return [user?.email, user?.phone].filter(Boolean).join(" · ") || "No contact";
+function contactLabel(user: { email?: string; phone?: string | null } | undefined, empty = "No contact") {
+  return [user?.email, user?.phone].filter(Boolean).join(" · ") || empty;
 }
 
 export function PartyCandidateDirectory({
@@ -223,7 +231,9 @@ export function PartyCandidateDirectory({
   selectedId?: string;
 }) {
   const navigate = useNavigate();
-  const partyName = authStorage.getUser()?.organizationName || "your party";
+  const { language } = useShell();
+  const text = candidateText(language);
+  const partyName = authStorage.getUser()?.organizationName || text.yourParty;
   const savedDirectory = useRef(readDirectoryMemory());
   const [rows, setRows] = useState<PartyCandidate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -272,7 +282,7 @@ export function PartyCandidateDirectory({
       const data = await api.get("/party/candidates");
       setRows(Array.isArray(data) ? data : []);
     } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to load candidates");
+      setError(err instanceof Error ? err.message : text.loadFailedFallback);
     } finally {
       setLoading(false);
     }
@@ -314,7 +324,7 @@ export function PartyCandidateDirectory({
       .catch((err: unknown) => {
         if (!live) return;
         setAgents([]);
-        setAgentsError(err instanceof Error ? err.message : "Assigned agents could not be loaded.");
+        setAgentsError(err instanceof Error ? err.message : text.agentsFailed);
       })
       .finally(() => {
         if (live) setAgentsLoading(false);
@@ -425,16 +435,16 @@ export function PartyCandidateDirectory({
     try {
       setResendId(row.user.id);
       const res = await api.post(`/party/candidates/${row.user.id}/resend-credentials`);
-      notify(res.message || "Replacement credentials emailed.");
+      notify(res.message || text.credentialsSent);
       await load();
     } catch (err: unknown) {
-      notify(err instanceof Error ? err.message : "Could not resend credentials.");
+      notify(err instanceof Error ? err.message : text.credentialsFailed);
     } finally {
       setResendId(null);
     }
   }
 
-  const status = selected ? setupStatus(selected.user.status) : null;
+  const status = selected ? setupStatus(selected.user.status, language) : null;
   const username = selected?.user.username?.trim();
   const showUsername = Boolean(username && username.toLowerCase() !== selected?.user.email.trim().toLowerCase());
   const selectedSeats = selected ? seatsOf(selected) : [];
@@ -442,33 +452,33 @@ export function PartyCandidateDirectory({
   const electionTypeNames = unique(selectedSeats.map((seat) => seat.electionTypeName));
 
   return (
-    <section className="party-candidate-board" aria-labelledby="party-candidates-title">
+    <section className="party-candidate-board" aria-labelledby="party-candidates-title" dir={pageDir(language)}>
       <div className="party-candidate-head">
         <div>
-          <h1 id="party-candidates-title">Candidates</h1>
-          <p>Candidates for {partyName}.</p>
+          <h1 id="party-candidates-title">{text.title}</h1>
+          <p>{fill(text.forParty, { party: partyName })}</p>
         </div>
         <div className="party-candidate-actions">
           <button type="button" className="button secondary" onClick={load} disabled={loading}>
-            {loading ? "Refreshing…" : "Refresh"}
+            {loading ? text.refreshing : text.refresh}
           </button>
           <button type="button" className="button primary" onClick={openAdd}>
-            Add Candidate
+            {text.add}
           </button>
           <button type="button" className="button secondary" onClick={() => setImporting(true)}>
-            Import PDF / Excel / CSV
+            {text.import}
           </button>
         </div>
       </div>
       <div className="party-candidate-toolbar">
         <input
-          aria-label="Search candidates"
-          placeholder="Search name, email, or constituency code"
+          aria-label={text.search}
+          placeholder={text.searchPlaceholder}
           value={search}
           onChange={(e) => applySearch(e.target.value)}
         />
         <select
-          aria-label="Filter by election"
+          aria-label={text.filterElection}
           value={electionId}
           onChange={(e) => {
             setElectionId(e.target.value);
@@ -476,7 +486,7 @@ export function PartyCandidateDirectory({
             setPage(1);
           }}
         >
-          <option value="">All elections</option>
+          <option value="">{text.allElections}</option>
           {elections.map(([id, title]) => (
             <option key={id} value={id}>
               {title}
@@ -484,14 +494,14 @@ export function PartyCandidateDirectory({
           ))}
         </select>
         <select
-          aria-label="Filter by assembly"
+          aria-label={text.filterAssembly}
           value={electionTypeId}
           onChange={(e) => {
             setElectionTypeId(e.target.value);
             setPage(1);
           }}
         >
-          <option value="">All assemblies</option>
+          <option value="">{text.allAssemblies}</option>
           {electionTypes.map(([id, name]) => (
             <option key={id} value={id}>
               {name}
@@ -499,45 +509,45 @@ export function PartyCandidateDirectory({
           ))}
         </select>
         <select
-          aria-label="Filter by status"
+          aria-label={text.filterStatus}
           value={statusFilter}
           onChange={(e) => {
             setStatusFilter(e.target.value);
             setPage(1);
           }}
         >
-          <option value="">All statuses</option>
-          <option value="INVITED">Pending setup</option>
-          <option value="PENDING_APPROVAL">Pending approval</option>
-          <option value="ACTIVE">Active</option>
-          <option value="SUSPENDED">Suspended</option>
-          <option value="DEACTIVATED">Deactivated</option>
+          <option value="">{text.allStatuses}</option>
+          <option value="INVITED">{text.pendingSetup}</option>
+          <option value="PENDING_APPROVAL">{text.pendingApproval}</option>
+          <option value="ACTIVE">{text.active}</option>
+          <option value="SUSPENDED">{text.suspended}</option>
+          <option value="DEACTIVATED">{text.deactivated}</option>
         </select>
       </div>
       {error ? <p role="alert">{error}</p> : null}
-      {loading ? <p role="status">Loading candidates…</p> : null}
+      {loading ? <p role="status">{text.loading}</p> : null}
       {!loading && pageRows.length === 0 ? (
         <EmptyState
-          title={error ? "Could not load candidates" : "No matching candidates"}
-          body="Add a candidate or change the search and filters."
+          title={error ? text.loadFailed : text.empty}
+          body={text.emptyBody}
         />
       ) : null}
       {pageRows.length ? (
         <>
           <div className="party-candidate-cols" aria-hidden="true">
-            <span>Candidate</span>
-            <span>Election</span>
-            <span>Assembly</span>
-            <span>Halqas</span>
-            <span>Status</span>
+            <span>{text.candidate}</span>
+            <span>{text.election}</span>
+            <span>{text.assembly}</span>
+            <span>{text.halqas}</span>
+            <span>{text.status}</span>
             <span />
           </div>
           <ul className="party-candidate-list">
             {pageRows.map((row) => {
-              const rowStatus = setupStatus(row.user.status);
+              const rowStatus = setupStatus(row.user.status, language);
               const seats = seatsOf(row);
               const elections = unique(seats.map((seat) => seat.electionTitle));
-              const assemblies = assembliesOf(seats);
+              const assemblies = assembliesOf(seats, text.assembly);
               const open = openHalqas.has(row.id);
               const preview = seats.slice(0, 2);
               return (
@@ -545,10 +555,10 @@ export function PartyCandidateDirectory({
                   <div className="party-candidate-row">
                     <div className="party-candidate-person">
                       <strong>{row.user.fullName}</strong>
-                      <span title={row.user.email}>{row.user.email}</span>
+                      <span title={row.user.email} dir="ltr">{row.user.email}</span>
                     </div>
                     <div className="party-candidate-election" title={elections.join("\n") || undefined}>
-                      {elections.length ? elections.join(", ") : "No election"}
+                      {elections.length ? elections.join(", ") : text.noElection}
                     </div>
                     <div className="party-candidate-type">
                       {assemblies.length ? (
@@ -560,7 +570,7 @@ export function PartyCandidateDirectory({
                           ))}
                         </span>
                       ) : (
-                        <span>No election type</span>
+                        <span>{text.noElectionType}</span>
                       )}
                     </div>
                     <div className="party-candidate-halqa">
@@ -568,8 +578,8 @@ export function PartyCandidateDirectory({
                         <>
                           <span className="party-candidate-tags">
                             {preview.map((seat) => (
-                              <span key={seat.contestId} className="party-candidate-tag" title={halqaText(seat)}>
-                                {seat.code || seat.name || "Halqa"}
+                              <span key={seat.contestId} className="party-candidate-tag" title={halqaText(seat, text.noHalqa)} dir="ltr">
+                                {seat.code || seat.name || text.halqa}
                               </span>
                             ))}
                           </span>
@@ -580,27 +590,27 @@ export function PartyCandidateDirectory({
                               aria-expanded={open}
                               onClick={() => toggleHalqas(row.id)}
                             >
-                              +{seats.length - 2} more
+                              {fill(text.more, { count: seats.length - 2 })}
                             </button>
                           ) : null}
-                          <span className="party-candidate-count">{halqaCount(seats.length)}</span>
+                          <span className="party-candidate-count">{halqaCount(seats.length, language)}</span>
                         </>
                       ) : (
-                        <span>No halqa</span>
+                        <span>{text.noHalqa}</span>
                       )}
                     </div>
                     <div className="party-candidate-status">
                       <SetupBadge tone={rowStatus.tone}>{rowStatus.label}</SetupBadge>
                     </div>
                     <div className="party-candidate-row-actions">
-                      <button type="button" className="icon-button" title="View Details" aria-label="View Details" onClick={() => openDetails(row)}>
+                      <button type="button" className="icon-button" title={text.viewDetails} aria-label={text.viewDetails} onClick={() => openDetails(row)}>
                         <EyeIcon />
                       </button>
                       <button
                         type="button"
                         className="icon-button"
-                        title="Edit Candidate"
-                        aria-label="Edit Candidate"
+                        title={text.edit}
+                        aria-label={text.edit}
                         onClick={() => {
                           setSelected(null);
                           setAdding(false);
@@ -615,13 +625,13 @@ export function PartyCandidateDirectory({
                     <div className="party-candidate-expand">
                       <span className="party-candidate-tags">
                         {seats.map((seat) => (
-                          <span key={seat.contestId} className="party-candidate-tag" title={halqaText(seat)}>
-                            {seat.code || seat.name || "Halqa"}
+                          <span key={seat.contestId} className="party-candidate-tag" title={halqaText(seat, text.noHalqa)}>
+                            {seat.code || seat.name || text.halqa}
                           </span>
                         ))}
                       </span>
                       <button type="button" className="party-candidate-more" onClick={() => toggleHalqas(row.id)}>
-                        Show less
+                        {text.showLess}
                       </button>
                     </div>
                   ) : null}
@@ -642,12 +652,12 @@ export function PartyCandidateDirectory({
 
       {adding ? (
         <div className="agent-drawer-layer">
-          <button type="button" className="agent-drawer-scrim" aria-label="Close add candidate" onClick={() => setAdding(false)} />
+          <button type="button" className="agent-drawer-scrim" aria-label={text.closeAdd} onClick={() => setAdding(false)} />
           <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="add-candidate-title">
             <header className="agent-drawer-head">
-              <h2 id="add-candidate-title">Add Candidate</h2>
+              <h2 id="add-candidate-title">{text.add}</h2>
               <button type="button" className="button secondary" onClick={() => setAdding(false)}>
-                Close
+                {text.close}
               </button>
             </header>
             <AddCandidateForm
@@ -663,12 +673,12 @@ export function PartyCandidateDirectory({
 
       {editing ? (
         <div className="agent-drawer-layer">
-          <button type="button" className="agent-drawer-scrim" aria-label="Close edit candidate" onClick={() => setEditing(null)} />
+          <button type="button" className="agent-drawer-scrim" aria-label={text.closeEdit} onClick={() => setEditing(null)} />
           <aside className="agent-drawer" role="dialog" aria-modal="true" aria-labelledby="edit-candidate-title">
             <header className="agent-drawer-head">
-              <h2 id="edit-candidate-title">Edit Candidate</h2>
+              <h2 id="edit-candidate-title">{text.edit}</h2>
               <button type="button" className="button secondary" onClick={() => setEditing(null)}>
-                Close
+                {text.close}
               </button>
             </header>
             <AddCandidateForm
@@ -685,46 +695,46 @@ export function PartyCandidateDirectory({
 
       {detailOpen && !adding && !editing ? (
         <div className="agent-drawer-layer">
-          <button type="button" className="agent-drawer-scrim" aria-label="Close candidate details" onClick={closeDetails} />
+          <button type="button" className="agent-drawer-scrim" aria-label={text.closeDetails} onClick={closeDetails} />
           <aside className="agent-drawer candidate-detail-drawer" role="dialog" aria-modal="true" aria-labelledby="candidate-detail-title">
             <header className="agent-drawer-head">
-              <h2 id="candidate-detail-title">{selected?.user.fullName || "Candidate"}</h2>
+              <h2 id="candidate-detail-title">{selected?.user.fullName || text.candidate}</h2>
               <button type="button" className="button secondary" onClick={closeDetails}>
-                Close
+                {text.close}
               </button>
             </header>
             <div className="candidate-detail-body">
-              {loading && !selected ? <p role="status">Loading candidate…</p> : null}
+              {loading && !selected ? <p role="status">{text.loadingOne}</p> : null}
               {error && !selected ? <p role="alert">{error}</p> : null}
-              {!loading && !selected ? <p>This candidate could not be found.</p> : null}
+              {!loading && !selected ? <p>{text.missing}</p> : null}
               {selected && status ? (
                 <>
                   <dl>
                     <div>
-                      <dt>Email</dt>
-                      <dd>{selected.user.email}</dd>
+                      <dt>{text.email}</dt>
+                      <dd dir="ltr">{selected.user.email}</dd>
                     </div>
                     <div>
-                      <dt>Phone</dt>
-                      <dd>{selected.user.phone || "No phone"}</dd>
+                      <dt>{text.phone}</dt>
+                      <dd dir="ltr">{selected.user.phone || text.noPhone}</dd>
                     </div>
                     <div>
-                      <dt>Status</dt>
+                      <dt>{text.status}</dt>
                       <dd>
                         <SetupBadge tone={status.tone}>{status.label}</SetupBadge>
                       </dd>
                     </div>
                     <div>
-                      <dt>Election</dt>
-                      <dd>{stacked(electionTitles, "No election")}</dd>
+                      <dt>{text.election}</dt>
+                      <dd>{stacked(electionTitles, text.noElection)}</dd>
                     </div>
                     <div>
-                      <dt>Assembly</dt>
-                      <dd>{stacked(electionTypeNames, "No assembly")}</dd>
+                      <dt>{text.assembly}</dt>
+                      <dd>{stacked(electionTypeNames, text.noAssembly)}</dd>
                     </div>
                     {showUsername ? (
                       <div>
-                        <dt>Username</dt>
+                        <dt>{text.username}</dt>
                         <dd>{username}</dd>
                       </div>
                     ) : null}
@@ -736,16 +746,16 @@ export function PartyCandidateDirectory({
                       disabled={resendId === selected.user.id}
                       onClick={() => resendCredentials(selected)}
                     >
-                      {resendId === selected.user.id ? "Sending…" : "Resend credentials"}
+                      {resendId === selected.user.id ? text.sending : text.resend}
                     </button>
                   ) : null}
-                  <h3 className="candidate-halqa-heading">Assigned Halqas <span>{selectedSeats.length}</span></h3>
-                  {selectedSeats.length === 0 ? <p className="candidate-detail-empty">No halqa is assigned.</p> : null}
+                  <h3 className="candidate-halqa-heading">{text.assignedHalqas} <span>{selectedSeats.length}</span></h3>
+                  {selectedSeats.length === 0 ? <p className="candidate-detail-empty">{text.noHalqaAssigned}</p> : null}
                   {selectedSeats.length ? (
                     <ul className="candidate-halqa-list">
                       {selectedSeats.map((seat) => {
-                        const assembly = assemblyLabel(seat.electionTypeName, seat.province);
-                        const label = [halqaText(seat), assembly, seat.electionTitle].filter(Boolean).join(", ");
+                        const assembly = assemblyLabel(seat.electionTypeName, seat.province, language);
+                        const label = [halqaText(seat, text.noHalqa), assembly, seat.electionTitle].filter(Boolean).join(", ");
                         return (
                           <li key={seat.contestId}>
                             <Link
@@ -757,7 +767,7 @@ export function PartyCandidateDirectory({
                               onClick={rememberDirectory}
                             >
                               <span className="candidate-halqa-copy">
-                                <strong>{halqaText(seat)}</strong>
+                                <strong dir="ltr">{halqaText(seat, text.noHalqa)}</strong>
                                 <small>{assembly}</small>
                                 {seat.electionTitle ? <small>{seat.electionTitle}</small> : null}
                               </span>
@@ -770,22 +780,22 @@ export function PartyCandidateDirectory({
                       })}
                     </ul>
                   ) : null}
-                  <h3>Assigned agents</h3>
-                  {agentsLoading ? <p role="status">Loading assigned agents…</p> : null}
+                  <h3>{text.assignedAgents}</h3>
+                  {agentsLoading ? <p role="status">{text.loadingAgents}</p> : null}
                   {agentsError ? <p role="alert">{agentsError}</p> : null}
                   {!agentsLoading && !agentsError && agents.length === 0 ? (
-                    <p className="candidate-detail-empty">No assigned agents. Assignment stays with the candidate.</p>
+                    <p className="candidate-detail-empty">{text.noAgents}</p>
                   ) : null}
                   {agents.length ? (
                     <ul className="candidate-detail-agents">
                       {agents.map((agent) => {
-                        const account = setupStatus(agent.user?.status || "ACTIVE");
-                        const reporting = reportingLabel(agent.reportingStatus);
+                        const account = setupStatus(agent.user?.status || "ACTIVE", language);
+                        const reporting = reportingLabel(agent.reportingStatus, language);
                         return (
                           <li key={agent.id}>
-                            <strong>{agent.user?.fullName || "Agent"}</strong>
-                            <p>{contactLabel(agent.user)}</p>
-                            <p>{stationLabel(agent.pollingStation)}</p>
+                            <strong>{agent.user?.fullName || text.agent}</strong>
+                            <p dir="ltr">{contactLabel(agent.user, text.noContact)}</p>
+                            <p>{stationLabel(agent.pollingStation, text.noStation)}</p>
                             <p>
                               <SetupBadge tone={account.tone}>{account.label}</SetupBadge>
                               <SetupBadge tone={reporting.tone}>{reporting.label}</SetupBadge>

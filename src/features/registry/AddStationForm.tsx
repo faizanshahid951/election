@@ -9,6 +9,9 @@ import {
   typeOptions,
   type StationContestOption,
 } from "./stationFormOptions";
+import { useShell } from "../../app/layout/AppShell";
+import { stationText } from "./stationLabels";
+import { fill } from "../../shared/language/sharedLabels";
 
 type FieldErrors = Partial<Record<string, string>>;
 
@@ -25,6 +28,8 @@ export function AddStationForm({
   error: string;
   onSubmit: (contestId: string, data: Record<string, string | number>) => void;
 }) {
+  const { language } = useShell();
+  const text = stationText(language);
   const [electionId, setElectionId] = useState(preset.constituency.election.id);
   const [typeId, setTypeId] = useState(preset.constituency.electionType?.id || "");
   const [constituencyId, setConstituencyId] = useState(preset.constituency.id);
@@ -69,7 +74,7 @@ export function AddStationForm({
         setAllocated(sum);
       })
       .catch((reason: Error) => {
-        if (live) setCapacityError(reason.message || "Could not load voter capacity.");
+        if (live) setCapacityError(reason.message || text.capacityFailed);
       });
     return () => {
       live = false;
@@ -79,37 +84,37 @@ export function AddStationForm({
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next: FieldErrors = {};
-    if (!electionId) next.electionId = "Election is required.";
-    if (!typeId) next.electionTypeId = "Assembly is required.";
-    if (!constituencyId) next.constituencyId = "Constituency is required.";
-    if (electionId && typeId && constituencyId && !selected) next.constituencyId = "The election, assembly, and constituency do not match.";
-    if (selected && closedElection(selected.constituency.election.status)) next.electionId = "This election is closed.";
-    if (!stationNumber.trim()) next.stationNumber = "Station number is required.";
-    if (!name.trim()) next.name = "Station name is required.";
-    if (!fullAddress.trim()) next.fullAddress = "Full address is required.";
-    if (!province) next.province = "Select a constituency to fill the province.";
-    if (!district.trim()) next.district = "District is required.";
-    else if (!districts.includes(district.trim())) next.district = "Choose a district in this province.";
-    if (!area.trim()) next.area = "Area is required.";
+    if (!electionId) next.electionId = text.electionRequired;
+    if (!typeId) next.electionTypeId = text.assemblyRequired;
+    if (!constituencyId) next.constituencyId = text.constituencyRequired;
+    if (electionId && typeId && constituencyId && !selected) next.constituencyId = text.mismatch;
+    if (selected && closedElection(selected.constituency.election.status)) next.electionId = text.closed;
+    if (!stationNumber.trim()) next.stationNumber = text.numberRequired;
+    if (!name.trim()) next.name = text.nameRequired;
+    if (!fullAddress.trim()) next.fullAddress = text.addressRequired;
+    if (!province) next.province = text.provinceFromSeat;
+    if (!district.trim()) next.district = text.districtRequired;
+    else if (!districts.includes(district.trim())) next.district = text.districtInProvince;
+    if (!area.trim()) next.area = text.areaRequired;
     let latitudeValue: number | undefined;
     let longitudeValue: number | undefined;
     if (latitude.trim()) {
       latitudeValue = Number(latitude);
-      if (!Number.isFinite(latitudeValue) || latitudeValue < -90 || latitudeValue > 90) next.latitude = "Enter a latitude between -90 and 90.";
+      if (!Number.isFinite(latitudeValue) || latitudeValue < -90 || latitudeValue > 90) next.latitude = text.latitudeRange;
     }
     if (longitude.trim()) {
       longitudeValue = Number(longitude);
-      if (!Number.isFinite(longitudeValue) || longitudeValue < -180 || longitudeValue > 180) next.longitude = "Enter a longitude between -180 and 180.";
+      if (!Number.isFinite(longitudeValue) || longitudeValue < -180 || longitudeValue > 180) next.longitude = text.longitudeRange;
     }
     let voters = 0;
     if (registeredVoters.trim()) {
-      if (!/^\d+$/.test(registeredVoters.trim())) next.registeredVoters = "Registered voters must be a whole number of zero or more.";
+      if (!/^\d+$/.test(registeredVoters.trim())) next.registeredVoters = text.votersWhole;
       else voters = Number(registeredVoters.trim());
     }
     if (selected && allocated !== null && voters + allocated > selected.constituency.registeredVoters) {
-      next.registeredVoters = `Polling station registered voters (${voters + allocated}) cannot exceed this constituency's registered voters (${selected.constituency.registeredVoters}).`;
+      next.registeredVoters = fill(text.capacityExceeded, { sum: voters + allocated, cap: selected.constituency.registeredVoters });
     } else if (registeredVoters.trim() && allocated === null) {
-      next.registeredVoters = capacityError || "Voter capacity is still loading.";
+      next.registeredVoters = capacityError || text.capacityLoading;
     }
     setFieldErrors(next);
     if (Object.keys(next).length || !selected) return;
@@ -135,7 +140,7 @@ export function AddStationForm({
     <form className="agent-drawer-form election-drawer-form sa-station-form is-create" noValidate onSubmit={submit}>
       <div className="sa-station-fields">
         <label>
-          <span>Election <abbr title="Required">*</abbr></span>
+          <span>{text.election} <abbr title={text.required}>*</abbr></span>
           <select
             required
             value={electionId}
@@ -148,7 +153,7 @@ export function AddStationForm({
               setAllocated(null);
             }}
           >
-            <option value="">Select an election</option>
+            <option value="">{text.selectElection}</option>
             {elections.map((row) => (
               <option key={row.id} value={row.id}>
                 {row.title}
@@ -158,7 +163,7 @@ export function AddStationForm({
           {fieldErrors.electionId ? <span className="field-error">{fieldErrors.electionId}</span> : null}
         </label>
         <label>
-          <span>Assembly <abbr title="Required">*</abbr></span>
+          <span>{text.assembly} <abbr title={text.required}>*</abbr></span>
           <select
             required
             value={typeId}
@@ -171,7 +176,7 @@ export function AddStationForm({
               setAllocated(null);
             }}
           >
-            <option value="">Select an assembly</option>
+            <option value="">{text.selectAssembly}</option>
             {types.map((row) => (
               <option key={row.id} value={row.id}>
                 {row.name}
@@ -181,7 +186,7 @@ export function AddStationForm({
           {fieldErrors.electionTypeId ? <span className="field-error">{fieldErrors.electionTypeId}</span> : null}
         </label>
         <label>
-          <span>Constituency / Halqa <abbr title="Required">*</abbr></span>
+          <span>{text.constituencyHalqa} <abbr title={text.required}>*</abbr></span>
           <select
             required
             value={constituencyId}
@@ -195,7 +200,7 @@ export function AddStationForm({
               setDistrict(seat?.constituency.district || "");
             }}
           >
-            <option value="">Select a constituency</option>
+            <option value="">{text.selectConstituency}</option>
             {seats.map((row) => (
               <option key={row.constituency.id} value={row.constituency.id}>
                 {row.constituency.code} · {row.constituency.name}
@@ -205,27 +210,27 @@ export function AddStationForm({
           {fieldErrors.constituencyId ? <span className="field-error">{fieldErrors.constituencyId}</span> : null}
         </label>
         <label>
-          <span>Station number <abbr title="Required">*</abbr></span>
+          <span>{text.stationNumber} <abbr title={text.required}>*</abbr></span>
           <input required value={stationNumber} aria-invalid={Boolean(fieldErrors.stationNumber)} onChange={(event) => setStationNumber(event.target.value)} />
           {fieldErrors.stationNumber ? <span className="field-error">{fieldErrors.stationNumber}</span> : null}
         </label>
         <label>
-          <span>Station name <abbr title="Required">*</abbr></span>
+          <span>{text.stationName} <abbr title={text.required}>*</abbr></span>
           <input required value={name} aria-invalid={Boolean(fieldErrors.name)} onChange={(event) => setName(event.target.value)} />
           {fieldErrors.name ? <span className="field-error">{fieldErrors.name}</span> : null}
         </label>
         <label>
-          <span>Full address <abbr title="Required">*</abbr></span>
+          <span>{text.fullAddress} <abbr title={text.required}>*</abbr></span>
           <input required value={fullAddress} aria-invalid={Boolean(fieldErrors.fullAddress)} onChange={(event) => setFullAddress(event.target.value)} />
           {fieldErrors.fullAddress ? <span className="field-error">{fieldErrors.fullAddress}</span> : null}
         </label>
         <label>
-          <span>Province <abbr title="Required">*</abbr></span>
-          <input value={province} readOnly aria-invalid={Boolean(fieldErrors.province)} />
+          <span>{text.provincePlain} <abbr title={text.required}>*</abbr></span>
+          <input value={province} readOnly dir="ltr" aria-invalid={Boolean(fieldErrors.province)} />
           {fieldErrors.province ? <span className="field-error">{fieldErrors.province}</span> : null}
         </label>
         <label>
-          <span>District <abbr title="Required">*</abbr></span>
+          <span>{text.district} <abbr title={text.required}>*</abbr></span>
           <select
             required
             value={district}
@@ -233,7 +238,7 @@ export function AddStationForm({
             aria-invalid={Boolean(fieldErrors.district)}
             onChange={(event) => setDistrict(event.target.value)}
           >
-            <option value="">Select a district</option>
+            <option value="">{text.selectDistrict}</option>
             {districts.map((item) => (
               <option key={item} value={item}>
                 {item}
@@ -243,41 +248,41 @@ export function AddStationForm({
           {fieldErrors.district ? <span className="field-error">{fieldErrors.district}</span> : null}
         </label>
         <label>
-          Tehsil
+          {text.tehsil}
           <input value={tehsil} onChange={(event) => setTehsil(event.target.value)} />
         </label>
         <label>
-          <span>Area <abbr title="Required">*</abbr></span>
+          <span>{text.area} <abbr title={text.required}>*</abbr></span>
           <input required value={area} aria-invalid={Boolean(fieldErrors.area)} onChange={(event) => setArea(event.target.value)} />
           {fieldErrors.area ? <span className="field-error">{fieldErrors.area}</span> : null}
         </label>
         <label>
-          Latitude
+          {text.latitude}
           <input inputMode="decimal" value={latitude} aria-invalid={Boolean(fieldErrors.latitude)} onChange={(event) => setLatitude(event.target.value)} />
           {fieldErrors.latitude ? <span className="field-error">{fieldErrors.latitude}</span> : null}
         </label>
         <label>
-          Longitude
+          {text.longitude}
           <input inputMode="decimal" value={longitude} aria-invalid={Boolean(fieldErrors.longitude)} onChange={(event) => setLongitude(event.target.value)} />
           {fieldErrors.longitude ? <span className="field-error">{fieldErrors.longitude}</span> : null}
         </label>
         <label>
-          Registered voters
+          {text.registeredVoters}
           <input inputMode="numeric" value={registeredVoters} aria-invalid={Boolean(fieldErrors.registeredVoters)} onChange={(event) => setRegisteredVoters(event.target.value)} />
           {fieldErrors.registeredVoters ? <span className="field-error">{fieldErrors.registeredVoters}</span> : null}
         </label>
         <aside className="sa-voter-capacity" aria-live="polite">
           <p>
-            <span>Total Constituency Registered Voters</span>
-            <strong>{total === null ? "—" : total.toLocaleString()}</strong>
+            <span>{text.totalRoll}</span>
+            <strong dir="ltr">{total === null ? "—" : total.toLocaleString()}</strong>
           </p>
           <p>
-            <span>Already Allocated Voters</span>
-            <strong>{allocated === null ? "—" : allocated.toLocaleString()}</strong>
+            <span>{text.allocated}</span>
+            <strong dir="ltr">{allocated === null ? "—" : allocated.toLocaleString()}</strong>
           </p>
           <p>
-            <span>Remaining Voter Capacity</span>
-            <strong>{remaining === null ? "—" : remaining.toLocaleString()}</strong>
+            <span>{text.remaining}</span>
+            <strong dir="ltr">{remaining === null ? "—" : remaining.toLocaleString()}</strong>
           </p>
           {capacityError ? <span className="field-error">{capacityError}</span> : null}
         </aside>
@@ -285,7 +290,7 @@ export function AddStationForm({
       <div className="election-drawer-actions">
         {error ? <p className="field-error" role="alert">{error}</p> : null}
         <button disabled={busy} className="button primary">
-          Save
+          {text.save}
         </button>
       </div>
     </form>

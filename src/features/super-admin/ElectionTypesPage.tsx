@@ -1,36 +1,15 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { api } from "../../shared/api/api";
 import { EmptyState } from "../../shared/components/ui";
+import { useShell } from "../../app/layout/AppShell";
+import { sharedText } from "../../shared/language/sharedLabels";
+import { pageDir } from "../../shared/language/uiText";
+import { catalogText } from "./catalogLabels";
 
 type CategoryRow = { id: string; code: string; name: string; description?: string | null; electionCount: number };
 type AssemblyRow = { id: string; code: string; name: string; description?: string | null; electionCount: number; constituencyCount: number };
 type CatalogKind = "category" | "assembly";
 type Draft = { kind: CatalogKind; row: CategoryRow | AssemblyRow | null };
-
-const COPY = {
-  category: {
-    add: "Add Category",
-    createTitle: "New Election Category",
-    editTitle: "Edit Election Category",
-    name: "Category Name",
-    code: "Category Code",
-    save: "Save Category",
-    namePlaceholder: "General Election",
-    codePlaceholder: "GE",
-    linked: "This code is linked to an election and cannot be changed.",
-  },
-  assembly: {
-    add: "Add Assembly",
-    createTitle: "New Assembly Type",
-    editTitle: "Edit Assembly Type",
-    name: "Assembly Name",
-    code: "Assembly Code",
-    save: "Save Assembly",
-    namePlaceholder: "National Assembly",
-    codePlaceholder: "NA",
-    linked: "This code is linked to an election or constituency and cannot be changed.",
-  },
-} as const;
 
 function inUse(row: CategoryRow | AssemblyRow) {
   const constituencies = "constituencyCount" in row ? row.constituencyCount : 0;
@@ -38,6 +17,9 @@ function inUse(row: CategoryRow | AssemblyRow) {
 }
 
 export function ElectionTypesPage({ notify }: { notify: (message: string) => void }) {
+  const { language } = useShell();
+  const text = catalogText(language);
+  const shared = sharedText(language);
   const [categories, setCategories] = useState<CategoryRow[]>([]);
   const [assemblies, setAssemblies] = useState<AssemblyRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -55,7 +37,7 @@ export function ElectionTypesPage({ notify }: { notify: (message: string) => voi
       setCategories(categoryRows);
       setAssemblies(assemblyRows);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not load categories and assemblies.");
+      setError(err instanceof Error ? err.message : text.loadFailed);
     } finally {
       setLoading(false);
     }
@@ -66,20 +48,20 @@ export function ElectionTypesPage({ notify }: { notify: (message: string) => voi
   }, []);
 
   return (
-    <section className="party-election-board election-type-board" aria-labelledby="election-types-title">
+    <section className="party-election-board election-type-board" aria-labelledby="election-types-title" dir={pageDir(language)}>
       <div className="party-election-head">
-        <h1 id="election-types-title">Categories and assemblies</h1>
+        <h1 id="election-types-title">{text.title}</h1>
       </div>
       {error ? <p role="alert">{error}</p> : null}
-      {loading ? <p role="status">Loading records…</p> : null}
+      {loading ? <p role="status">{shared.loadingRecords}</p> : null}
 
       <div className="catalog-section-head">
-        <h2>Election categories</h2>
+        <h2>{text.categories}</h2>
         <button type="button" className="button primary" onClick={() => setDraft({ kind: "category", row: null })}>
-          Add Category
+          {text.addCategory}
         </button>
       </div>
-      {!loading && !categories.length ? <EmptyState title="No categories" body="Add an election category to use it on elections." /> : null}
+      {!loading && !categories.length ? <EmptyState title={text.noCategories} body={text.noCategoriesBody} /> : null}
       {categories.length ? (
         <CatalogTable
           rows={categories}
@@ -88,12 +70,12 @@ export function ElectionTypesPage({ notify }: { notify: (message: string) => voi
       ) : null}
 
       <div className="catalog-section-head">
-        <h2>Assembly types</h2>
+        <h2>{text.assemblies}</h2>
         <button type="button" className="button primary" onClick={() => setDraft({ kind: "assembly", row: null })}>
-          Add Assembly
+          {text.addAssembly}
         </button>
       </div>
-      {!loading && !assemblies.length ? <EmptyState title="No assemblies" body="Add an assembly type to use it on elections and constituencies." /> : null}
+      {!loading && !assemblies.length ? <EmptyState title={text.noAssemblies} body={text.noAssembliesBody} /> : null}
       {assemblies.length ? (
         <CatalogTable
           rows={assemblies}
@@ -123,26 +105,29 @@ function CatalogTable({
   rows: Array<CategoryRow | AssemblyRow>;
   onEdit: (row: CategoryRow | AssemblyRow) => void;
 }) {
+  const { language } = useShell();
+  const text = catalogText(language);
+  const shared = sharedText(language);
   return (
     <div className="setup-table-wrap">
       <table className="setup-table">
         <thead>
           <tr>
-            <th>Code</th>
-            <th>Name</th>
-            <th>Description</th>
-            <th>Actions</th>
+            <th>{text.code}</th>
+            <th>{text.name}</th>
+            <th>{text.description}</th>
+            <th>{text.actions}</th>
           </tr>
         </thead>
         <tbody>
           {rows.map((row) => (
             <tr key={row.id}>
-              <td data-label="Code">{row.code}</td>
-              <td data-label="Name">{row.name}</td>
-              <td data-label="Description">{row.description || "—"}</td>
-              <td data-label="Actions">
+              <td data-label={text.code} dir="ltr">{row.code}</td>
+              <td data-label={text.name}>{row.name}</td>
+              <td data-label={text.description}>{row.description || "—"}</td>
+              <td data-label={text.actions}>
                 <button type="button" className="button secondary" onClick={() => onEdit(row)}>
-                  Edit
+                  {shared.edit}
                 </button>
               </td>
             </tr>
@@ -162,7 +147,10 @@ function CatalogDrawer({
   onClose: () => void;
   onSaved: (message: string) => Promise<void>;
 }) {
-  const copy = COPY[draft.kind];
+  const { language } = useShell();
+  const text = catalogText(language);
+  const shared = sharedText(language);
+  const copy = text[draft.kind];
   const locked = Boolean(draft.row && inUse(draft.row));
   const [name, setName] = useState(draft.row?.name || "");
   const [code, setCode] = useState(draft.row?.code || "");
@@ -184,11 +172,11 @@ function CatalogDrawer({
     event.preventDefault();
     if (busy) return;
     if (!name.trim()) {
-      setError(`${copy.name} is required.`);
+      setError(copy.requiredName);
       return;
     }
     if (!code.trim()) {
-      setError(`${copy.code} is required.`);
+      setError(copy.requiredCode);
       return;
     }
     setBusy(true);
@@ -198,21 +186,21 @@ function CatalogDrawer({
     try {
       if (draft.row) await api.patch(`${path}/${draft.row.id}`, body);
       else await api.post(path, body);
-      await onSaved(draft.row ? `${copy.name.replace(" Name", "")} updated.` : `${copy.name.replace(" Name", "")} saved.`);
+      await onSaved(draft.row ? copy.updated : copy.saved);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not save this record.");
+      setError(err instanceof Error ? err.message : text.saveFailed);
       setBusy(false);
     }
   }
 
   return (
     <div className="agent-drawer-layer">
-      <button type="button" className="agent-drawer-scrim" aria-label="Close" onClick={onClose} disabled={busy} />
-      <aside className="agent-drawer catalog-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+      <button type="button" className="agent-drawer-scrim" aria-label={shared.close} onClick={onClose} disabled={busy} />
+      <aside className="agent-drawer catalog-drawer" role="dialog" aria-modal="true" aria-labelledby={titleId} dir={pageDir(language)}>
         <header className="agent-drawer-head">
           <h2 id={titleId}>{title}</h2>
           <button type="button" className="button secondary" onClick={onClose} disabled={busy}>
-            Close
+            {shared.close}
           </button>
         </header>
         <form className="agent-drawer-form election-drawer-form" noValidate onSubmit={save}>
@@ -235,27 +223,28 @@ function CatalogDrawer({
               maxLength={16}
               placeholder={copy.codePlaceholder}
               disabled={locked}
+              dir="ltr"
               onChange={(event) => setCode(event.target.value.toUpperCase())}
             />
           </label>
           {locked ? <p className="form-note">{copy.linked}</p> : null}
           <label htmlFor="catalog-description">
-            <span>Description</span>
+            <span>{text.description}</span>
             <textarea
               id="catalog-description"
               value={description}
               maxLength={500}
-              placeholder="Optional"
+              placeholder={text.optional}
               onChange={(event) => setDescription(event.target.value)}
             />
           </label>
           {error ? <p className="field-error" role="alert">{error}</p> : null}
           <div className="election-drawer-actions">
             <button type="button" className="button secondary" onClick={onClose} disabled={busy}>
-              Cancel
+              {shared.cancel}
             </button>
             <button type="submit" className="button primary" disabled={busy}>
-              {busy ? "Saving…" : copy.save}
+              {busy ? shared.saving : copy.save}
             </button>
           </div>
         </form>

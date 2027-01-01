@@ -1,4 +1,6 @@
 import { stationSort } from "../results/stationTiles";
+import type { Language } from "../../shared/language/language";
+import { sharedText } from "../../shared/language/sharedLabels";
 
 export type ConstituencyGroupRow = {
   contestId: string;
@@ -29,10 +31,10 @@ export type ProvincialSection<T> = {
 };
 
 const PROVINCE_ORDER = [
-  { id: "punjab", prefix: "PP", name: "Punjab Assembly" },
-  { id: "sindh", prefix: "PS", name: "Sindh Assembly" },
-  { id: "kp", prefix: "PK", name: "Khyber Pakhtunkhwa Assembly" },
-  { id: "balochistan", prefix: "PB", name: "Balochistan Assembly" },
+  { id: "punjab", prefix: "PP", key: "punjabAssembly" as const },
+  { id: "sindh", prefix: "PS", key: "sindhAssembly" as const },
+  { id: "kp", prefix: "PK", key: "kpAssembly" as const },
+  { id: "balochistan", prefix: "PB", key: "balochistanAssembly" as const },
 ] as const;
 
 function codePrefix(code: string) {
@@ -67,21 +69,27 @@ function byCode<T extends ConstituencyGroupRow>(rows: T[]) {
   return [...rows].sort((left, right) => stationSort(left.code, right.code) || left.contestId.localeCompare(right.contestId));
 }
 
-export function assemblyLabel(typeName: string, province: string) {
+export function assemblyLabel(typeName: string, province: string, language: Language = "EN") {
+  const text = sharedText(language);
   const type = typeName.trim().toLowerCase();
-  if (type.includes("national")) return "National Assembly";
+  if (type.includes("national")) return text.nationalAssembly;
   if (type.includes("provincial")) {
     const provinceId = canonicalProvince(province);
-    if (provinceId === "punjab") return "Punjab Assembly";
-    if (provinceId === "sindh") return "Sindh Assembly";
-    if (provinceId === "kp") return "Khyber Pakhtunkhwa Assembly";
-    if (provinceId === "balochistan") return "Balochistan Assembly";
-    return "Provincial Assembly";
+    if (provinceId === "punjab") return text.punjabAssembly;
+    if (provinceId === "sindh") return text.sindhAssembly;
+    if (provinceId === "kp") return text.kpAssembly;
+    if (provinceId === "balochistan") return text.balochistanAssembly;
+    return text.provincialAssembly;
   }
-  return typeName.trim() || "Assembly";
+  return typeName.trim() || text.assembly;
 }
 
-export function constituencySections<T extends ConstituencyGroupRow>(rows: T[], provincialHeading = "Provincial Assemblies") {
+export function constituencySections<T extends ConstituencyGroupRow>(
+  rows: T[],
+  provincialHeading = "Provincial Assemblies",
+  language: Language = "EN",
+) {
+  const text = sharedText(language);
   const national = new Map<string, T[]>();
   const other = new Map<string, T[]>();
   const provincial = new Map<string, T[]>();
@@ -97,7 +105,7 @@ export function constituencySections<T extends ConstituencyGroupRow>(rows: T[], 
     if (isProvincialAssembly(row.electionTypeName)) {
       const provinceId = canonicalProvince(row.province);
       if (!provinceId) {
-        const label = row.province.trim() || "Province not recorded";
+        const label = row.province.trim() || text.provinceNotRecorded;
         const list = unmatched.get(label) || [];
         list.push(row);
         unmatched.set(label, list);
@@ -118,7 +126,7 @@ export function constituencySections<T extends ConstituencyGroupRow>(rows: T[], 
     return {
       kind: "assembly" as const,
       id,
-      heading: assemblyHeading(ordered[0]?.electionTypeName || "National Assembly", ordered.map((row) => row.code)),
+      heading: assemblyHeading(language === "UR" ? text.nationalAssembly : (ordered[0]?.electionTypeName || "National Assembly"), ordered.map((row) => row.code)),
       rows: ordered,
     };
   }).sort((left, right) => left.heading.localeCompare(right.heading));
@@ -126,7 +134,7 @@ export function constituencySections<T extends ConstituencyGroupRow>(rows: T[], 
   const provinces: ProvinceSection<T>[] = PROVINCE_ORDER.flatMap((item) => {
     const list = provincial.get(item.id);
     if (!list?.length) return [];
-    return [{ id: item.id, heading: `${item.prefix} — ${item.name}`, rows: byCode(list) }];
+    return [{ id: item.id, heading: `${item.prefix} — ${text[item.key]}`, rows: byCode(list) }];
   });
   for (const [label, list] of [...unmatched.entries()].sort((left, right) => left[0].localeCompare(right[0]))) {
     provinces.push({ id: `other:${label}`, heading: label, rows: byCode(list) });
@@ -137,7 +145,7 @@ export function constituencySections<T extends ConstituencyGroupRow>(rows: T[], 
     return {
       kind: "assembly" as const,
       id,
-      heading: assemblyHeading(ordered[0]?.electionTypeName || "Assembly", ordered.map((row) => row.code)),
+      heading: assemblyHeading(ordered[0]?.electionTypeName || text.assembly, ordered.map((row) => row.code)),
       rows: ordered,
     };
   }).sort((left, right) => left.heading.localeCompare(right.heading));

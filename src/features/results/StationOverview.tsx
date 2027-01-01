@@ -63,6 +63,7 @@ const COPY = {
     share: "Vote share",
     rank: "Rank",
     countingFinal: "Counting Completed",
+    station: "Station",
   },
   UR: {
     title: "پولنگ اسٹیشن",
@@ -76,6 +77,7 @@ const COPY = {
     share: "ووٹ شیئر",
     rank: "درجہ",
     countingFinal: "گنتی مکمل",
+    station: "اسٹیشن",
   },
 };
 
@@ -87,11 +89,11 @@ function paint(kind: TileKind) {
   return COLOR.waiting;
 }
 
-function stationName(row: RawStation) {
-  return row.stationName || row.name || "Station";
+function stationName(row: RawStation, fallback = "Station") {
+  return row.stationName || row.name || fallback;
 }
 
-function mergeStations(contest: StationContest, party: RawStation[], comparison: RawStation[]): LoadedStation[] {
+function mergeStations(contest: StationContest, party: RawStation[], comparison: RawStation[], fallback = "Station"): LoadedStation[] {
   const partyById = new Map(party.map((row) => [row.pollingStationId, row]));
   const comparisonById = new Map(comparison.map((row) => [row.pollingStationId, row]));
   return [...new Set([...partyById.keys(), ...comparisonById.keys()])]
@@ -113,7 +115,7 @@ function mergeStations(contest: StationContest, party: RawStation[], comparison:
         constituencyName: contest.name,
         pollingStationId: id,
         stationNumber: raw?.stationNumber || "",
-        stationName: raw ? stationName(raw) : "Station",
+        stationName: raw ? stationName(raw, fallback) : fallback,
         rank: place.rank || "—",
         votes: place.votes,
         margin: place.margin,
@@ -127,7 +129,7 @@ function mergeStations(contest: StationContest, party: RawStation[], comparison:
     .sort((left, right) => stationSort(left.stationNumber, right.stationNumber));
 }
 
-async function loadContest(contest: StationContest) {
+async function loadContest(contest: StationContest, fallback = "Station") {
   const [comparisonResult, partyResult] = await Promise.allSettled([
     api.get(`/results/comparison/contests/${contest.contestId}/stations`),
     api.get(`/results/party-reported/contests/${contest.contestId}/stations`),
@@ -141,7 +143,7 @@ async function loadContest(contest: StationContest) {
   const party = partyResult.status === "fulfilled" && Array.isArray(partyResult.value?.stations)
     ? partyResult.value.stations as RawStation[]
     : [];
-  return mergeStations(contest, party, comparison);
+  return mergeStations(contest, party, comparison, fallback);
 }
 
 type Block =
@@ -214,7 +216,7 @@ export function StationOverview({
         active += 1;
         const token = (contestEpoch.current.get(contest.contestId) || 0) + 1;
         contestEpoch.current.set(contest.contestId, token);
-        loadContest(contest)
+        loadContest(contest, text.station)
           .then((stations) => {
             if (cancelled || contestEpoch.current.get(contest.contestId) !== token) return;
             cache.current.set(contest.contestId, stations);
@@ -250,7 +252,7 @@ export function StationOverview({
         const token = (contestEpoch.current.get(contest.contestId) || 0) + 1;
         contestEpoch.current.set(contest.contestId, token);
         try {
-          const stations = await loadContest(contest);
+          const stations = await loadContest(contest, text.station);
           if (cancelled || contestEpoch.current.get(contest.contestId) !== token) return;
           cache.current.set(contest.contestId, stations);
         } catch {

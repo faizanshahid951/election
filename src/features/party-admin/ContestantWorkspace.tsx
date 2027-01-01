@@ -5,6 +5,10 @@ import { ImportDrawer, ImportFileSection, importPreviewLabel } from "./ImportDra
 import { useShell } from "../../app/layout/AppShell";
 import { defaultPartyElectionId } from "./partyElectionDefault";
 import { EmptyState, SetupBadge, SetupPager } from "../../shared/components/ui";
+import { ballotText } from "./ballotLabels";
+import { fill } from "../../shared/language/sharedLabels";
+import { pageDir } from "../../shared/language/uiText";
+import type { Language } from "../../shared/language/language";
 
 type Mode = "list" | "create" | "edit" | "import";
 type Affiliation = "OWN_PARTY" | "OPPOSING_PARTY" | "INDEPENDENT";
@@ -77,10 +81,11 @@ type CommitResult = { live: boolean; status: string };
 const AUTHORIZED = new Set(["SCHEDULED", "POLLING_ACTIVE"]);
 const PAGE_SIZE = 20;
 
-function typeLabel(affiliation: Affiliation) {
-  if (affiliation === "OWN_PARTY") return "Your candidate";
-  if (affiliation === "OPPOSING_PARTY") return "Other party";
-  return "Independent";
+function typeLabel(affiliation: Affiliation, language: Language = "EN") {
+  const text = ballotText(language);
+  if (affiliation === "OWN_PARTY") return text.own;
+  if (affiliation === "OPPOSING_PARTY") return text.other;
+  return text.independent;
 }
 
 function electionLabel(row: ElectionOption) {
@@ -100,15 +105,17 @@ function shownSymbol(symbol: string | null | undefined) {
   return value;
 }
 
-function statusLine(status: RosterReview["status"], ownName: string) {
-  if (status === "LOCKED") return "Results are in · this list cannot be changed.";
-  if (status === "PUBLISHED") return ownName ? `Published · ${ownName}` : "Published";
-  return "Not published yet · agents cannot enter votes.";
+function statusLine(status: RosterReview["status"], ownName: string, language: Language = "EN") {
+  const text = ballotText(language);
+  if (status === "LOCKED") return text.locked;
+  if (status === "PUBLISHED") return ownName ? fill(text.publishedOwn, { name: ownName }) : text.published;
+  return text.draft;
 }
 
-function changeReason(status: RosterReview["status"] | "", rowLocked: boolean) {
-  if (status === "LOCKED" || rowLocked) return "Results are already recorded.";
-  if (!status) return "Loading this list.";
+function changeReason(status: RosterReview["status"] | "", rowLocked: boolean, language: Language = "EN") {
+  const text = ballotText(language);
+  if (status === "LOCKED" || rowLocked) return text.resultsRecorded;
+  if (!status) return text.loadingList;
   return "";
 }
 
@@ -128,23 +135,24 @@ function republishBody(contestId: string, source: RosterReview | null) {
   };
 }
 
-const LIVE_UPDATE = "Update the list agents are using?";
-
 export function ContestantWorkspace({ mode }: { mode: Mode }) {
-  const { notify } = useShell();
+  const { notify, language } = useShell();
   const params = useParams();
-  return <BallotList mode={mode} contestantId={params.contestantId} notify={notify} />;
+  return <BallotList mode={mode} contestantId={params.contestantId} notify={notify} language={language} />;
 }
 
 function BallotList({
   mode,
   contestantId,
   notify,
+  language,
 }: {
   mode: Mode;
   contestantId?: string;
   notify: (message: string) => void;
+  language: Language;
 }) {
+  const text = ballotText(language);
   const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const electionId = params.get("electionId") || "";
@@ -188,7 +196,7 @@ function BallotList({
     } catch (err) {
       setRows([]);
       setReview(null);
-      setError(err instanceof Error ? err.message : "Could not load this list.");
+      setError(err instanceof Error ? err.message : text.loadFailed);
       return false;
     } finally {
       setLoading(false);
@@ -319,7 +327,7 @@ function BallotList({
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const pageRows = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const ownName = review?.ownCandidate?.displayName || rows.find((row) => row.affiliation === "OWN_PARTY")?.displayName || "";
-  const summary = review ? statusLine(review.status, ownName) : "";
+  const summary = review ? statusLine(review.status, ownName, language) : "";
   const contestsReady = Boolean(electionId) && contestsLoadedFor === electionId;
   const choicePending =
     !electionsLoaded ||
@@ -347,8 +355,8 @@ function BallotList({
   }
 
   async function commitRosterChange(mutate: () => Promise<void>): Promise<CommitResult> {
-    if (!contestId) throw new Error("Choose a constituency first.");
-    if (rosterStatus === "LOCKED") throw new Error("Results are in · this list cannot be changed.");
+    if (!contestId) throw new Error(text.chooseConstituencyFirst);
+    if (rosterStatus === "LOCKED") throw new Error(text.locked);
     const live = rosterStatus === "PUBLISHED";
     if (live) await api.post("/party/contestants/roster/revise", { contestId });
     let status = live ? "PUBLISHED" : rosterStatus || "DRAFT";
@@ -378,14 +386,14 @@ function BallotList({
       });
       notify(
         result.status === "LOCKED"
-          ? "List updated. Results are already recorded, so it is locked."
+          ? text.lockedAfterResults
           : live
-            ? "Removed from this list. Agents are using this list."
-            : "Removed from this list. Their login was not deleted.",
+            ? text.removedLive
+            : text.removed,
       );
       setPendingRemove(null);
     } catch (err) {
-      const message = err instanceof Error ? err.message : "Could not remove this person.";
+      const message = err instanceof Error ? err.message : text.removeFailed;
       setRemoveError(message);
       notify(message);
     } finally {
@@ -416,54 +424,54 @@ function BallotList({
   const addPermitted = reviewReady && !listLocked;
   const importPermitted = reviewReady && editable && !listLocked;
   const emptyCopy = !electionsLoaded || choicePending
-    ? { title: "Loading the ballot list", body: "Election and constituency choices are loading." }
+    ? { title: text.loadingBallot, body: text.loadingChoices }
     : elections.length === 0
-      ? { title: "No open election", body: "There is no election open for a ballot list." }
+      ? { title: text.noOpenElection, body: text.emptyNoElection }
       : !electionId
-        ? { title: "Choose an election", body: "Select an election and a constituency to see this list." }
+        ? { title: text.chooseElection, body: text.emptyChoose }
         : contests.length === 0
-          ? { title: "No open constituency", body: "No constituency is open for this election." }
-          : { title: "Choose a constituency", body: "Select a constituency to see the contestants on this list." };
-  const addTitle = addPermitted ? undefined : !electionId ? "Choose an election." : !contestId ? "Choose a constituency." : listLocked ? "Results are already recorded." : "Loading this list.";
+          ? { title: text.noOpenConstituency, body: text.emptyNoSeat }
+          : { title: text.chooseConstituency, body: text.emptyChooseSeat };
+  const addTitle = addPermitted ? undefined : !electionId ? text.chooseElectionPeriod : !contestId ? text.chooseConstituencyPeriod : listLocked ? text.resultsRecorded : text.loadingList;
   const importTitle = importPermitted
     ? undefined
     : !electionId
-      ? "Choose an election."
+      ? text.chooseElectionPeriod
       : !contestId
-        ? "Choose a constituency."
+        ? text.chooseConstituencyPeriod
         : listLocked
-          ? "Results are already recorded."
+          ? text.resultsRecorded
           : rosterStatus === "PUBLISHED"
-            ? "This list is already published."
-            : "Loading this list.";
+            ? text.alreadyPublished
+            : text.loadingList;
 
   return (
-    <section className="ballot-list" aria-labelledby="ballot-list-title">
+    <section className="ballot-list" aria-labelledby="ballot-list-title" dir={pageDir(language)}>
       <header className="ballot-head">
         <div>
-          <h1 id="ballot-list-title">Ballot list</h1>
-          <p>Contestants for the selected constituency.</p>
+          <h1 id="ballot-list-title">{text.title}</h1>
+          <p>{text.subtitle}</p>
         </div>
         <div className="ballot-actions">
           <button type="button" className="button primary" onClick={openAdd} disabled={!addPermitted} title={addTitle}>
-            Add Contestant
+            {text.add}
           </button>
           <button type="button" className="button secondary" onClick={openImport} disabled={!importPermitted} title={importTitle}>
-            Import PDF / Excel / CSV
+            {text.import}
           </button>
         </div>
       </header>
 
       <div className="ballot-selects">
         <label>
-          <span>Election</span>
+          <span>{text.election}</span>
           <select
-            aria-label="Election"
+            aria-label={text.election}
             value={electionId}
             disabled={!electionsLoaded || elections.length === 0}
             onChange={(event) => setElection(event.target.value)}
           >
-            <option value="">{electionsLoaded && elections.length === 0 ? "No open election" : "Choose an election"}</option>
+            <option value="">{electionsLoaded && elections.length === 0 ? text.noOpenElection : text.chooseElection}</option>
             {elections.map((row) => (
               <option key={row.id} value={row.id}>
                 {electionLabel(row)}
@@ -472,14 +480,14 @@ function BallotList({
           </select>
         </label>
         <label>
-          <span>Constituency</span>
+          <span>{text.constituency}</span>
           <select
-            aria-label="Constituency"
+            aria-label={text.constituency}
             value={contestId}
             disabled={!electionId || !contestsReady}
             onChange={(event) => setContest(event.target.value)}
           >
-            <option value="">{electionId && contestsReady && contests.length === 0 ? "No open constituency" : "Choose a constituency"}</option>
+            <option value="">{electionId && contestsReady && contests.length === 0 ? text.noOpenConstituency : text.chooseConstituency}</option>
             {contests.map((row) => (
               <option key={row.id} value={row.id}>
                 {contestLabel(row, contests)}
@@ -495,13 +503,13 @@ function BallotList({
         <EmptyState title={emptyCopy.title} body={emptyCopy.body} />
       ) : (
         <>
-          {loading && !review ? <p className="ballot-quiet">Loading this list…</p> : null}
+          {loading && !review ? <p className="ballot-quiet">{text.loading}</p> : null}
           {summary || (review && editable && review.total > 0) ? (
             <div className="ballot-status-row">
               {summary ? <p className="ballot-quiet">{summary}</p> : <span />}
               {review && editable && review.total > 0 ? (
                 <button type="button" className="button primary" onClick={() => { setPendingRemove(null); setPublishOpen(true); }}>
-                  Publish list
+                  {text.publish}
                 </button>
               ) : null}
             </div>
@@ -510,8 +518,8 @@ function BallotList({
           {rows.length >= 8 ? (
             <input
               className="ballot-search"
-              aria-label="Search this list"
-              placeholder="Search name or party"
+              aria-label={text.search}
+              placeholder={text.searchPlaceholder}
               value={search}
               onChange={(event) => {
                 setSearch(event.target.value);
@@ -521,7 +529,7 @@ function BallotList({
           ) : null}
 
           {!loading && pageRows.length === 0 ? (
-            <p className="ballot-quiet">{rows.length ? "No one matches that search." : "No one is on this list yet."}</p>
+            <p className="ballot-quiet">{rows.length ? text.noMatch : text.empty}</p>
           ) : null}
 
           {pageRows.length ? (
@@ -529,17 +537,17 @@ function BallotList({
               <table className="ballot-table">
                 <thead>
                   <tr>
-                    <th>Order</th>
-                    <th>Name</th>
-                    <th>Party</th>
-                    <th>Type</th>
-                    <th>Actions</th>
+                    <th>{text.order}</th>
+                    <th>{text.name}</th>
+                    <th>{text.party}</th>
+                    <th>{text.type}</th>
+                    <th>{text.actions}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {pageRows.map((row) => {
                     const symbol = shownSymbol(row.symbol);
-                    const reason = listLocked ? "" : changeReason(rosterStatus, row.locked);
+                    const reason = listLocked ? "" : changeReason(rosterStatus, row.locked, language);
                     const blocked = listLocked || Boolean(reason);
                     return (
                       <tr key={row.id}>
@@ -553,14 +561,14 @@ function BallotList({
                         </td>
                         <td>
                           <SetupBadge tone={row.affiliation === "OWN_PARTY" ? "green" : row.isIndependent ? "amber" : "gray"}>
-                            {typeLabel(row.affiliation)}
+                            {typeLabel(row.affiliation, language)}
                           </SetupBadge>
                         </td>
                         <td>
                           <div className="ballot-row-actions">
                             <span title={reason || undefined}>
                               <button type="button" className="button secondary small" disabled={blocked} onClick={() => openEdit(row)}>
-                                Edit
+                                {text.edit}
                               </button>
                             </span>
                             <span title={reason || undefined}>
@@ -573,7 +581,7 @@ function BallotList({
                                   setPendingRemove(row);
                                 }}
                               >
-                                Remove
+                                {text.remove}
                               </button>
                             </span>
                           </div>
@@ -591,11 +599,12 @@ function BallotList({
 
       {mode === "create" ? (
         <RosterEditor
-          title="Add contestant"
-          closeLabel="Close add contestant"
+          title={text.addTitle}
+          closeLabel={text.closeAdd}
           rosterStatus={rosterStatus}
           known={Boolean(review) || Boolean(error) || !contestId}
           onClose={closeDrawer}
+          language={language}
         >
           <ContestantForm
             key={contestId || "new"}
@@ -609,16 +618,18 @@ function BallotList({
               await load();
               closeDrawer();
             }}
+            language={language}
           />
         </RosterEditor>
       ) : null}
       {mode === "edit" && contestantId ? (
         <RosterEditor
-          title="Edit contestant"
-          closeLabel="Close edit"
+          title={text.editTitle}
+          closeLabel={text.closeEdit}
           rosterStatus={rosterStatus}
           known={Boolean(review) || Boolean(error)}
           onClose={closeDrawer}
+          language={language}
         >
           <ContestantForm
             key={contestantId}
@@ -632,16 +643,18 @@ function BallotList({
               await load();
               closeDrawer();
             }}
+            language={language}
           />
         </RosterEditor>
       ) : null}
       {mode === "import" ? (
         <RosterEditor
-          title="Import Ballot List"
-          closeLabel="Close import"
+          title={text.importTitle}
+          closeLabel={text.closeImport}
           rosterStatus={rosterStatus}
           known={Boolean(review) || Boolean(error) || !contestId}
           onClose={closeDrawer}
+          language={language}
         >
           <ContestantImport
             contestId={contestId}
@@ -652,6 +665,7 @@ function BallotList({
             onSaved={async () => {
               await load();
             }}
+            language={language}
           />
         </RosterEditor>
       ) : null}
@@ -665,23 +679,24 @@ function BallotList({
             setPublishOpen(false);
             await load();
           }}
+          language={language}
         />
       ) : null}
       {pendingRemove ? (
-        <Drawer title="Remove from this list" closeLabel="Close remove" onClose={() => setPendingRemove(null)}>
+        <Drawer title={text.removeTitle} closeLabel={text.closeRemove} onClose={() => setPendingRemove(null)} language={language}>
           <div className="ballot-drawer-body">
             {rosterStatus === "PUBLISHED" ? (
-              <p>{LIVE_UPDATE}</p>
+              <p>{text.liveUpdate}</p>
             ) : (
-              <p>Remove {pendingRemove.displayName} from this list? This does not delete their login.</p>
+              <p>{fill(text.removeConfirm, { name: pendingRemove.displayName })}</p>
             )}
             {removeError ? <p className="form-error">{removeError}</p> : null}
             <div className="ballot-drawer-actions">
               <button type="button" className="button secondary" onClick={() => setPendingRemove(null)} disabled={busy}>
-                Cancel
+                {text.cancel}
               </button>
               <button type="button" className="button primary" onClick={() => void confirmRemove()} disabled={busy}>
-                {busy ? (rosterStatus === "PUBLISHED" ? "Updating…" : "Removing…") : rosterStatus === "PUBLISHED" ? "Confirm" : "Remove"}
+                {busy ? (rosterStatus === "PUBLISHED" ? text.updating : text.removing) : rosterStatus === "PUBLISHED" ? text.confirm : text.remove}
               </button>
             </div>
           </div>
@@ -698,6 +713,7 @@ function RosterEditor({
   known,
   onClose,
   children,
+  language,
 }: {
   title: string;
   closeLabel: string;
@@ -705,21 +721,23 @@ function RosterEditor({
   known: boolean;
   onClose: () => void;
   children: ReactNode;
+  language: Language;
 }) {
+  const text = ballotText(language);
   if (!known) {
     return (
-      <Drawer title={title} closeLabel={closeLabel} onClose={onClose}>
+      <Drawer title={title} closeLabel={closeLabel} onClose={onClose} language={language}>
         <div className="ballot-drawer-body">
-          <p>Loading this list…</p>
+          <p>{text.loading}</p>
         </div>
       </Drawer>
     );
   }
   if (rosterStatus === "LOCKED") {
     return (
-      <Drawer title={title} closeLabel={closeLabel} onClose={onClose}>
+      <Drawer title={title} closeLabel={closeLabel} onClose={onClose} language={language}>
         <div className="ballot-drawer-body">
-          <p>Results are in · this list cannot be changed.</p>
+          <p>{text.locked}</p>
         </div>
       </Drawer>
     );
@@ -732,20 +750,23 @@ function Drawer({
   closeLabel,
   onClose,
   children,
+  language = "EN",
 }: {
   title: string;
   closeLabel: string;
   onClose: () => void;
   children: ReactNode;
+  language?: Language;
 }) {
+  const text = ballotText(language);
   return (
     <div className="agent-drawer-layer">
       <button type="button" className="agent-drawer-scrim" aria-label={closeLabel} onClick={onClose} />
-      <aside className="agent-drawer ballot-drawer" role="dialog" aria-modal="true" aria-labelledby="ballot-drawer-title">
+      <aside className="agent-drawer ballot-drawer" role="dialog" aria-modal="true" aria-labelledby="ballot-drawer-title" dir={pageDir(language)}>
         <header className="agent-drawer-head">
           <h2 id="ballot-drawer-title">{title}</h2>
           <button type="button" className="button secondary" onClick={onClose}>
-            Close
+            {text.close}
           </button>
         </header>
         {children}
@@ -764,6 +785,7 @@ function ContestantForm({
   onCommit,
   onClose,
   onSaved,
+  language,
 }: {
   contestId?: string;
   contestantId?: string;
@@ -774,7 +796,9 @@ function ContestantForm({
   onCommit: (mutate: () => Promise<void>) => Promise<CommitResult>;
   onClose: () => void;
   onSaved: () => Promise<void> | void;
+  language: Language;
 }) {
+  const text = ballotText(language);
   const editing = Boolean(contestantId);
   const [submitting, setSubmitting] = useState(false);
   const [liveConfirm, setLiveConfirm] = useState(false);
@@ -810,23 +834,23 @@ function ContestantForm({
   const ownAlreadyListed = rows.some((row) => row.affiliation === "OWN_PARTY");
   const ownOptions = candidates.filter((row) => row.assignedContest?.id === contestId && !rows.some((item) => item.candidateProfileId === row.id));
   const frozen = rosterStatus === "LOCKED" || Boolean(contestant?.locked);
-  const reason = frozen ? "Results are already recorded." : "";
+  const reason = frozen ? text.resultsRecorded : "";
   const fieldsLocked = frozen || liveConfirm;
 
   function validationError() {
-    if (frozen) return "Results are already recorded.";
-    if (!editing && !contestId) return "Choose an election and a constituency.";
+    if (frozen) return text.resultsRecorded;
+    if (!editing && !contestId) return text.chooseBoth;
     if (!editing && affiliation === "OWN_PARTY") {
-      if (ownAlreadyListed) return "Your candidate is already on this list.";
-      if (!candidateProfileId) return "Choose the candidate account assigned to this constituency.";
+      if (ownAlreadyListed) return text.ownAlready;
+      if (!candidateProfileId) return text.chooseAccount;
     }
     const own = ownOptions.find((row) => row.id === candidateProfileId);
     const name = !editing && affiliation === "OWN_PARTY" ? own?.user.fullName || "" : displayName.trim();
-    if (!name) return "Full name is required.";
-    if (affiliation === "OPPOSING_PARTY" && !partyName.trim()) return "Party name is required.";
+    if (!name) return text.nameRequired;
+    if (affiliation === "OPPOSING_PARTY" && !partyName.trim()) return text.partyRequired;
     const ballot = ballotNumber.trim() ? Number(ballotNumber) : undefined;
-    if (ballotNumber.trim() && (!Number.isInteger(ballot) || (ballot || 0) < 1)) return "Ballot number must be a positive whole number.";
-    if (editing && !ballot) return "Ballot number must be a positive whole number.";
+    if (ballotNumber.trim() && (!Number.isInteger(ballot) || (ballot || 0) < 1)) return text.ballotNumber;
+    if (editing && !ballot) return text.ballotNumber;
     return "";
   }
 
@@ -864,15 +888,15 @@ function ContestantForm({
           ...(affiliation === "OWN_PARTY" ? { candidateProfileId } : {}),
         });
       });
-      if (result.status === "LOCKED") notify("List updated. Results are already recorded, so it is locked.");
-      else if (live && editing) notify("List updated. Agents are using this list.");
-      else if (live) notify(affiliation === "OWN_PARTY" ? "Your candidate is on the list. Agents are using this list." : "Added to the list. Agents are using this list.");
-      else if (editing) notify("Contestant updated.");
-      else notify(affiliation === "OWN_PARTY" ? "Your candidate is on the list." : "Added to the list. No login was created.");
+      if (result.status === "LOCKED") notify(text.lockedAfterResults);
+      else if (live && editing) notify(text.updatedLive);
+      else if (live) notify(affiliation === "OWN_PARTY" ? text.ownLive : text.addedLive);
+      else if (editing) notify(text.updated);
+      else notify(affiliation === "OWN_PARTY" ? text.ownAdded : text.added);
       await onSaved();
     } catch (err) {
       setLiveConfirm(false);
-      setError(err instanceof Error ? err.message : "Could not save.");
+      setError(err instanceof Error ? err.message : text.saveFailed);
     } finally {
       setSubmitting(false);
     }
@@ -894,30 +918,30 @@ function ContestantForm({
   }
 
   return (
-    <Drawer title={editing ? "Edit contestant" : "Add contestant"} closeLabel={editing ? "Close edit" : "Close add contestant"} onClose={onClose}>
+    <Drawer title={editing ? text.editTitle : text.addTitle} closeLabel={editing ? text.closeEdit : text.closeAdd} onClose={onClose} language={language}>
       <form className="agent-drawer-form ballot-form" onSubmit={submit} noValidate>
-        {editing && !contestant ? <p>Loading contestant…</p> : null}
-        {!editing && !contestId ? <p>Choose an election and a constituency first.</p> : null}
+        {editing && !contestant ? <p>{text.loadingContestant}</p> : null}
+        {!editing && !contestId ? <p>{text.chooseFirst}</p> : null}
         <label>
-          <span>Type</span>
+          <span>{text.type}</span>
           {editing ? (
-            <input value={typeLabel(affiliation)} readOnly disabled />
+            <input value={typeLabel(affiliation, language)} readOnly disabled />
           ) : (
-            <select aria-label="Type" value={affiliation} onChange={(event) => setAffiliation(event.target.value as Affiliation)} disabled={fieldsLocked}>
-              <option value="OPPOSING_PARTY">Other party</option>
-              <option value="INDEPENDENT">Independent</option>
-              <option value="OWN_PARTY">Your candidate</option>
+            <select aria-label={text.type} value={affiliation} onChange={(event) => setAffiliation(event.target.value as Affiliation)} disabled={fieldsLocked}>
+              <option value="OPPOSING_PARTY">{text.other}</option>
+              <option value="INDEPENDENT">{text.independent}</option>
+              <option value="OWN_PARTY">{text.own}</option>
             </select>
           )}
         </label>
         {!editing && affiliation === "OWN_PARTY" ? (
           ownAlreadyListed ? (
-            <p>Your candidate is already on this list.</p>
+            <p>{text.ownAlready}</p>
           ) : (
             <label>
-              <span>Candidate account</span>
+              <span>{text.candidateAccount}</span>
               <select
-                aria-label="Candidate account"
+                aria-label={text.candidateAccount}
                 value={candidateProfileId}
                 onChange={(event) => {
                   const id = event.target.value;
@@ -928,7 +952,7 @@ function ContestantForm({
                 required
                 disabled={fieldsLocked}
               >
-                <option value="">Choose the assigned candidate</option>
+                <option value="">{text.chooseAssigned}</option>
                 {ownOptions.map((row) => (
                   <option key={row.id} value={row.id}>
                     {row.user.fullName}
@@ -940,61 +964,61 @@ function ContestantForm({
         ) : null}
         {editing || affiliation !== "OWN_PARTY" ? (
           <label>
-            <span>Full name</span>
-            <input aria-label="Full name" value={displayName} onChange={(event) => setDisplayName(event.target.value)} disabled={fieldsLocked} required />
+            <span>{text.fullName}</span>
+            <input aria-label={text.fullName} value={displayName} onChange={(event) => setDisplayName(event.target.value)} disabled={fieldsLocked} required />
           </label>
         ) : affiliation === "OWN_PARTY" && displayName ? (
           <label>
-            <span>Full name</span>
-            <input aria-label="Full name" value={displayName} readOnly disabled />
+            <span>{text.fullName}</span>
+            <input aria-label={text.fullName} value={displayName} readOnly disabled />
           </label>
         ) : null}
         {affiliation === "OPPOSING_PARTY" ? (
           <label>
-            <span>Party name</span>
-            <input aria-label="Party name" value={partyName} onChange={(event) => setPartyName(event.target.value)} disabled={fieldsLocked} required />
+            <span>{text.partyName}</span>
+            <input aria-label={text.partyName} value={partyName} onChange={(event) => setPartyName(event.target.value)} disabled={fieldsLocked} required />
           </label>
         ) : null}
         <label>
-          <span>Symbol</span>
-          <input aria-label="Symbol" value={symbol} onChange={(event) => setSymbol(event.target.value)} placeholder="Optional" disabled={fieldsLocked} />
+          <span>{text.symbol}</span>
+          <input aria-label={text.symbol} value={symbol} onChange={(event) => setSymbol(event.target.value)} placeholder={text.optional} disabled={fieldsLocked} />
         </label>
         <label>
-          <span>Ballot number</span>
+          <span>{text.ballot}</span>
           <input
-            aria-label="Ballot number"
+            aria-label={text.ballot}
             inputMode="numeric"
             value={ballotNumber}
             onChange={(event) => setBallotNumber(event.target.value)}
-            placeholder="Optional"
+            placeholder={text.optional}
             disabled={fieldsLocked}
           />
-          {editing ? null : <small>Left blank, the next number is used.</small>}
+          {editing ? null : <small>{text.nextNumber}</small>}
         </label>
         {!editing && affiliation !== "OWN_PARTY" ? (
-          <p>Other parties and independents are names only. They do not get a login.</p>
+          <p>{text.namesOnly}</p>
         ) : null}
         {!editing && affiliation === "OWN_PARTY" && !ownAlreadyListed && candidatesReady && ownOptions.length === 0 ? (
-          <p>No candidate account is assigned to this constituency.</p>
+          <p>{text.noAccount}</p>
         ) : null}
         {reason ? <p className="form-error">{reason}</p> : null}
         {error ? <p className="form-error">{error}</p> : null}
         {liveConfirm ? (
           <>
-            <p>{LIVE_UPDATE}</p>
+            <p>{text.liveUpdate}</p>
             <div className="ballot-drawer-actions">
               <button type="button" className="button secondary" onClick={() => setLiveConfirm(false)} disabled={submitting}>
-                Cancel
+                {text.cancel}
               </button>
               <button type="button" className="button primary" onClick={() => void persist()} disabled={submitting}>
-                {submitting ? "Updating…" : "Confirm"}
+                {submitting ? text.updating : text.confirm}
               </button>
             </div>
           </>
         ) : (
           <div className="ballot-drawer-actions">
             <button className="button primary" type="submit" disabled={submitting || frozen || (!editing && !contestId) || (!editing && affiliation === "OWN_PARTY" && ownAlreadyListed)}>
-              {submitting ? "Saving…" : editing ? "Save" : "Add contestant"}
+              {submitting ? text.saving : editing ? text.save : text.addContestant}
             </button>
           </div>
         )}
@@ -1009,13 +1033,16 @@ function PublishDrawer({
   notify,
   onClose,
   onPublished,
+  language,
 }: {
   contestId: string;
   review: RosterReview;
   notify: (message: string) => void;
   onClose: () => void;
   onPublished: () => Promise<void> | void;
+  language: Language;
 }) {
+  const text = ballotText(language);
   const [confirmed, setConfirmed] = useState(false);
   const [sourceKind, setSourceKind] = useState<SourceKind>("NONE");
   const [sourceReference, setSourceReference] = useState("");
@@ -1037,19 +1064,19 @@ function PublishDrawer({
         sourceReference: sourceKind === "NONE" ? "" : sourceReference.trim(),
         completenessAcknowledged: sourceKind === "FORM_33" ? completeness : false,
       });
-      notify(data.status === "LOCKED" ? "List published. Results are already recorded, so it is locked." : "List published. Agents can enter votes.");
+      notify(data.status === "LOCKED" ? text.publishedLocked : text.publishedLive);
       await onPublished();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not publish this list.");
+      setError(err instanceof Error ? err.message : text.publishFailed);
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <Drawer title="Publish list" closeLabel="Close publish" onClose={onClose}>
+    <Drawer title={text.publish} closeLabel={text.closePublish} onClose={onClose} language={language}>
       <div className="ballot-drawer-body">
-        <p>Agents can enter votes after you publish.</p>
+        <p>{text.agentsAfter}</p>
         {review.issues.length ? (
           <ul className="ballot-issues">
             {review.issues.map((issue) => (
@@ -1059,36 +1086,36 @@ function PublishDrawer({
         ) : null}
         <label className="ballot-check">
           <input type="checkbox" checked={confirmed} onChange={(event) => setConfirmed(event.target.checked)} />
-          I have reviewed this list.
+          {text.reviewed}
         </label>
         <details className="ballot-source">
-          <summary>Where did these names come from?</summary>
+          <summary>{text.sourceQuestion}</summary>
           <label>
-            <span>Source</span>
-            <select aria-label="Where these names came from" value={sourceKind} onChange={(event) => setSourceKind(event.target.value as SourceKind)}>
-              <option value="NONE">Not recorded</option>
-              <option value="FORM_33">ECP Form-33</option>
-              <option value="OTHER">Another list</option>
+            <span>{text.sourceField}</span>
+            <select aria-label={text.source} value={sourceKind} onChange={(event) => setSourceKind(event.target.value as SourceKind)}>
+              <option value="NONE">{text.notRecorded}</option>
+              <option value="FORM_33">{text.form33}</option>
+              <option value="OTHER">{text.anotherList}</option>
             </select>
           </label>
           {sourceKind !== "NONE" ? (
             <label>
-              <span>Reference</span>
-              <input aria-label="Source reference" value={sourceReference} onChange={(event) => setSourceReference(event.target.value)} />
+              <span>{text.reference}</span>
+              <input aria-label={text.sourceReference} value={sourceReference} onChange={(event) => setSourceReference(event.target.value)} />
             </label>
           ) : null}
           {sourceKind === "FORM_33" ? (
             <label className="ballot-check">
               <input type="checkbox" checked={completeness} onChange={(event) => setCompleteness(event.target.checked)} />
-              I checked these names against that list.
+              {text.checkedList}
             </label>
           ) : null}
-          <p>This is only a note. It does not officially verify the list.</p>
+          <p>{text.noteOnly}</p>
         </details>
         {error ? <p className="form-error">{error}</p> : null}
         <div className="ballot-drawer-actions">
           <button type="button" className="button primary" disabled={blocked || busy} onClick={publish}>
-            {busy ? "Publishing…" : "Publish list"}
+            {busy ? text.publishing : text.publish}
           </button>
         </div>
       </div>
@@ -1103,6 +1130,7 @@ function ContestantImport({
   onCommit,
   onClose,
   onSaved,
+  language,
 }: {
   contestId: string;
   rosterStatus: RosterReview["status"] | "";
@@ -1110,7 +1138,9 @@ function ContestantImport({
   onCommit: (mutate: () => Promise<void>) => Promise<CommitResult>;
   onClose: () => void;
   onSaved: () => Promise<void> | void;
+  language: Language;
 }) {
+  const text = ballotText(language);
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [history, setHistory] = useState<ImportHistory[]>([]);
@@ -1146,7 +1176,7 @@ function ContestantImport({
   async function upload(event: FormEvent) {
     event.preventDefault();
     if (!contestId || !file) {
-      setError("Choose a constituency and a PDF, Excel, or CSV file.");
+      setError(text.chooseFile);
       return;
     }
     setBusy(true);
@@ -1168,7 +1198,7 @@ function ContestantImport({
         constituencyCode: row.constituencyCode || "",
       }])));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not read that file.");
+      setError(err instanceof Error ? err.message : text.readFailed);
     } finally {
       setBusy(false);
     }
@@ -1206,16 +1236,16 @@ function ContestantImport({
           ],
         }, { "Idempotency-Key": preview.id });
       });
-      if (result.status === "LOCKED") notify("List updated. Results are already recorded, so it is locked.");
-      else if (live) notify(imported.replayed ? "This import was already confirmed. Agents are using this list." : `Imported ${imported.created} contestants. Agents are using this list.`);
-      else notify(imported.replayed ? "This import was already confirmed." : `Imported ${imported.created} contestants.`);
+      if (result.status === "LOCKED") notify(text.lockedAfterResults);
+      else if (live) notify(imported.replayed ? text.alreadyConfirmedLive : fill(text.importedLive, { count: imported.created || 0 }));
+      else notify(imported.replayed ? text.alreadyConfirmed : fill(text.imported, { count: imported.created || 0 }));
       setLiveConfirm(false);
       setPreview(null);
       setFile(null);
       await onSaved();
     } catch (err) {
       setLiveConfirm(false);
-      setError(err instanceof Error ? err.message : "Could not confirm the import.");
+      setError(err instanceof Error ? err.message : text.confirmFailed);
     } finally {
       setBusy(false);
     }
@@ -1224,14 +1254,14 @@ function ContestantImport({
   const canUpload = Boolean(contestId) && rosterStatus !== "LOCKED";
   return (
     <ImportDrawer
-      title="Import Ballot List"
+      title={text.importTitle}
       titleId="ballot-import-title"
-      closeLabel="Close import"
-      guidance={contestId ? "Correct unclear values before you confirm. This does not publish the list." : "Choose an election and a constituency first."}
+      closeLabel={text.closeImport}
+      guidance={contestId ? text.importGuidance : text.chooseFirst}
       formId="ballot-import-form"
       busy={busy}
       canPreview={canUpload && Boolean(file)}
-      previewLabel={importPreviewLabel(file, busy)}
+      previewLabel={importPreviewLabel(file, busy, language)}
       onClose={onClose}
       onSubmit={upload}
       fields={canUpload ? (
@@ -1240,7 +1270,7 @@ function ContestantImport({
           file={file}
           busy={busy}
           accept=".csv,.xls,.xlsx,.pdf,application/pdf"
-          inputLabel="Contestant file"
+          inputLabel={text.contestantFile}
           onFile={(next) => {
             setFile(next);
             setPreview(null);
@@ -1248,30 +1278,30 @@ function ContestantImport({
           }}
         />
       ) : rosterStatus === "LOCKED" ? (
-        <p className="import-guidance">Results are in · this list cannot be changed.</p>
+        <p className="import-guidance">{text.locked}</p>
       ) : null}
     >
       {error ? <p className="form-error" role="alert">{error}</p> : null}
       {preview ? (
         <section className="import-preview">
           <p className="import-summary">
-            {preview.valid ? `${preview.rowCount} rows are ready.` : `${preview.errorCount} rows need a correction.`}
+            {preview.valid ? fill(text.readyRows, { count: preview.rowCount }) : fill(text.errorRows, { count: preview.errorCount })}
             <button type="button" className="button secondary" onClick={() => {
               const row = Math.max(0, ...preview.rows.map((item) => item.row), ...added.map((item) => item.row)) + 1;
               const blank = { displayName: "", partyName: "", symbol: "", ballotNumber: "", constituencyCode: "" };
               setAdded((current) => [...current, { row, affiliation: null, errors: [], displayName: "", partyName: "", symbol: "", ballotNumber: null, constituencyCode: "" }]);
               setEdits((current) => ({ ...current, [row]: blank }));
-            }}>Add row</button>
+            }}>{text.addRow}</button>
           </p>
           <div className="ballot-table-wrap">
             <table className="ballot-table">
               <thead>
                 <tr>
-                  <th>Row</th>
-                  <th>Name</th>
-                  <th>Party</th>
-                  <th>Order</th>
-                  <th>Check</th>
+                  <th>{text.row}</th>
+                  <th>{text.name}</th>
+                  <th>{text.party}</th>
+                  <th>{text.order}</th>
+                  <th>{text.check}</th>
                 </tr>
               </thead>
               <tbody>
@@ -1291,25 +1321,25 @@ function ContestantImport({
                     <tr key={row.row}>
                       <td>
                         {row.row}
-                        <button type="button" className="button secondary" aria-label={`Remove row ${row.row}`} onClick={() => {
+                        <button type="button" className="button secondary" aria-label={fill(text.removeRow, { row: row.row })} onClick={() => {
                           if (added.some((item) => item.row === row.row)) setAdded((current) => current.filter((item) => item.row !== row.row));
                           else setRemoved((current) => [...current, row.row]);
-                        }}>Remove</button>
+                        }}>{text.remove}</button>
                       </td>
                       <td>
                         <div className="import-stack">
-                          <input aria-label={`Name for row ${row.row}`} value={edit.displayName} onChange={(event) => change("displayName", event.target.value)} />
-                          <input aria-label={`Constituency for row ${row.row}`} value={edit.constituencyCode} onChange={(event) => change("constituencyCode", event.target.value)} />
+                          <input aria-label={fill(text.nameForRow, { row: row.row })} value={edit.displayName} onChange={(event) => change("displayName", event.target.value)} />
+                          <input aria-label={fill(text.constituencyForRow, { row: row.row })} value={edit.constituencyCode} onChange={(event) => change("constituencyCode", event.target.value)} />
                         </div>
                       </td>
                       <td>
                         <div className="import-stack">
-                          <input aria-label={`Party for row ${row.row}`} value={edit.partyName} onChange={(event) => change("partyName", event.target.value)} />
-                          <input aria-label={`Symbol for row ${row.row}`} value={edit.symbol} onChange={(event) => change("symbol", event.target.value)} />
+                          <input aria-label={fill(text.partyForRow, { row: row.row })} value={edit.partyName} onChange={(event) => change("partyName", event.target.value)} />
+                          <input aria-label={fill(text.symbolForRow, { row: row.row })} value={edit.symbol} onChange={(event) => change("symbol", event.target.value)} />
                         </div>
                       </td>
-                      <td><input aria-label={`Serial for row ${row.row}`} value={edit.ballotNumber} onChange={(event) => change("ballotNumber", event.target.value)} /></td>
-                      <td className={row.errors.length ? "import-check is-error" : "import-check"}>{row.errors.length ? row.errors.join(" ") : "Ready"}</td>
+                      <td><input aria-label={fill(text.serialForRow, { row: row.row })} value={edit.ballotNumber} onChange={(event) => change("ballotNumber", event.target.value)} /></td>
+                      <td className={row.errors.length ? "import-check is-error" : "import-check"}>{row.errors.length ? row.errors.join(" ") : text.ready}</td>
                     </tr>
                   );
                 })}
@@ -1318,13 +1348,13 @@ function ContestantImport({
           </div>
           {liveConfirm ? (
             <div className="import-live">
-              <p>{LIVE_UPDATE}</p>
+              <p>{text.liveUpdate}</p>
               <div className="import-preview-actions">
                 <button type="button" className="button secondary" onClick={() => setLiveConfirm(false)} disabled={busy}>
-                  Cancel
+                  {text.cancel}
                 </button>
                 <button type="button" className="button primary" disabled={busy} onClick={() => void runImport()}>
-                  {busy ? "Updating…" : "Confirm"}
+                  {busy ? text.updating : text.confirm}
                 </button>
               </div>
             </div>
@@ -1335,7 +1365,7 @@ function ContestantImport({
                 const needsTouch = (row.uncertain || []).some((field) => !touched[`${row.row}:${field}`]) || (row.errors.some((item) => /not the selected constituency/i.test(item)) && !touched[`${row.row}:constituencyCode`]);
                 return hard || needsTouch;
               })} onClick={askImport}>
-                Confirm import
+                {text.confirmImport}
               </button>
             </div>
           )}
@@ -1345,7 +1375,7 @@ function ContestantImport({
         <ul className="ballot-history import-history">
           {history.map((row) => (
             <li key={row.id}>
-              {row.fileName} · {row.status === "CONFIRMED" ? "Confirmed" : "Previewed"} · {row.rowCount} rows
+              {row.fileName} · {row.status === "CONFIRMED" ? text.confirmed : text.previewed} · {fill(text.rowsCount, { count: row.rowCount })}
             </li>
           ))}
         </ul>

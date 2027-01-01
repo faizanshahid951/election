@@ -107,8 +107,8 @@ function share(part: number | null, total: number | null) {
   return Math.max(0, Math.min(100, (part / total) * 100));
 }
 
-function percentText(part: number | null, total: number | null) {
-  return reportingCoverageLabel(part, total);
+function percentText(part: number | null, total: number | null, unavailable = "N/A") {
+  return reportingCoverageLabel(part, total, unavailable);
 }
 
 function fill(template: string, count: number) {
@@ -191,8 +191,8 @@ function chartFocus(filter: ReportFilter, count: number, text: (typeof TEXT)[key
   return text.focusAll;
 }
 
-function rowPercent(row: PartyReportingTile) {
-  return percentText(row.reportedStations, row.totalStations);
+function rowPercent(row: PartyReportingTile, unavailable = "N/A") {
+  return percentText(row.reportedStations, row.totalStations, unavailable);
 }
 
 export function PartyReportingPage() {
@@ -292,7 +292,7 @@ export function PartyReportingPage() {
     [sorted, filter],
   );
   const loaded = partyRows !== null || comparisonRows !== null;
-  const percentLabel = reportingCoverageLabel(coverage.reportedStations, coverage.totalStations);
+  const percentLabel = reportingCoverageLabel(coverage.reportedStations, coverage.totalStations, language === "UR" ? "دستیاب نہیں" : "N/A");
   const chartClass = [
     "party-report-chart",
     filter === "total" ? "is-focus-counts" : "",
@@ -342,7 +342,7 @@ export function PartyReportingPage() {
               </button>
               <button type="button" aria-pressed={filter === "coverage"} onClick={() => selectFilter("coverage")}>
                 <span>{text.coverage}</span>
-                <strong>{percentLabel}</strong>
+                <strong dir="ltr">{percentLabel}</strong>
               </button>
             </div>
             <p className="party-report-hint">{text.filterHint}</p>
@@ -370,7 +370,7 @@ export function PartyReportingPage() {
               <ul className={chartClass}>
                 {visible.map((row) => {
                   const fraction = `${showCount(row.reportedStations)} / ${showCount(row.totalStations)}`;
-                  const percent = rowPercent(row);
+                  const percent = rowPercent(row, language === "UR" ? "دستیاب نہیں" : "N/A");
                   const reportedShare = share(row.reportedStations, row.totalStations);
                   const caption = row.candidateName.trim() || row.halqaName.trim();
                   const ariaLabel = [row.code, percent, `${fraction} ${text.stations}`, caption].filter(Boolean).join(", ");
@@ -382,10 +382,10 @@ export function PartyReportingPage() {
                         aria-label={ariaLabel}
                       >
                         <span className="party-report-top">
-                          <strong className="party-report-code">{row.code}</strong>
+                          <strong className="party-report-code" dir="ltr">{row.code}</strong>
                           <span className="party-report-nums">
-                            <b className="party-report-percent">{percent}</b>
-                            <b className="party-report-fraction">{fraction}</b>
+                            <b className="party-report-percent" dir="ltr">{percent}</b>
+                            <b className="party-report-fraction" dir="ltr">{fraction}</b>
                           </span>
                         </span>
                         <span className="party-report-bar" aria-hidden="true">
