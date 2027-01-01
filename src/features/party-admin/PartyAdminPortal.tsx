@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, authStorage } from "../../shared/api/api";
+import { readRecordArray, UNEXPECTED_LIST_RESPONSE } from "../../shared/api/readArrayResponse";
+import { EmptyState } from "../../shared/components/ui";
 import { AddCandidateForm } from "./AddCandidateForm";
 import { AgentDirectory } from "../agent-directory/AgentDirectory";
 import { alignLiveSubscriptions, watchContests } from "../../shared/live/liveResults";
@@ -13,6 +15,33 @@ interface PartyAdminPortalProps {
 }
 
 const pendingInflight = new Map<string, Promise<any>>();
+
+type PendingContest = { id: string; title: string };
+type PendingRequest = {
+  id: string;
+  fullName: string;
+  email?: string;
+  phone?: string;
+  requestedConstituencyCode?: string;
+  createdAt?: string;
+  contests?: PendingContest[];
+};
+
+function readPendingRequests(value: unknown): PendingRequest[] {
+  const rows = readRecordArray<PendingRequest>(value);
+  for (const row of rows) {
+    if (typeof row.id !== "string" || typeof row.fullName !== "string") {
+      throw new Error(UNEXPECTED_LIST_RESPONSE);
+    }
+    if (row.contests != null) {
+      const contests = readRecordArray<PendingContest>(row.contests);
+      if (contests.some((contest) => typeof contest.id !== "string")) {
+        throw new Error(UNEXPECTED_LIST_RESPONSE);
+      }
+    }
+  }
+  return rows;
+}
 
 function loadPending(scope: string) {
   const existing = pendingInflight.get(scope);
@@ -33,7 +62,8 @@ if (typeof window !== "undefined") {
 export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPortalProps) {
   const [pendingRequests, setPendingRequests] = useState<any[]>([]);
   const [contestSelection, setContestSelection] = useState<Record<string,string>>({});
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(mode !== "dashboard" && mode !== "create-candidate");
+  const [pendingError, setPendingError] = useState("");
   const cachedDashboard = cachedPartyDashboard();
   const [comparisonRows, setComparisonRows] = useState<ComparisonRow[] | null>(cachedDashboard?.comparison || null);
   const [partyRows, setPartyRows] = useState<PartyRow[] | null>(cachedDashboard?.party || null);
@@ -50,11 +80,14 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
     const scope = partyScopeKey();
     try {
       setLoading(true);
+      setPendingError("");
       const res = await loadPending(scope);
       if (partyScopeKey() !== scope) return;
-      setPendingRequests(res);
+      setPendingRequests(readPendingRequests(res));
     } catch (err: any) {
-      notify(err.message || "Failed to load pending candidates");
+      const message = err.message || "Failed to load pending candidates";
+      setPendingError(message);
+      notify(message);
     } finally {
       setLoading(false);
     }
@@ -157,10 +190,13 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
       {activationLink ? <p style={{ padding: "0 1.25rem" }}>Activation link: <code>{activationLink}</code></p> : null}
       {mode === "candidate-requests" && (
       <div className="candidate-directory">
-        {pendingRequests.length === 0 ? (
-          <div style={{ padding: "2rem", textAlign: "center", color: "#9CA3AF" }}>
-            No pending candidate registration applications for this party.
-          </div>
+        {pendingError ? <p role="alert">{pendingError}</p> : null}
+        {loading ? <p role="status">Loading applications…</p> : null}
+        {!loading && !pendingError && pendingRequests.length === 0 ? (
+          <EmptyState
+            title="No pending applications"
+            body="No pending candidate registration applications for this party."
+          />
         ) : (
           pendingRequests.map((req) => (
             <article key={req.id}>
@@ -175,19 +211,19 @@ export function PartyAdminPortal({ notify, mode = "dashboard" }: PartyAdminPorta
               </div>
               <label>Contest <select value={contestSelection[req.id] || (req.contests?.length === 1 ? req.contests[0].id : "")}
                 onChange={e=>setContestSelection({...contestSelection,[req.id]:e.target.value})}>
-                <option value="">Select contest</option>{req.contests?.map((c:{id:string;title:string})=><option key={c.id} value={c.id}>{c.title}</option>)}
+                <option value="">Select contest</option>{(Array.isArray(req.contests) ? req.contests : []).map((c:{id:string;title:string})=><option key={c.id} value={c.id}>{c.title}</option>)}
               </select></label>
-              <dl style={{ padding: "0 1.25rem 1rem", fontSize: "0.85rem", color: "#9CA3AF" }}>
+              <dl>
                 <div>
-                  <dt style={{ color: "#6B7280" }}>Contact</dt>
-                  <dd style={{ color: "#F3F4F6" }}>{req.email} · {req.phone}</dd>
+                  <dt>Contact</dt>
+                  <dd>{req.email} · {req.phone}</dd>
                 </div>
-                <div style={{ marginTop: "0.5rem" }}>
-                  <dt style={{ color: "#6B7280" }}>Submitted</dt>
-                  <dd style={{ color: "#F3F4F6" }}>{new Date(req.createdAt).toLocaleString()}</dd>
+                <div>
+                  <dt>Submitted</dt>
+                  <dd>{req.createdAt ? new Date(req.createdAt).toLocaleString() : "—"}</dd>
                 </div>
               </dl>
-              <div style={{ padding: "0.75rem 1.25rem", borderTop: "1px solid rgba(255,255,255,0.06)", display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}>
+              <div style={{ padding: "0.75rem 0 0", borderTop: "1px solid var(--line)", display: "flex", gap: "0.5rem", justifyContent: "flex-end" }}>
                 <button
                   className="button secondary"
                   style={{ fontSize: "0.8rem", padding: "0.35rem 0.75rem" }}

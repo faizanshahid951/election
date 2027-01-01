@@ -3,6 +3,7 @@ import { watchContests } from "../../shared/live/liveResults";
 import { Link } from "react-router-dom";
 import { AddStationForm } from "./AddStationForm";
 import { api, authStorage } from "../../shared/api/api";
+import { readNamedRecordArray, readRecordArray, UNEXPECTED_LIST_RESPONSE } from "../../shared/api/readArrayResponse";
 import { compareStationNumbers, filterStations, stationReportingProgress } from "./stationFilters";
 import type { StationContestOption } from "./stationFormOptions";
 import { numericStationFields as numeric, stationCapacityProblem, stationEditData } from "./stationEditForm";
@@ -55,6 +56,30 @@ const fields = {
 };
 const optional = ["tehsil", ...numeric];
 
+function readContestList(payload: unknown): Context[] {
+  const rows = readRecordArray<Context>(payload);
+  if (rows.some((row) => typeof row.id !== "string" || !row.constituency?.election?.id || !row.constituency.id)) {
+    throw new Error(UNEXPECTED_LIST_RESPONSE);
+  }
+  return rows;
+}
+
+function readStationRows(payload: unknown): Station[] {
+  const rows = readNamedRecordArray<Station>(payload, "stations");
+  if (rows.some((row) => typeof row.id !== "string" || !Array.isArray(row.assignments))) {
+    throw new Error(UNEXPECTED_LIST_RESPONSE);
+  }
+  return rows;
+}
+
+function readAgentRows(payload: unknown): Agent[] {
+  const rows = readNamedRecordArray<Agent>(payload, "agents");
+  if (rows.some((row) => typeof row.id !== "string")) {
+    throw new Error(UNEXPECTED_LIST_RESPONSE);
+  }
+  return rows;
+}
+
 export function StationWorkspace({
   teams,
   stationMode,
@@ -73,15 +98,15 @@ export function StationWorkspace({
     let live = true;
     api
       .get("/polling/contests")
-      .then((rows: Context[]) => {
-        if (live) {
-          setContexts(rows);
-          if (!isCandidate) {
-            const assigned = user?.candidateProfile?.assignedContestId;
-            select((assigned && rows.some((row) => row.id === assigned) ? assigned : rows[0]?.id) || "");
-          }
-          if (!rows.length) setError("No authorized contests are available.");
+      .then((payload) => {
+        if (!live) return;
+        const rows = readContestList(payload);
+        setContexts(rows);
+        if (!isCandidate) {
+          const assigned = user?.candidateProfile?.assignedContestId;
+          select((assigned && rows.some((row) => row.id === assigned) ? assigned : rows[0]?.id) || "");
         }
+        if (!rows.length) setError("No authorized contests are available.");
       })
       .catch((e) => {
         if (live) setError(e.message);
@@ -97,7 +122,7 @@ export function StationWorkspace({
       for (const contest of contexts) {
         const data = await api.get(`/polling/contests/${contest.id}`);
         if (!live) return;
-        if ((data.stations || []).some((row: { id: string }) => row.id === selectedStationId)) {
+        if (readStationRows(data).some((row) => row.id === selectedStationId)) {
           select(contest.id);
           return;
         }
@@ -343,11 +368,12 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
             api.get(`/results/party-reported/contests/${contest.id}/stations`).catch(() => ({ stations: [] })),
           ]);
           const reports = new Map(
-            ((reported.stations || []) as { pollingStationId: string; votes?: number | null; reportingStatus?: string; form45EvidenceStatus?: string; photoStatus?: string }[]).map(
-              (row) => [row.pollingStationId, row],
-            ),
+            readNamedRecordArray<{ pollingStationId: string; votes?: number | null; reportingStatus?: string; form45EvidenceStatus?: string; photoStatus?: string }>(
+              reported,
+              "stations",
+            ).map((row) => [row.pollingStationId, row]),
           );
-          return ((roster.stations || []) as Station[]).map((station) => {
+          return readStationRows(roster).map((station) => {
             const report = reports.get(station.id);
             return {
               ...station,
@@ -458,7 +484,7 @@ function CandidateStationBoard({ contexts }: { contexts: Context[] }) {
       </div>
       {error ? <p role="alert">{error}</p> : null}
       {loading ? <p role="status">Loading…</p> : null}
-      {!loading && !filtered.length ? <EmptyState title="No matching stations" body="Adjust the election, halqa, or search." /> : null}
+      {!loading && !error && !filtered.length ? <EmptyState title="No matching stations" body="Adjust the election, halqa, or search." /> : null}
       {visible.length ? (
         <ul className="candidate-station-rows">
           {visible.map((row) => {
@@ -642,8 +668,8 @@ function StationPanel({
       .get(base)
       .then((data) => {
         if (live) {
-          setStations(data.stations);
-          setAgents(data.agents);
+          setStations(readStationRows(data));
+          setAgents(readAgentRows(data));
         }
       })
       .catch((e) => {
@@ -664,7 +690,7 @@ function StationPanel({
       .then((data) => {
         if (!live) return;
         const next: typeof reports = {};
-        for (const row of data.stations || []) {
+        for (const row of Array.isArray(data?.stations) ? data.stations : []) {
           next[row.pollingStationId] = {
             votes: row.votes,
             reportingStatus: row.reportingStatus === "reported" ? "reported" : "pending",
@@ -804,7 +830,7 @@ function StationPanel({
           ) : null}
         </div>
       ) : null}
-      {setup || partyView ? (
+      {(setup || partyView) && !error ? (
         <StationSummary
           stations={stations}
           variant="party"
@@ -1256,7 +1282,7 @@ function StationPanel({
         {isCandidate && selectedStationId ? null : loading ? (
           <p role="status">Loading…</p>
         ) : !filtered.length ? (
-          setup || partyView ? <EmptyState title="No matching stations" body={setup ? "Adjust the search or add a station for this constituency." : "Adjust the election, halqa, or search."} /> : <p>No matching stations.</p>
+          error ? null : setup || partyView ? <EmptyState title="No matching stations" body={setup ? "Adjust the search or add a station for this constituency." : "Adjust the election, halqa, or search."} /> : <p>No matching stations.</p>
         ) : isCandidate ? (
           <ul className="candidate-station-list">
             {visible.map((s) => (
@@ -1397,7 +1423,7 @@ function StationPanel({
             </table>
           </div>
         )}
-        {setup || partyView ? <SetupPager page={currentPage} pages={pages} total={filtered.length} onPage={setPage} /> : null}
+        {(setup || partyView) && !error ? <SetupPager page={currentPage} pages={pages} total={filtered.length} onPage={setPage} /> : null}
       </section>
       {superStationDrawer ? (
         <SuperStationDrawer

@@ -1,22 +1,62 @@
-import { isRouteErrorResponse, Link, useRouteError } from "react-router-dom";
+import { Component, type ErrorInfo, type ReactNode } from "react";
+import { Link, useLocation } from "react-router-dom";
 
-export function RouteError() {
-  const error = useRouteError();
-  const message = isRouteErrorResponse(error)
-    ? `${error.status} ${error.statusText}`
-    : error instanceof Error
-      ? error.message
-      : "An unexpected error occurred.";
-
+export function RouteErrorPanel({ onRetry }: { onRetry?: () => void }) {
   return (
     <section className="ops-panel sa-portal" style={{ margin: "24px auto", maxWidth: 560 }}>
       <div className="sa-portal-head">
         <div>
           <h2>Something went wrong</h2>
-          <p>{message}</p>
+          <p>This page could not be displayed. You can try again or return to the home page.</p>
         </div>
-        <Link className="button primary" to="/">Go home</Link>
+        <div className="ops-title-actions">
+          {onRetry ? (
+            <button type="button" className="button secondary" onClick={onRetry}>
+              Try again
+            </button>
+          ) : null}
+          <Link className="button primary" to="/">
+            Go home
+          </Link>
+        </div>
       </div>
     </section>
   );
+}
+
+export function RouteError() {
+  return <RouteErrorPanel onRetry={() => window.location.reload()} />;
+}
+
+type BoundaryProps = { children: ReactNode; resetKey: string };
+type BoundaryState = { hasError: boolean };
+
+class RouteErrorBoundary extends Component<BoundaryProps, BoundaryState> {
+  state: BoundaryState = { hasError: false };
+
+  static getDerivedStateFromError() {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error(error, info.componentStack);
+  }
+
+  componentDidUpdate(prevProps: BoundaryProps) {
+    if (this.state.hasError && prevProps.resetKey !== this.props.resetKey) {
+      this.setState({ hasError: false });
+    }
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return <RouteErrorPanel onRetry={() => this.setState({ hasError: false })} />;
+    }
+    return this.props.children;
+  }
+}
+
+export function AppErrorBoundary({ children }: { children: ReactNode }) {
+  const location = useLocation();
+  return <RouteErrorBoundary resetKey={location.pathname}>{children}</RouteErrorBoundary>;
 }
