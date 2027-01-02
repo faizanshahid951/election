@@ -2,6 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { AccountStatus, ElectionStatus, NumericalStatus, Prisma, UserRole, VerificationStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { assertRegisteredContest } from '../common/candidate-contest-access';
+import { partyContestAccessWhere } from '../common/party-contest-access';
 import { FULL_FORM45_LATEST } from './report-kind';
 
 const label = 'Internal provisional result. Not an official declaration. Coverage is stations reported, not votes counted.';
@@ -297,7 +298,7 @@ export class ResultsAggregationService {
 
   private async visibleContests(organizationId: string, filters: Record<string, string | undefined>) {
     const constituency: Prisma.ConstituencyWhereInput = {};
-    if (filters.election) constituency.electionId = filters.election;
+    if (filters.election || filters.electionId) constituency.electionId = filters.election || filters.electionId;
     if (filters.electionType) {
       constituency.electionType = { name: { equals: filters.electionType, mode: "insensitive" } };
     }
@@ -306,6 +307,7 @@ export class ResultsAggregationService {
     if (filters.constituency) constituency.code = filters.constituency;
     return this.prisma.electionContest.findMany({
       where: {
+        ...(filters.contestId ? { id: filters.contestId } : {}),
         ...(Object.keys(constituency).length ? { constituency } : {}),
         OR: [
           { agentAssignments: { some: { organizationId } } },
@@ -341,11 +343,7 @@ export class ResultsAggregationService {
     const allowed = await this.prisma.electionContest.findFirst({
       where: {
         id: contestId,
-        OR: [
-          { agentAssignments: { some: { organizationId: user.organizationId } } },
-          { submissions: { some: { organizationId: user.organizationId } } },
-          { candidates: { some: { candidateProfile: { organizationId: user.organizationId } } } },
-        ],
+        ...partyContestAccessWhere(user.organizationId),
       },
     });
     if (!allowed) throw new NotFoundException('Contest not found.');

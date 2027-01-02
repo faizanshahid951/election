@@ -26,8 +26,8 @@ export class ReportsController {
 
   @Get('reports/types')
   @Roles(UserRole.PARTY_ADMIN, UserRole.CANDIDATE)
-  types() {
-    return this.reports.types();
+  types(@CurrentUser() user) {
+    return this.reports.types(user);
   }
 
   @Get('reports/election-overview')
