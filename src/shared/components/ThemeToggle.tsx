@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { flushSync } from "react-dom";
 import { Icon } from "./Icon";
-import { applyTheme, readStoredTheme, saveTheme, type Theme } from "../theme/theme";
+import { applyTheme, readActiveTheme, readStoredTheme, revealTheme, type Theme } from "../theme/theme";
 
 export function ThemeToggle({ language }: { language: "EN" | "UR" }) {
   const [theme, setTheme] = useState<Theme>(() => readStoredTheme());
@@ -30,9 +31,15 @@ export function ThemeToggle({ language }: { language: "EN" | "UR" }) {
       className="theme-toggle"
       aria-label={label}
       title={label}
-      onClick={() => {
-        saveTheme(next);
-        setTheme(next);
+      onClick={(event) => {
+        const rect = event.currentTarget.getBoundingClientRect();
+        const target = readActiveTheme() === "dark" ? "light" : "dark";
+        revealTheme(target, {
+          x: rect.left + rect.width / 2,
+          y: rect.top + rect.height / 2,
+        }, (applied) => {
+          flushSync(() => setTheme(applied));
+        });
       }}
     >
       <Icon name={theme === "dark" ? "sun" : "moon"} size={16} />

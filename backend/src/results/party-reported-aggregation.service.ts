@@ -52,9 +52,11 @@ export class PartyReportedAggregationService implements OnModuleDestroy {
     if (contestId) {
       this.contestCountingCache.delete(`${organizationId}:${contestId}`);
       this.contestFinalCache.delete(`${organizationId}:${contestId}`);
+      this.contestEvidenceCache.delete(`${organizationId}:${contestId}`);
     } else {
       this.clearPrefixedCache(this.contestCountingCache, `${organizationId}:`);
       this.clearPrefixedCache(this.contestFinalCache, `${organizationId}:`);
+      this.clearPrefixedCache(this.contestEvidenceCache, `${organizationId}:`);
     }
     const dirty = this.partyDashboardDirtyContests.get(organizationId);
     if (!contestId || dirty === 'all' || !this.partyDashboardSnapshot.has(organizationId)) {
@@ -362,6 +364,7 @@ export class PartyReportedAggregationService implements OnModuleDestroy {
   }
 
   private async buildPartyDashboard(organizationId: string) {
+    const generation = this.partyDashboardGeneration.get(organizationId) || 0;
     const dirty = this.partyDashboardDirtyContests.get(organizationId);
     this.partyDashboardDirtyContests.delete(organizationId);
     const snapshot = this.partyDashboardSnapshot.get(organizationId);
@@ -371,10 +374,12 @@ export class PartyReportedAggregationService implements OnModuleDestroy {
     } else {
       value = await this.buildFullPartyDashboard(organizationId);
     }
-    this.partyDashboardSnapshot.set(organizationId, {
-      generation: this.partyDashboardGeneration.get(organizationId) || 0,
-      value,
-    });
+    if ((this.partyDashboardGeneration.get(organizationId) || 0) === generation) {
+      this.partyDashboardSnapshot.set(organizationId, {
+        generation,
+        value,
+      });
+    }
     return value;
   }
 
@@ -721,6 +726,7 @@ export class PartyReportedAggregationService implements OnModuleDestroy {
     ttlMs = 1000,
   ) {
     const now = Date.now();
+    const generation = this.contestReadGeneration.get(organizationId) || 0;
     const missing: string[] = [];
     const rows: T[] = [];
     for (const contestId of contestIds) {
@@ -733,8 +739,11 @@ export class PartyReportedAggregationService implements OnModuleDestroy {
       const grouped = new Map<string, T[]>();
       for (const contestId of missing) grouped.set(contestId, []);
       for (const row of loaded) grouped.get(row.contestId)?.push(row);
+      const current = this.contestReadGeneration.get(organizationId) || 0;
       for (const [contestId, value] of grouped) {
-        cache.set(`${organizationId}:${contestId}`, { expires: now + ttlMs, value });
+        if (current === generation) {
+          cache.set(`${organizationId}:${contestId}`, { expires: now + ttlMs, value });
+        }
         rows.push(...value);
       }
     }

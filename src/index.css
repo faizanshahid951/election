@@ -573,6 +573,25 @@ main:focus-visible {
   outline: 2px solid var(--color-primary);
   outline-offset: 2px;
 }
+html.theme-fallback,
+html.theme-fallback body {
+  transition: background-color 180ms ease, color 180ms ease;
+}
+html.theme-reveal::view-transition-group(root),
+html.theme-reveal::view-transition-old(root),
+html.theme-reveal::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+html.theme-reveal::view-transition-image-pair(root) {
+  isolation: auto;
+}
+html.theme-reveal::view-transition-old(root) {
+  z-index: 1;
+}
+html.theme-reveal::view-transition-new(root) {
+  z-index: 2;
+}
 .notification-button {
   position: relative;
   color: #4f6770;
