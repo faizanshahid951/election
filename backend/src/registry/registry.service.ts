@@ -37,7 +37,13 @@ export class RegistryService {
 
   private contestScope(actor: Actor): Prisma.ElectionContestWhereInput {
     if (actor.role === "SUPER_ADMIN") return {};
-    if (actor.role === "CANDIDATE") return { candidateProfiles: { some: { userId: actor.id } } };
+    if (actor.role === "CANDIDATE") {
+      return {
+        contestRegistrations: {
+          some: { candidateProfile: { userId: actor.id, organizationId: actor.organizationId ?? undefined } },
+        },
+      };
+    }
     // Published reference data is shared for nominations. Draft configuration is private.
     return { constituency: { election: { status: { not: "DRAFT" } } } };
   }

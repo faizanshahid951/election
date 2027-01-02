@@ -22,8 +22,9 @@ if (fs.existsSync(envFile)) {
   }
 }
 
+import { requireIsolatedApi } from './helpers/refuse-working';
+const baseURL = requireIsolatedApi();
 const prisma = new PrismaClient();
-const baseURL = process.env.API_BASE || 'http://127.0.0.1:3000';
 const results: { name: string; status: 'PASS' | 'FAIL' | 'BLOCKED'; detail: string }[] = [];
 
 function record(name: string, status: 'PASS' | 'FAIL' | 'BLOCKED', detail: string) {

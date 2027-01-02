@@ -39,11 +39,6 @@ export async function partyConstituencyOccupant(
       select: { candidateProfile: { select: { user: { select: { fullName: true } } } } },
     });
     if (registered) return registered.candidateProfile.user.fullName;
-    const assigned = await tx.candidateProfile.findFirst({
-      where: { ...profileWhere, assignedContestId: { in: contestIds } },
-      select: { user: { select: { fullName: true } } },
-    });
-    if (assigned) return assigned.user.fullName;
     const invitation = await tx.candidateInvitation.findFirst({
       where: {
         organizationId: input.organizationId,
@@ -164,13 +159,11 @@ export async function releaseProfileConstituencies(tx: SeatClient, profileIds: s
     where: { id: { in: ids } },
     select: {
       id: true,
-      assignedContest: { select: { constituencyId: true } },
       contestRegistrations: { select: { contest: { select: { constituencyId: true } } } },
     },
   });
   for (const profile of profiles) {
     const keep = new Set(profile.contestRegistrations.map((row) => row.contest.constituencyId));
-    if (profile.assignedContest?.constituencyId) keep.add(profile.assignedContest.constituencyId);
     await tx.partyConstituencyReservation.deleteMany({
       where: {
         candidateProfileId: profile.id,
@@ -206,15 +199,6 @@ export async function listOccupiedConstituencies(tx: SeatClient | PrismaClient, 
         candidateUserId: row.candidateProfile.userId,
         candidateName: row.candidateProfile.user.fullName,
       });
-    }
-    const assigned = await tx.candidateProfile.findMany({
-      where: { organizationId, assignedContestId: { in: contestIds } },
-      select: { userId: true, assignedContestId: true, user: { select: { fullName: true } } },
-    });
-    for (const row of assigned) {
-      const constituencyId = row.assignedContestId ? byContest.get(row.assignedContestId) : undefined;
-      if (!constituencyId) continue;
-      rows.push({ constituencyId, candidateUserId: row.userId, candidateName: row.user.fullName });
     }
     const invitations = await tx.candidateInvitation.findMany({
       where: { organizationId, contestId: { in: contestIds }, usedAt: null, expiresAt: { gt: new Date() } },

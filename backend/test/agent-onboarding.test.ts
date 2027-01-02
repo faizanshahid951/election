@@ -23,8 +23,9 @@ if (fs.existsSync(envFile)) {
   }
 }
 
+import { requireIsolatedApi } from './helpers/refuse-working';
+const defaultBase = requireIsolatedApi();
 const prisma = new PrismaClient();
-const defaultBase = process.env.API_BASE || 'http://127.0.0.1:3000';
 
 function errBody(err: unknown) {
   if (axios.isAxiosError(err)) return { status: err.response?.status, message: err.response?.data?.message, data: err.response?.data };

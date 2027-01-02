@@ -552,7 +552,7 @@ export class PartyService {
           if (!org || org.status !== AccountStatus.ACTIVE) {
             throw new BadRequestException('The political party is not active.');
           }
-          const contests = await this.resolveAuthorizedContests(tx, dto, organizationId);
+          const contests = await this.resolveAuthorizedContests(tx, dto, organizationId, false);
           const contest = contests[0];
 
           const existing = await this.findUserByEmail(tx, email);
@@ -573,6 +573,7 @@ export class PartyService {
             return assigned;
           }
 
+          await this.assertContestsUnoccupied(tx, contests, organizationId);
           const username = await allocateUsername(tx, dto.fullName, 'candidate');
           const setupSecret = newSetupSecret();
           const passwordHash = await argon2.hash(crypto.randomBytes(32).toString('base64url'));
@@ -718,12 +719,6 @@ export class PartyService {
         if (!org || org.status !== AccountStatus.ACTIVE) throw new BadRequestException('The political party is not active.');
 
         const held = new Set(profile.contestRegistrations.map((row) => row.contestId));
-        if (profile.assignedContestId && !held.has(profile.assignedContestId)) {
-          await tx.candidateContestRegistration.create({
-            data: { candidateProfileId: profile.id, contestId: profile.assignedContestId },
-          });
-          held.add(profile.assignedContestId);
-        }
 
         const seen = new Set<string>();
         const requested: ContestWithSeat[] = [];
@@ -837,7 +832,9 @@ export class PartyService {
         }
 
         const remaining = new Set([...outsideElection, ...seen]);
-        let assignedContestId = profile.assignedContestId;
+        let assignedContestId = profile.assignedContestId && remaining.has(profile.assignedContestId)
+          ? profile.assignedContestId
+          : null;
         if (!assignedContestId || !remaining.has(assignedContestId)) {
           assignedContestId = [...remaining][0] || null;
           await tx.candidateProfile.update({
@@ -1146,6 +1143,7 @@ export class PartyService {
     tx: Prisma.TransactionClient,
     dto: CreateCandidateDto,
     organizationId: string,
+    checkOccupancy = true,
   ) {
     const contests: ContestWithSeat[] = [];
     const seen = new Set<string>();
@@ -1161,6 +1159,15 @@ export class PartyService {
       await tx.$queryRaw`SELECT id FROM "ElectionContest" WHERE id = ${contestId} FOR UPDATE`;
     }
     await lockPartyConstituencies(tx, organizationId, contests.map((contest) => contest.constituencyId));
+    if (checkOccupancy) await this.assertContestsUnoccupied(tx, contests, organizationId);
+    return contests;
+  }
+
+  private async assertContestsUnoccupied(
+    tx: Prisma.TransactionClient,
+    contests: ContestWithSeat[],
+    organizationId: string,
+  ) {
     for (const contest of contests) {
       const occupant = await partyConstituencyOccupant(tx, {
         organizationId,
@@ -1169,7 +1176,6 @@ export class PartyService {
       });
       if (occupant) throw new ConflictException(CONSTITUENCY_TAKEN);
     }
-    return contests;
   }
 
   private normalizePhone(phone?: string) {
@@ -1552,7 +1558,7 @@ export class PartyService {
     const registeredIds = new Set(registrations.map((row) => row.contestId));
     const alreadyRegistered = registeredIds.has(input.contest.id);
     const heldContestIds = new Set(registeredIds);
-    if (profile.assignedContestId) heldContestIds.add(profile.assignedContestId);
+    const selectedContestRegistered = Boolean(profile.assignedContestId && registeredIds.has(profile.assignedContestId));
 
     if (!alreadyRegistered) {
       if (heldContestIds.size > 0 && !heldContestIds.has(input.contest.id) && !this.isMultiContestCreateEnabled()) {
@@ -1570,7 +1576,7 @@ export class PartyService {
         data: { candidateProfileId: profile.id, contestId: input.contest.id },
       });
       registeredIds.add(input.contest.id);
-      if (!profile.assignedContestId) {
+      if (!selectedContestRegistered) {
         await tx.candidateProfile.update({
           where: { id: profile.id },
           data: { assignedContestId: input.contest.id },
@@ -1591,7 +1597,7 @@ export class PartyService {
           },
         },
       });
-    } else if (!profile.assignedContestId) {
+    } else if (!selectedContestRegistered) {
       await tx.candidateProfile.update({
         where: { id: profile.id },
         data: { assignedContestId: input.contest.id },
@@ -1613,7 +1619,7 @@ export class PartyService {
       input.createdAccount,
       alreadyRegistered,
       [...registeredIds],
-      profile.assignedContestId || input.contest.id,
+      selectedContestRegistered && profile.assignedContestId ? profile.assignedContestId : input.contest.id,
     );
   }
 

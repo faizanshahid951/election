@@ -2,7 +2,8 @@ import axios from "axios";
 import { Workbook } from "exceljs";
 import { PrismaClient } from "@prisma/client";
 
-const baseURL = "http://localhost:3000";
+import { requireIsolatedApi } from "./helpers/refuse-working";
+const baseURL = requireIsolatedApi();
 const prisma = new PrismaClient();
 const started = new Date();
 const batchIds: string[] = [];

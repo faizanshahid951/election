@@ -6,6 +6,9 @@ import { PrismaClient } from '@prisma/client';
 import { createRequire } from 'module';
 import { catalogType } from './helpers/catalog';
 import { forceActivateUser } from './helpers/force-activate';
+import { isolatedSpawnEnv } from './helpers/isolated-env';
+import { requireIsolatedSpawn } from './helpers/refuse-working';
+import { startMockSmtp } from './helpers/mock-smtp';
 function chooseContest(ids: string[], stored: string, assigned: string) {
   if (stored && ids.includes(stored)) return stored;
   if (assigned && ids.includes(assigned)) return assigned;
@@ -15,19 +18,7 @@ function chooseContest(ids: string[], stored: string, assigned: string) {
 const nodeRequire = createRequire(__filename);
 const { io } = nodeRequire('../../node_modules/socket.io-client');
 
-const envFile = path.join(__dirname, '../.env');
-if (fs.existsSync(envFile)) {
-  for (const line of fs.readFileSync(envFile, 'utf8').split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq < 0) continue;
-    const key = trimmed.slice(0, eq);
-    let value = trimmed.slice(eq + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
-    if (!process.env[key]) process.env[key] = value;
-  }
-}
+requireIsolatedSpawn();
 
 const prisma = new PrismaClient();
 const results: { name: string; ok: boolean }[] = [];
@@ -85,16 +76,18 @@ async function main() {
   const suffix = Date.now().toString().slice(-6);
   const createdElectionIds: string[] = [];
   const createdOrgIds: string[] = [];
+  process.env.MOCK_SMTP_PORT = '2545';
+  process.env.SMTP_PORT = '2545';
+  process.env.MOCK_SMTP_CAPTURE = '/tmp/ec-contest-switch-mail.jsonl';
+  const smtp = await startMockSmtp(2545);
   const child = spawn(process.execPath, ['dist/src/main.js'], {
     cwd: path.join(__dirname, '..'),
-    env: {
-      ...process.env,
-      PORT: '3071',
+    env: isolatedSpawnEnv('3071', {
       SUPER_ADMIN_CREATE_PARTY: 'true',
       PARTY_ADMIN_CREATE_CANDIDATE: 'true',
       CANDIDATE_MULTI_CONTEST: 'true',
       CANDIDATE_CREATE_AGENT: 'true',
-    },
+    }),
     stdio: 'ignore',
   });
   const baseURL = 'http://127.0.0.1:3071';
@@ -114,7 +107,7 @@ async function main() {
     }, { headers })).data;
     const nationalSeat = await seat(`NA-${suffix}`, 'National Halqa', national.id);
     const provincialSeat = await seat(`PP-${suffix}`, 'Provincial Halqa', provincial.id);
-    const outsideSeat = await seat(`OS-${suffix}`, 'Outside Halqa', national.id);
+    const outsideSeat = await seat(`NA-O${suffix}`, 'Outside Halqa', national.id);
     const contests = await prisma.electionContest.findMany({
       where: { constituencyId: { in: [nationalSeat.id, provincialSeat.id, outsideSeat.id] } },
       select: { id: true, constituencyId: true },
@@ -151,6 +144,19 @@ async function main() {
         rows.some((row) => row.id === provincialId && row.constituency.name === 'Provincial Halqa' && row.constituency.electionType?.name === 'Provincial Assembly') &&
         !rows.some((row) => row.id === outsideId),
       `${rows.length}`,
+    );
+    const registryElections = await axios.get(`${baseURL}/elections`, { headers: candidate, validateStatus: () => true });
+    const registrySeats = await axios.get(`${baseURL}/constituencies?electionId=${election.data.id}`, { headers: candidate, validateStatus: () => true });
+    const registryContests = await axios.get(`${baseURL}/contests?electionId=${election.data.id}`, { headers: candidate, validateStatus: () => true });
+    const electionIds = (registryElections.data.items || registryElections.data || []).map((row: { id: string }) => row.id);
+    const seatCodes = (registrySeats.data.items || []).map((row: { code: string }) => row.code);
+    const contestIds = (registryContests.data.items || []).map((row: { id: string }) => row.id);
+    record(
+      'Registry lists every registered contest and hides an unregistered seat',
+      registryElections.status === 200 && electionIds.includes(election.data.id) &&
+        seatCodes.includes(`NA-${suffix}`) && seatCodes.includes(`PP-${suffix}`) && !seatCodes.includes(`NA-O${suffix}`) &&
+        contestIds.includes(nationalId) && contestIds.includes(provincialId) && !contestIds.includes(outsideId),
+      `elections=${registryElections.status} seats=${seatCodes.join(',')} contests=${contestIds.length}`,
     );
     const otherSummary = await axios.get(`${baseURL}/results/contests/${provincialId}/summary`, { headers: candidate, validateStatus: () => true });
     const otherDashboard = await axios.get(`${baseURL}/results/party-reported/candidate?contestId=${provincialId}`, { headers: candidate, validateStatus: () => true });
@@ -220,6 +226,7 @@ async function main() {
     );
   } finally {
     await stopServer(child);
+    smtp.close();
     if (createdOrgIds.length) {
       const users = await prisma.user.findMany({ where: { organizationId: { in: createdOrgIds } }, select: { id: true } });
       await prisma.pollingAgentAssignment.deleteMany({ where: { organizationId: { in: createdOrgIds } } });

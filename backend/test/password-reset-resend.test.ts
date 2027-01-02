@@ -18,7 +18,8 @@ if (fs.existsSync(envFile)) {
   }
 }
 
-const baseURL = process.env.API_BASE || 'http://localhost:3000';
+import { requireIsolatedApi } from './helpers/refuse-working';
+const baseURL = requireIsolatedApi();
 
 async function main() {
   const apiKey = process.env.RESEND_API_KEY;

@@ -4,8 +4,9 @@ const { PrismaClient } = require("@prisma/client");
 
 export {};
 
+const { requireIsolatedApi } = require("./helpers/refuse-working");
+const baseURL = requireIsolatedApi();
 const prisma = new PrismaClient();
-const baseURL = "http://localhost:3000";
 const stamp = Date.now().toString(36);
 let createdUserId = "";
 

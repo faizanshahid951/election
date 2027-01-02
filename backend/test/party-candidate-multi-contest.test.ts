@@ -1,24 +1,14 @@
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
-import * as fs from 'fs';
 import * as path from 'path';
 import { PrismaClient } from '@prisma/client';
 import { catalogType } from './helpers/catalog';
 import { forceActivateUser } from './helpers/force-activate';
+import { isolatedSpawnEnv } from './helpers/isolated-env';
+import { requireIsolatedSpawn } from './helpers/refuse-working';
+import { startMockSmtp } from './helpers/mock-smtp';
 
-const envFile = path.join(__dirname, '../.env');
-if (fs.existsSync(envFile)) {
-  for (const line of fs.readFileSync(envFile, 'utf8').split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq < 0) continue;
-    const key = trimmed.slice(0, eq);
-    let value = trimmed.slice(eq + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
-    if (!process.env[key]) process.env[key] = value;
-  }
-}
+requireIsolatedSpawn();
 
 const prisma = new PrismaClient();
 const results: { name: string; ok: boolean }[] = [];
@@ -45,13 +35,11 @@ async function waitForHealth(baseURL: string) {
 function startServer(port: string, multi: boolean) {
   const child = spawn(process.execPath, ['dist/src/main.js'], {
     cwd: path.join(__dirname, '..'),
-    env: {
-      ...process.env,
-      PORT: port,
+    env: isolatedSpawnEnv(port, {
       SUPER_ADMIN_CREATE_PARTY: 'true',
       PARTY_ADMIN_CREATE_CANDIDATE: 'true',
       CANDIDATE_MULTI_CONTEST: multi ? 'true' : 'false',
-    },
+    }),
     stdio: 'ignore',
   });
   return child;
@@ -71,6 +59,10 @@ async function main() {
   const password = process.env.SUPER_ADMIN_PASSWORD;
   if (!password) throw new Error('SUPER_ADMIN_PASSWORD required');
   const suffix = Date.now().toString().slice(-6);
+  process.env.MOCK_SMTP_PORT = '2544';
+  process.env.SMTP_PORT = '2544';
+  process.env.MOCK_SMTP_CAPTURE = '/tmp/ec-multi-contest-mail.jsonl';
+  const smtp = await startMockSmtp(2544);
   const createdElectionIds: string[] = [];
   const createdTypeIds: string[] = [];
   const createdOrgIds: string[] = [];
@@ -101,6 +93,10 @@ async function main() {
       electionId: election.data.id, code: `PP-${suffix}`, name: 'Provincial Halqa', electionTypeId: provincial.id,
       province: 'Punjab', district: 'Lahore', registeredVoters: 1000,
     }, { headers });
+    const multiNationalSeat = await axios.post(`${baseURL}/constituencies`, {
+      electionId: election.data.id, code: `NA-M${suffix}`, name: 'Second National Halqa', electionTypeId: national.id,
+      province: 'Punjab', district: 'Lahore', registeredVoters: 1000,
+    }, { headers });
     const other = await axios.post(`${baseURL}/elections`, {
       title: `Other Election ${suffix}`,
       code: `ELO${suffix}`,
@@ -111,7 +107,7 @@ async function main() {
     createdElectionIds.push(other.data.id);
     await axios.patch(`${baseURL}/elections/${other.data.id}/status`, { status: 'SCHEDULED' }, { headers });
     const foreignSeat = await axios.post(`${baseURL}/constituencies`, {
-      electionId: other.data.id, code: `XX-${suffix}`, name: 'Other Halqa', electionTypeId: national.id,
+      electionId: other.data.id, code: `NA-X${suffix}`, name: 'Other Halqa', electionTypeId: national.id,
       province: 'Punjab', district: 'Lahore', registeredVoters: 1000,
     }, { headers });
     const party = await axios.post(`${baseURL}/admin/parties`, {
@@ -121,7 +117,7 @@ async function main() {
     await forceActivateUser(prisma, party.data.partyAdmin.id, 'Password123!Secure');
     const closedAdmin = { Authorization: `Bearer ${await login(closedURL, `multi_${suffix}@party.pk`, 'Password123!Secure')}` };
     const constituencies = [
-      { constituencyId: nationalSeat.data.id, electionTypeId: national.id },
+      { constituencyId: multiNationalSeat.data.id, electionTypeId: national.id },
       { constituencyId: provincialSeat.data.id, electionTypeId: provincial.id },
     ];
     const hidden = await axios.post(`${closedURL}/party/candidates`, {
@@ -261,6 +257,7 @@ async function main() {
     );
   } finally {
     await Promise.all([stopServer(closed), stopServer(opened)]);
+    smtp.close();
     if (createdOrgIds.length) {
       const users = await prisma.user.findMany({ where: { organizationId: { in: createdOrgIds } }, select: { id: true } });
       const userIds = users.map((user) => user.id);

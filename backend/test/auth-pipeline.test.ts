@@ -4,9 +4,10 @@ import * as argon2 from 'argon2';
 import * as fs from 'fs';
 import { forceActivateUser } from './helpers/force-activate';
 import { readSetCookies, sessionHeaders } from './helpers/session-cookie';
+import { requireIsolatedApi } from './helpers/refuse-working';
 
 async function testAuthPipeline() {
-  const baseURL = 'http://localhost:3000';
+  const baseURL = requireIsolatedApi();
   const prisma = new PrismaClient();
 
   // Read rotated Super Admin password from .env

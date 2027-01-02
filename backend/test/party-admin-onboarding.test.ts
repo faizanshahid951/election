@@ -22,8 +22,9 @@ if (fs.existsSync(envFile)) {
   }
 }
 
+import { requireIsolatedApi } from './helpers/refuse-working';
+const defaultBase = requireIsolatedApi();
 const prisma = new PrismaClient();
-const defaultBase = process.env.API_BASE || 'http://127.0.0.1:3000';
 
 async function waitForHealth(baseURL: string, timeoutMs = 20000) {
   const start = Date.now();

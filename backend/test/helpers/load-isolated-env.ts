@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { assertIsolatedDatabase } from './isolated-env';
+import { assertIsolatedDatabase, assertNotWorkingDatabase } from './isolated-env';
 import { mockSmtpPort } from './mock-smtp';
 
 const MAIL_KEYS = new Set([
@@ -37,7 +37,7 @@ export function loadIsolatedTestEnv() {
       const eq = trimmed.indexOf('=');
       if (eq < 0) continue;
       const key = trimmed.slice(0, eq);
-      if (MAIL_KEYS.has(key)) continue;
+      if (key === 'DATABASE_URL' || MAIL_KEYS.has(key)) continue;
       let value = trimmed.slice(eq + 1).trim();
       if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
         value = value.slice(1, -1);

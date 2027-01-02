@@ -5,8 +5,9 @@ const { PrismaClient } = require("@prisma/client");
 
 export {};
 
+const { requireIsolatedApi } = require("./helpers/refuse-working");
+const baseURL = requireIsolatedApi();
 const prisma = new PrismaClient();
-const baseURL = "http://localhost:3000";
 const startedAt = new Date();
 
 function tokenFor(user: { id: string; email: string; role: string; organizationId: string | null; refreshTokenHash: string | null }) {

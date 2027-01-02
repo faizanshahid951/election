@@ -1,6 +1,7 @@
 import axios from "axios";
 
-const baseURL = "http://localhost:3000";
+import { requireIsolatedApi } from "./helpers/refuse-working";
+const baseURL = requireIsolatedApi();
 
 function message(error: { response?: { data?: { message?: string | string[] } } }) {
   const value = error.response?.data?.message;

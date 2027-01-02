@@ -2,24 +2,13 @@ import { catalogType, openElection, openSeat } from './helpers/catalog';
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
 import { createHash } from 'crypto';
-import * as fs from 'fs';
 import * as path from 'path';
 import { AccountStatus, ContestantAffiliation, PrismaClient, UserRole } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
+import { isolatedSpawnEnv } from './helpers/isolated-env';
+import { requireIsolatedSpawn } from './helpers/refuse-working';
 
-const envFile = path.join(__dirname, '../.env');
-if (fs.existsSync(envFile)) {
-  for (const line of fs.readFileSync(envFile, 'utf8').split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq < 0) continue;
-    const key = trimmed.slice(0, eq);
-    let value = trimmed.slice(eq + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
-    if (!process.env[key]) process.env[key] = value;
-  }
-}
+requireIsolatedSpawn();
 
 const prisma = new PrismaClient();
 const results: { name: string; ok: boolean }[] = [];
@@ -56,9 +45,58 @@ function stopServer(child: ChildProcess) {
     }, 2000);
   });
 }
-const preservedIds = ['3fee15a8-a86b-4346-bdb6-3521682d7b68', '6896cb4f-c90d-4f50-81fd-b8d697b10cfa'];
+async function ensureIsolatedLegacyFixtures(suffix: string) {
+  let stations = await prisma.pollingStation.findMany({
+    where: { stationNumber: { in: ['PS-001', 'PS-002'] }, provenance: 'LEGACY' },
+    select: { id: true, stationNumber: true, name: true },
+    orderBy: { stationNumber: 'asc' },
+  });
+  const legacyIdentity = await prisma.contestantIdentity.findFirst({ where: { provenance: 'LEGACY', sourceContestantId: { not: null } } });
+  if (stations.length >= 2 && legacyIdentity) return stations.map((row) => row.id);
+
+  const organization = await prisma.organization.create({
+    data: { code: `P7L-${suffix}`, name: `Phase7 Legacy ${suffix}`, status: AccountStatus.ACTIVE, isSynthetic: true },
+  });
+  const user = await prisma.user.create({
+    data: { email: `p7_legacy_${suffix}@party.pk`, fullName: 'Phase7 Legacy Agent', role: UserRole.POLLING_AGENT, organizationId: organization.id, passwordHash: 'pending', status: AccountStatus.ACTIVE },
+  });
+  const election = await openElection(prisma, { data: { title: `Phase7 Legacy ${suffix}`, typeIds: [(await catalogType(prisma, 'National Assembly')).id], date: new Date('2026-11-20'), status: 'POLLING_ACTIVE', isSynthetic: true } });
+  const constituency = await openSeat(prisma, { data: { electionId: election.id, code: `NA-L${suffix}`, name: 'Phase7 Legacy Halqa', electionTypeId: (await catalogType(prisma, 'National Assembly')).id, province: 'Punjab', district: 'Lahore', registeredVoters: 500000, isSynthetic: true } });
+  const contest = await prisma.electionContest.create({ data: { constituencyId: constituency.id, contestTitle: `Phase7 Legacy ${suffix}` } });
+  const identity = await prisma.contestantIdentity.create({
+    data: { contestId: contest.id, displayName: 'Legacy Contestant', affiliation: 'INDEPENDENT', partyName: 'Independent', isIndependent: true, provenance: 'LEGACY', verificationStatus: 'UNVERIFIED', createdByOrganizationId: organization.id, sourceNote: 'Isolated legacy fixture' },
+  });
+  const contestant = await prisma.contestCandidate.create({
+    data: { contestId: contest.id, identityId: identity.id, managedByOrganizationId: organization.id, affiliation: ContestantAffiliation.INDEPENDENT, isIndependent: true, rosterStatus: 'ACTIVE', candidateName: 'Legacy Contestant', partyName: 'Independent', ballotNumber: 1 },
+  });
+  await prisma.contestantIdentity.update({ where: { id: identity.id }, data: { sourceContestantId: contestant.id } });
+  const created = [];
+  for (const stationNumber of ['PS-001', 'PS-002']) {
+    const station = await prisma.pollingStation.create({
+      data: { constituencyId: constituency.id, stationNumber, name: `Legacy ${stationNumber}`, province: 'Punjab', district: 'Lahore', area: 'Block', fullAddress: 'Legacy Road', registeredVoters: 10000, provenance: 'LEGACY', verificationStatus: 'UNVERIFIED', isSynthetic: true },
+    });
+    await prisma.stationContestLink.create({ data: { pollingStationId: station.id, contestId: contest.id } });
+    await prisma.resultSubmission.create({
+      data: {
+        organizationId: organization.id,
+        contestId: contest.id,
+        pollingStationId: station.id,
+        submittingUserId: user.id,
+        totalBallotsCast: 20,
+        validBallots: 18,
+        rejectedBallots: 2,
+        idempotencyKey: `p7-legacy-${stationNumber}-${suffix}`,
+        isLatestAccepted: true,
+      },
+    });
+    created.push(station.id);
+  }
+  return created;
+}
 
 async function main() {
+  const suffix = Date.now().toString().slice(-8);
+  const preservedIds = await ensureIsolatedLegacyFixtures(suffix);
   const before = JSON.stringify(await prisma.resultSubmission.findMany({
     where: { pollingStationId: { in: preservedIds } },
     select: { id: true, validBallots: true, isLatestAccepted: true },
@@ -66,11 +104,10 @@ async function main() {
   }));
   const historicalStations = await prisma.pollingStation.findMany({ where: { id: { in: preservedIds } }, select: { id: true, stationNumber: true, name: true } });
   const port = '3036';
-  const child = spawn(process.execPath, ['dist/src/main.js'], { cwd: path.join(__dirname, '..'), env: { ...process.env, PORT: port }, stdio: 'ignore' });
+  const child = spawn(process.execPath, ['dist/src/main.js'], { cwd: path.join(__dirname, '..'), env: isolatedSpawnEnv(port), stdio: 'ignore' });
   const baseURL = `http://127.0.0.1:${port}`;
   try {
     await waitForHealth(baseURL);
-    const suffix = Date.now().toString().slice(-8);
     const legacyIdentity = await prisma.contestantIdentity.findFirst({ where: { provenance: 'LEGACY', sourceContestantId: { not: null } } });
     const legacy = legacyIdentity?.sourceContestantId ? await prisma.contestCandidate.findUnique({ where: { id: legacyIdentity.sourceContestantId } }) : null;
     record('Existing roster rows keep their ids and receive a separate unverified identity', Boolean(legacy && legacy.identityId === legacyIdentity?.id && legacyIdentity?.verificationStatus === 'UNVERIFIED'));

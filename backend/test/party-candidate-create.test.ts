@@ -21,7 +21,8 @@ if (fs.existsSync(envFile)) {
   }
 }
 
-const defaultBase = process.env.API_BASE || 'http://localhost:3000';
+import { requireIsolatedApi } from './helpers/refuse-working';
+const defaultBase = requireIsolatedApi();
 const prisma = new PrismaClient();
 
 function errBody(err: unknown) {

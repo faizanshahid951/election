@@ -6,6 +6,8 @@ import { PrismaClient } from '@prisma/client';
 import { catalogType } from './helpers/catalog';
 import { forceActivateUser } from './helpers/force-activate';
 import { startMockSmtp } from './helpers/mock-smtp';
+import { isolatedSpawnEnv } from './helpers/isolated-env';
+import { requireIsolatedSpawn } from './helpers/refuse-working';
 
 const WORKING_DATABASE = 'election_command_dev';
 const ISOLATED_DATABASE = 'election_command_assign_existing';
@@ -35,11 +37,13 @@ if (fs.existsSync(envFile)) {
     const key = trimmed.slice(0, eq);
     let value = trimmed.slice(eq + 1).trim();
     if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) value = value.slice(1, -1);
+    if (key === 'DATABASE_URL' || key.startsWith('RESEND_') || key.startsWith('SMTP_') || key.startsWith('MAIL_')) continue;
     if (!process.env[key]) process.env[key] = value;
   }
 }
 
 assertIsolated();
+requireIsolatedSpawn();
 
 const prisma = new PrismaClient();
 const results: { name: string; ok: boolean }[] = [];
@@ -86,38 +90,22 @@ async function main() {
   const smtp = await startMockSmtp(mockPort);
   const child = spawn(process.execPath, ['dist/src/main.js'], {
     cwd: path.join(__dirname, '..'),
-    env: {
-      ...process.env,
-      PORT: '3018',
+    env: isolatedSpawnEnv('3018', {
       SUPER_ADMIN_CREATE_PARTY: 'true',
       PARTY_ADMIN_CREATE_CANDIDATE: 'true',
       CANDIDATE_MULTI_CONTEST: 'true',
-      SMTP_HOST: '127.0.0.1',
       SMTP_PORT: String(mockPort),
-      SMTP_SECURE: 'false',
-      SMTP_USER: '',
-      SMTP_PASS: '',
-      RESEND_API_KEY: '',
-      RESEND_TEST_TO: '',
-    },
+    }),
     stdio: 'ignore',
   });
   const closed = spawn(process.execPath, ['dist/src/main.js'], {
     cwd: path.join(__dirname, '..'),
-    env: {
-      ...process.env,
-      PORT: '3019',
+    env: isolatedSpawnEnv('3019', {
       SUPER_ADMIN_CREATE_PARTY: 'true',
       PARTY_ADMIN_CREATE_CANDIDATE: 'true',
       CANDIDATE_MULTI_CONTEST: 'false',
-      SMTP_HOST: '127.0.0.1',
       SMTP_PORT: String(mockPort),
-      SMTP_SECURE: 'false',
-      SMTP_USER: '',
-      SMTP_PASS: '',
-      RESEND_API_KEY: '',
-      RESEND_TEST_TO: '',
-    },
+    }),
     stdio: 'ignore',
   });
   const baseURL = 'http://127.0.0.1:3018';
