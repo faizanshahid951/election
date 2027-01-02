@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Injectable } from "@nestjs/common";
 import { ElectionStatus, Prisma } from "@prisma/client";
 import { parse } from "csv-parse/sync";
 import { Workbook } from "exceljs";
@@ -133,6 +133,10 @@ export class BulkImportService {
   private async write(user: { id: string; role: string; organizationId?: string | null }, module: ImportModule, planned: Planned[]) {
     const failed = planned.filter((row) => row.errors.length);
     if (failed.length || !planned.length) {
+      const collision = module === "results" && failed.length > 0 && failed.every((row) => row.errors.every((error) => error.includes("cannot be changed by this import")));
+      if (collision) {
+        throw new ConflictException("A Form-49 result already exists for this candidate in this constituency and cannot be changed by this import.");
+      }
       throw new BadRequestException(failed.slice(0, 20).map((row) => `Row ${row.line}: ${row.errors.join(" ")}`).join(" ") || "The file has no data rows.");
     }
     const unresolved = planned.filter((row) => row.uncertain.some((field) => String(row.values[field] || "").trim()));
@@ -145,7 +149,7 @@ export class BulkImportService {
     if (ready.length) {
       const counts = await this.prisma.$transaction(
         async (tx) => {
-          const applied = await this.apply(tx, module, ready);
+          const applied = await this.apply(tx, module, ready, user);
           await tx.auditLog.create({
             data: {
               userId: user.id,
@@ -158,8 +162,13 @@ export class BulkImportService {
           });
           return applied;
         },
-        { timeout: 60000 },
-      );
+        { timeout: 60000, isolationLevel: module === "results" ? "Serializable" : undefined },
+      ).catch((error) => {
+        if (module === "results" && this.isForm49WriteConflict(error)) {
+          throw new ConflictException("A Form-49 result already exists for this candidate in this constituency and cannot be changed by this import.");
+        }
+        throw error;
+      });
       inserted = counts.inserted;
       updated = counts.updated;
     }
@@ -684,10 +693,10 @@ export class BulkImportService {
       this.prisma.election.findMany({ select: { id: true, code: true } }),
       this.prisma.constituency.findMany({ select: { id: true, code: true, electionId: true } }),
       this.prisma.organization.findMany({ select: { id: true, code: true } }),
-      this.prisma.form49Result.findMany({ select: { electionId: true, constituencyId: true, candidateName: true } }),
+      this.prisma.form49Result.findMany({ select: { electionId: true, constituencyId: true, candidateName: true, organizationId: true } }),
     ]);
     const own = user.role === "PARTY_ADMIN" ? parties.find((party) => party.id === user.organizationId) : null;
-    const known = new Set(existing.map((row) => `${row.electionId}:${row.constituencyId}:${row.candidateName.toLowerCase()}`));
+    const known = new Map(existing.map((row) => [`${row.electionId}:${row.constituencyId}:${row.candidateName.toLowerCase()}`, row.organizationId]));
     return rows.map((values, index) => {
       const errors = this.required(values, ["election_code", "constituency_code", "candidate_name", "party_code", "valid_votes", "status"]);
       const election = elections.find((row) => (row.code || "").toLowerCase() === values.election_code.toLowerCase());
@@ -701,20 +710,32 @@ export class BulkImportService {
       if (values.valid_votes && (!Number.isInteger(votes) || votes < 0)) errors.push("valid_votes must be a whole number.");
       if (values.position && (!Number.isInteger(Number(values.position)) || Number(values.position) < 1)) errors.push("position must be a whole number of at least 1.");
       const key = election && matches.length === 1 ? `${election.id}:${matches[0].id}:${values.candidate_name.toLowerCase()}` : "";
-      const action = key && known.has(key) ? "update" : "insert";
-      if (!errors.length && key) known.add(key);
+      const existingOwner = key ? known.get(key) : undefined;
+      if (existingOwner && party && existingOwner !== party.id) {
+        errors.push("A Form-49 result already exists for this candidate in this constituency and cannot be changed by this import.");
+      }
+      if (existingOwner && own && existingOwner !== own.id) {
+        errors.push("A Form-49 result already exists for this candidate in this constituency and cannot be changed by this import.");
+      }
+      const action = key && existingOwner ? "update" : "insert";
+      if (!errors.length && key && party) known.set(key, party.id);
       return { line: index + 2, values, errors, uncertain: [], action };
     });
   }
 
-  private async apply(tx: Prisma.TransactionClient, module: ImportModule, rows: Planned[]) {
+  private async apply(
+    tx: Prisma.TransactionClient,
+    module: ImportModule,
+    rows: Planned[],
+    user: { id: string; role: string; organizationId?: string | null },
+  ) {
     if (module === "election-types") return this.applyTypes(tx, rows);
     if (module === "election-categories" || module === "assembly-bodies") return this.applyCanonical(tx, module, rows);
     if (module === "parties") return this.applyParties(tx, rows);
     if (module === "elections") return this.applyElections(tx, rows);
     if (module === "constituencies") return this.applyConstituencies(tx, rows);
     if (module === "stations") return this.applyStations(tx, rows);
-    return this.applyResults(tx, rows);
+    return this.applyResults(tx, rows, user);
   }
 
   private async applyTypes(tx: Prisma.TransactionClient, rows: Planned[]) {
@@ -923,7 +944,11 @@ export class BulkImportService {
     return { inserted, updated };
   }
 
-  private async applyResults(tx: Prisma.TransactionClient, rows: Planned[]) {
+  private async applyResults(
+    tx: Prisma.TransactionClient,
+    rows: Planned[],
+    user: { id: string; role: string; organizationId?: string | null },
+  ) {
     let inserted = 0;
     let updated = 0;
     for (const row of rows) {
@@ -931,6 +956,10 @@ export class BulkImportService {
       const seat = await tx.constituency.findFirst({ where: { electionId: election?.id, code: { equals: row.values.constituency_code, mode: "insensitive" } } });
       const party = await tx.organization.findFirst({ where: { code: { equals: row.values.party_code, mode: "insensitive" } } });
       if (!election || !seat || !party) throw new BadRequestException(`Row ${row.line} no longer matches an election, constituency, and party.`);
+      if (user.role === "PARTY_ADMIN" && party.id !== user.organizationId) {
+        throw new ForbiddenException("A party admin can import results only for their own party.");
+      }
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`form49:${election.id}:${seat.id}:${row.values.candidate_name.toLowerCase()}`}))`;
       const current = await tx.form49Result.findFirst({
         where: {
           electionId: election.id,
@@ -938,16 +967,41 @@ export class BulkImportService {
           candidateName: { equals: row.values.candidate_name, mode: "insensitive" },
         },
       });
-      const data = { organizationId: party.id, validVotes: Number(row.values.valid_votes), position: row.values.position ? Number(row.values.position) : null, status: row.values.status };
+      if (current && (current.organizationId !== party.id || (user.role === "PARTY_ADMIN" && current.organizationId !== user.organizationId))) {
+        throw new ConflictException("A Form-49 result already exists for this candidate in this constituency and cannot be changed by this import.");
+      }
       if (current) {
-        await tx.form49Result.update({ where: { id: current.id }, data });
+        await tx.form49Result.update({
+          where: { id: current.id },
+          data: {
+            validVotes: Number(row.values.valid_votes),
+            position: row.values.position ? Number(row.values.position) : null,
+            status: row.values.status,
+          },
+        });
         updated += 1;
       } else {
-        await tx.form49Result.create({ data: { ...data, electionId: election.id, constituencyId: seat.id, candidateName: row.values.candidate_name } });
+        await tx.form49Result.create({
+          data: {
+            organizationId: party.id,
+            validVotes: Number(row.values.valid_votes),
+            position: row.values.position ? Number(row.values.position) : null,
+            status: row.values.status,
+            electionId: election.id,
+            constituencyId: seat.id,
+            candidateName: row.values.candidate_name,
+          },
+        });
         inserted += 1;
       }
     }
     return { inserted, updated };
+  }
+
+  private isForm49WriteConflict(error: unknown) {
+    const code = (error as { code?: string }).code;
+    const message = error instanceof Error ? error.message : String(error || "");
+    return code === "P2002" || code === "P2034" || code === "P2010" || /40001|serialize|unique/i.test(message);
   }
 
   private required(values: SheetRow, fields: string[]) {
