@@ -1,4 +1,5 @@
 import { ConnectedSocket, MessageBody, OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage, WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
+import { OnModuleDestroy } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import { AccountStatus, UserRole } from '@prisma/client';
@@ -8,10 +9,10 @@ import { ResultsAggregationService } from './results-aggregation.service';
 import { ResultsPublisher } from './results.publisher';
 import { SessionSockets } from '../common/session-sockets';
 import { corsOrigin } from '../config/env';
-import { endSessionIfLimited } from '../auth/session-policy';
+import { endSessionIfLimited, sessionLimit, sessionWaitMs, socketCheckMs } from '../auth/session-policy';
 
 @WebSocketGateway({ cors: { origin: corsOrigin(), credentials: true } })
-export class ResultsGateway implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit {
+export class ResultsGateway implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, OnModuleDestroy {
   @WebSocketServer() server: Server;
 
   constructor(
@@ -32,8 +33,16 @@ export class ResultsGateway implements OnGatewayConnection, OnGatewayDisconnect,
         return;
       }
       socket.data.user = user;
+      socket.data.sid = this.sessionId(socket);
       next();
     });
+    this.sockets.startSweep(socketCheckMs(), () => {
+      void this.sweepSessions();
+    });
+  }
+
+  onModuleDestroy() {
+    this.sockets.stopSweep();
   }
 
   async handleConnection(client: Socket) {
@@ -44,19 +53,28 @@ export class ResultsGateway implements OnGatewayConnection, OnGatewayDisconnect,
       return;
     }
     client.data.user = user;
+    client.data.sid = this.sessionId(client);
     this.sockets.add(user.id, user.organizationId, client);
+    this.arm(client, user);
   }
 
   handleDisconnect(client: Socket) {
+    this.sockets.clearWatch(client);
     const user = client.data.user;
     if (user) this.sockets.remove(user.id, user.organizationId, client);
   }
 
   @SubscribeMessage('subscribe')
   async subscribe(@ConnectedSocket() client: Socket, @MessageBody() body: { contestId?: string; organizationId?: string }) {
-    const user = await this.userFrom(client);
-    if (!user || !body?.contestId) {
+    const live = await this.liveUser(client);
+    if (!live || !body?.contestId) {
       client.emit('subscription.denied');
+      return;
+    }
+    const user = await this.userFrom(client);
+    if (!user) {
+      client.emit('subscription.denied');
+      client.disconnect(true);
       return;
     }
     client.data.user = user;
@@ -89,6 +107,67 @@ export class ResultsGateway implements OnGatewayConnection, OnGatewayDisconnect,
     }
     if (!user.organizationId) return;
     await client.leave(`org:${user.organizationId}:contest:${body.contestId}`);
+  }
+
+  private arm(client: Socket, user: { sessionStartedAt?: Date | null; lastUserActivityAt?: Date | null }) {
+    this.sockets.watch(client, sessionWaitMs(user), () => {
+      void this.enforceSocket(client);
+    });
+  }
+
+  private async sweepSessions() {
+    for (const userId of this.sockets.userIds()) {
+      await this.enforceUser(userId);
+    }
+  }
+
+  private async enforceUser(userId: string) {
+    for (const socket of this.sockets.socketsFor(userId)) {
+      await this.enforceSocket(socket);
+    }
+  }
+
+  private async enforceSocket(client: Socket) {
+    const live = await this.liveUser(client);
+    if (!live) {
+      const userId = (client.data.user as { id?: string } | undefined)?.id;
+      if (userId) this.sockets.disconnectUser(userId);
+      else client.disconnect(true);
+      return;
+    }
+    client.data.user = { ...(client.data.user || {}), ...live };
+    this.arm(client, live);
+  }
+
+  private async liveUser(client: Socket) {
+    const current = client.data.user as { id?: string } | undefined;
+    const sid = String(client.data.sid || '');
+    if (!current?.id || !sid) return null;
+    const user = await this.prisma.user.findUnique({
+      where: { id: current.id },
+      include: { organization: true, candidateProfile: true },
+    });
+    if (!user || user.status !== AccountStatus.ACTIVE) return null;
+    if (!user.refreshTokenHash?.startsWith(sid + ':')) return null;
+    if (sessionLimit(user) !== 'ok') {
+      await endSessionIfLimited(this.prisma, user);
+      return null;
+    }
+    if (user.role !== UserRole.SUPER_ADMIN && !user.organization) return null;
+    if (user.organization && user.organization.status !== AccountStatus.ACTIVE) return null;
+    return user;
+  }
+
+  private sessionId(client: Socket) {
+    try {
+      const token = client.handshake.auth?.token || String(client.handshake.headers.authorization || '').replace('Bearer ', '');
+      const payload = this.jwt.verify(token, {
+        secret: this.config.getOrThrow<string>('JWT_ACCESS_SECRET'),
+      }) as { sid?: string };
+      return payload.sid || '';
+    } catch {
+      return '';
+    }
   }
 
   private async userFrom(client: Socket) {

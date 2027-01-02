@@ -285,6 +285,7 @@ export class AdminService {
         },
       });
     });
+    this.sockets.disconnectUser(admin.id);
     await this.deliverPartyAdminWelcome(
       {
         userId: admin.id,

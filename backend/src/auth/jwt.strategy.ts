@@ -5,6 +5,8 @@ import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { AccountStatus } from '@prisma/client';
 import { endSessionIfLimited } from './session-policy';
+import { PrincipalCache } from './principal-cache';
+import { SessionSockets } from '../common/session-sockets';
 
 export interface JwtPayload {
   sub: string;
@@ -17,12 +19,11 @@ export interface JwtPayload {
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-  private readonly principalCache = new Map<string, { expires: number; value: unknown }>();
-  private static readonly PRINCIPAL_CACHE_MS = 2000;
-
   constructor(
     configService: ConfigService,
     private prisma: PrismaService,
+    private sockets: SessionSockets,
+    private principals: PrincipalCache,
   ) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
@@ -32,12 +33,17 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
-    const cacheKey = `${payload.sub}:${payload.sid || ''}:${payload.purpose || ''}`;
-    const cached = this.principalCache.get(cacheKey);
-    if (cached && cached.expires > Date.now()) return cached.value;
-    const value = await this.loadPrincipal(payload);
-    this.principalCache.set(cacheKey, { expires: Date.now() + JwtStrategy.PRINCIPAL_CACHE_MS, value });
-    return value;
+    const sid = payload.sid || '';
+    const purpose = payload.purpose || '';
+    const cached = this.principals.get(payload.sub, sid, purpose);
+    if (cached) return cached;
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const stamp = this.principals.stamp(payload.sub, payload.organizationId);
+      const value = await this.loadPrincipal(payload);
+      const organizationId = (value as { organizationId?: string | null }).organizationId ?? payload.organizationId ?? null;
+      if (this.principals.set(payload.sub, sid, purpose, value, stamp, organizationId)) return value;
+    }
+    return this.loadPrincipal(payload);
   }
 
   private async loadPrincipal(payload: JwtPayload) {
@@ -85,9 +91,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Session has ended.');
     }
     if (await endSessionIfLimited(this.prisma, user)) {
+      this.sockets.disconnectUser(user.id);
       throw new UnauthorizedException('Session has ended.');
     }
     if (user.status !== AccountStatus.ACTIVE) {
+      this.sockets.disconnectUser(user.id);
       throw new UnauthorizedException(`Account is not active (Status: ${user.status}). Operational access blocked.`);
     }
     const pendingTemp = await this.prisma.temporaryCredential.findFirst({

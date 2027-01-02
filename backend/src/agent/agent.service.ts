@@ -20,6 +20,7 @@ import { normalizeAgentPhone, packInvitationDestination } from '../common/phone-
 import { CreateAgentDto, InviteAgentDto } from './dto/agent.dto';
 import { ContestantPublicationService } from '../party/contestant-publication.service';
 import { ResultsPublisher } from '../results/results.publisher';
+import { SessionSockets } from '../common/session-sockets';
 import { AccountStatus, RegistrationStatus, ResultReportKind, UserRole } from '@prisma/client';
 
 @Injectable()
@@ -34,6 +35,7 @@ export class AgentService {
     private config: ConfigService,
     private publication: ContestantPublicationService,
     private publisher: ResultsPublisher,
+    private sockets: SessionSockets,
   ) {}
 
   private isCandidateCreateAgentEnabled() {
@@ -276,6 +278,7 @@ export class AgentService {
         },
       });
     });
+    this.sockets.disconnectUser(user.id);
     try {
       await this.deliverAgentWelcome(
         {

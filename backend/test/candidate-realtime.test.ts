@@ -1,27 +1,18 @@
 import axios from 'axios';
 import { spawn, type ChildProcess } from 'child_process';
-import * as fs from 'fs';
 import * as path from 'path';
 import { io } from 'socket.io-client';
 import { PrismaClient } from '@prisma/client';
 import { forceActivateUser } from './helpers/force-activate';
 import { assertIsolatedDatabase } from './helpers/isolated-env';
+import { loadIsolatedTestEnv } from './helpers/load-isolated-env';
+import { startMockSmtp } from './helpers/mock-smtp';
+import { catalogType } from './helpers/catalog';
 
-const envFile = path.join(__dirname, '../.env');
-if (fs.existsSync(envFile)) {
-  for (const line of fs.readFileSync(envFile, 'utf8').split('\n')) {
-    const trimmed = line.trim();
-    if (!trimmed || trimmed.startsWith('#')) continue;
-    const eq = trimmed.indexOf('=');
-    if (eq < 0) continue;
-    const key = trimmed.slice(0, eq);
-    let value = trimmed.slice(eq + 1).trim();
-    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
-      value = value.slice(1, -1);
-    }
-    if (!process.env[key]) process.env[key] = value;
-  }
-}
+loadIsolatedTestEnv();
+process.env.MOCK_SMTP_PORT = '2543';
+process.env.SMTP_PORT = '2543';
+process.env.MOCK_SMTP_CAPTURE = '/tmp/ec-candidate-realtime-mail.jsonl';
 
 const prisma = new PrismaClient();
 const results: { name: string; pass: boolean; detail?: string }[] = [];
@@ -44,7 +35,11 @@ async function waitForHealth(baseURL: string, timeoutMs = 25000) {
 }
 
 async function login(baseURL: string, emailOrPhone: string, password: string) {
-  return (await axios.post(`${baseURL}/auth/login`, { emailOrPhone, password })).data;
+  const response = await axios.post(`${baseURL}/auth/login`, { emailOrPhone, password }, { validateStatus: () => true });
+  if (response.status !== 200 && response.status !== 201) {
+    throw new Error(`Login failed with status ${response.status}`);
+  }
+  return response.data;
 }
 
 async function startServer() {
@@ -57,6 +52,13 @@ async function startServer() {
       CANDIDATE_CREATE_AGENT: 'true',
       PARTY_ADMIN_CREATE_CANDIDATE: 'true',
       SUPER_ADMIN_CREATE_PARTY: 'true',
+      RESEND_API_KEY: '',
+      RESEND_TEST_TO: '',
+      SMTP_HOST: '127.0.0.1',
+      SMTP_PORT: '2543',
+      SMTP_SECURE: 'false',
+      SMTP_USER: '',
+      SMTP_PASS: '',
     },
     stdio: 'ignore',
   });
@@ -119,6 +121,7 @@ async function main() {
   const saPassword = process.env.SUPER_ADMIN_PASSWORD;
   if (!saPassword) throw new Error('SUPER_ADMIN_PASSWORD required');
   const suffix = Date.now().toString().slice(-8);
+  const smtp = await startMockSmtp(2543);
   const { child, baseURL } = await startServer();
   try {
     const sa = await login(baseURL, saEmail, saPassword);
@@ -147,9 +150,27 @@ async function main() {
     const paA = (await login(baseURL, `rta_${suffix}@party.pk`, 'Password123!Secure')).accessToken as string;
     const paB = (await login(baseURL, `rtb_${suffix}@party.pk`, 'Password123!Secure')).accessToken as string;
 
-    const elections = await axios.get(`${baseURL}/auth/registration-elections`);
+    const national = await catalogType(prisma, 'National Assembly');
+    const election = (await axios.post(`${baseURL}/elections`, {
+      title: `Realtime ${suffix}`,
+      code: `RT${suffix.slice(-6)}`,
+      typeIds: [national.id],
+      date: '2026-12-01',
+      isSynthetic: true,
+    }, { headers: { Authorization: `Bearer ${sa.accessToken}` } })).data;
+    await axios.patch(`${baseURL}/elections/${election.id}/status`, { status: 'SCHEDULED' }, { headers: { Authorization: `Bearer ${sa.accessToken}` } });
+    await axios.patch(`${baseURL}/elections/${election.id}/status`, { status: 'POLLING_ACTIVE' }, { headers: { Authorization: `Bearer ${sa.accessToken}` } });
+    const seat = (await axios.post(`${baseURL}/constituencies`, {
+      electionId: election.id,
+      code: `NA-RT${suffix.slice(-4)}`,
+      name: 'Realtime Seat',
+      electionTypeId: national.id,
+      province: 'Punjab',
+      district: 'Lahore',
+      registeredVoters: 1000,
+    }, { headers: { Authorization: `Bearer ${sa.accessToken}` } })).data;
     const contest = await prisma.electionContest.findFirst({
-      where: { constituency: { electionId: elections.data[0].id } },
+      where: { constituencyId: seat.id },
       include: { constituency: { include: { election: true } } },
     });
     if (!contest || contest.constituency.election.status !== 'POLLING_ACTIVE') {
@@ -316,6 +337,7 @@ async function main() {
     record('Unauthorized contest subscription is denied', denied);
   } finally {
     await stopServer(child);
+    smtp.close();
     await prisma.$disconnect();
   }
 

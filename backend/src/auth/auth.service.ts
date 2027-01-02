@@ -13,6 +13,7 @@ import * as crypto from 'crypto';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
 import { SessionSockets } from '../common/session-sockets';
+import { PrincipalCache } from './principal-cache';
 import {
   LoginDto,
   RegisterCandidateDto,
@@ -54,6 +55,7 @@ export class AuthService {
     private jwtService: JwtService,
     private configService: ConfigService,
     private sockets: SessionSockets,
+    private principals: PrincipalCache,
     private mail: MailService,
   ) {}
 
@@ -206,6 +208,7 @@ export class AuthService {
       throw new UnauthorizedException('Invalid or expired refresh token.');
     }
     if (await endSessionIfLimited(this.prisma, user)) {
+      this.sockets.disconnectUser(user.id);
       throw new UnauthorizedException('Session has ended.');
     }
 
@@ -251,6 +254,7 @@ export class AuthService {
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
     if (!user?.refreshTokenHash) throw new UnauthorizedException('Session has ended.');
     if (await endSessionIfLimited(this.prisma, user)) {
+      this.sockets.disconnectUser(user.id);
       throw new UnauthorizedException('Session has ended.');
     }
     const elapsed = Date.now() - (user.lastUserActivityAt?.getTime() || 0);
@@ -948,7 +952,6 @@ export class AuthService {
         'This temporary password has already been used. Ask your Party Admin to resend credentials.',
       );
     }
-    this.sockets.disconnectUser(user.id);
     const challengeSid = crypto.randomUUID();
     await this.prisma.$transaction(async (tx) => {
       const consumed = await tx.temporaryCredential.updateMany({
@@ -980,6 +983,7 @@ export class AuthService {
         },
       });
     });
+    this.sockets.disconnectUser(user.id);
     const setupToken = await this.jwtService.signAsync(
       {
         sub: user.id,
@@ -1030,6 +1034,7 @@ export class AuthService {
         refreshTokenHash: sessionId + ':' + await argon2.hash(tokens.refreshToken),
       },
     });
+    this.principals.invalidateUser(user.id);
     return {
       mustChangePassword: false,
       accessToken: tokens.accessToken,

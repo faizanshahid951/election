@@ -2,6 +2,21 @@ export const ABSOLUTE_SESSION_MS = 12 * 60 * 60 * 1000;
 export const IDLE_SESSION_MS = 60 * 60 * 1000;
 export const ACTIVITY_WRITE_MS = 60 * 1000;
 
+export function socketCheckMs() {
+  const raw = Number(process.env.SESSION_SOCKET_CHECK_MS || '');
+  return Number.isFinite(raw) && raw >= 250 ? raw : 15000;
+}
+
+export function sessionWaitMs(user: {
+  sessionStartedAt?: Date | null;
+  lastUserActivityAt?: Date | null;
+}) {
+  if (!user.sessionStartedAt || !user.lastUserActivityAt) return 0;
+  const idleAt = user.lastUserActivityAt.getTime() + IDLE_SESSION_MS;
+  const absoluteAt = user.sessionStartedAt.getTime() + ABSOLUTE_SESSION_MS;
+  return Math.max(0, Math.min(idleAt, absoluteAt) - Date.now());
+}
+
 export type SessionDeadlines = {
   idleExpiresAt: string;
   absoluteExpiresAt: string;

@@ -4,6 +4,7 @@ import * as crypto from 'crypto';
 import * as argon2 from 'argon2';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
+import { SessionSockets } from '../common/session-sockets';
 import { TEMP_PASSWORD_HOURS } from '../auth/temp-password';
 import { hashSecret, newSetupSecret } from '../auth/token-hash';
 import { allocateUsername } from '../auth/username';
@@ -41,6 +42,7 @@ export class PartyService {
     private prisma: PrismaService,
     private config: ConfigService,
     private mail: MailService,
+    private sockets: SessionSockets,
   ) {}
 
   async getPendingCandidates(organizationId?: string) {
@@ -467,6 +469,7 @@ export class PartyService {
         metadata: { oldStatus: user.status, newStatus: status },
       },
     });
+    if (updated.status !== AccountStatus.ACTIVE) this.sockets.disconnectUser(updated.id);
     return { message: `Candidate status updated to ${updated.status}.`, userId: updated.id, status: updated.status };
   }
 
@@ -936,6 +939,7 @@ export class PartyService {
         },
       });
     });
+    this.sockets.disconnectUser(user.id);
     try {
       const mailResult = await this.deliverWelcome(
         {
