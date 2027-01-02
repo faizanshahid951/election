@@ -4346,8 +4346,27 @@ html[data-theme="dark"] .party-command-map header h2 {
   color: var(--text-strong);
 }
 
-html[data-theme="dark"] .party-command-standings.is-result article {
+html[data-theme="dark"] .party-command-standings.is-result article,
+html[data-theme="dark"] .party-command-standings.is-result button {
   border: 1px solid var(--line);
+}
+html[data-theme="dark"] .party-command-standings.is-result .is-ahead {
+  background: var(--standing-card-ahead);
+}
+html[data-theme="dark"] .party-command-standings.is-result .is-behind {
+  background: var(--standing-card-behind);
+}
+html[data-theme="dark"] .party-command-standings.is-result .is-tied {
+  background: var(--standing-card-equal);
+}
+html[data-theme="dark"] .party-command-standings.is-result .is-incomplete {
+  background: var(--standing-waiting);
+}
+html[data-theme="dark"] .party-command-standings.is-result .is-disputed {
+  background: var(--standing-card-disputed);
+}
+html[data-theme="dark"] .party-command-standings.is-result button[aria-pressed="true"] {
+  box-shadow: 0 0 0 2px rgba(230, 238, 241, 0.35);
 }
 
 html[data-theme="dark"] .party-command-map-tools select,

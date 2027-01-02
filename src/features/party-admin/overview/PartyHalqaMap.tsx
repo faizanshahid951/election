@@ -13,6 +13,7 @@ import { readOverviewMemory, writeOverviewMemory } from "../../results/overviewM
 import { CountUpStrong } from "../../../shared/components/overviewCountUp";
 import { PERFORMANCE_TILE } from "../../results/performanceColors";
 import { PartyConstituencyGroups } from "./PartyConstituencyGroups";
+import type { AssemblyResultFilter } from "./assemblyResultCounts";
 import { PartyHalqaMarginChart } from "./PartyHalqaMarginChart";
 import { FinalMark } from "../../results/FinalMark";
 import {
@@ -304,6 +305,7 @@ export function PartyHalqaMap({
   const [query, setQuery] = useState(memory.query || "");
   const [candidateId, setCandidateId] = useState(memory.candidateId || "all");
   const [standingFilter, setStandingFilter] = useState<StandingState | "">((memory.standing as StandingState | "") || "");
+  const [assemblyFilter, setAssemblyFilter] = useState<{ groupId: string; kind: AssemblyResultFilter } | null>(null);
   const [electionId, setElectionId] = useState(memory.electionId || "");
   const [typeId, setTypeId] = useState(memory.typeId || "all");
   const [province, setProvince] = useState(memory.province || "all");
@@ -443,7 +445,7 @@ export function PartyHalqaMap({
     province: provinceActive,
   }).toString()}`;
 
-  const revealAllTiles = Boolean(needle) || candidateActive !== "all" || Boolean(standingFilter);
+  const revealAllTiles = Boolean(needle) || candidateActive !== "all" || Boolean(standingFilter) || Boolean(assemblyFilter);
   const chartRows = useMemo(
     () => (standingFilter ? visible.filter((row) => row.state === standingFilter) : visible),
     [visible, standingFilter],
@@ -533,7 +535,10 @@ export function PartyHalqaMap({
                 type="button"
                 className={`is-${state}`}
                 aria-pressed={standingFilter === state}
-                onClick={() => setStandingFilter((current) => current === state ? "" : state)}
+                onClick={() => {
+                  setAssemblyFilter(null);
+                  setStandingFilter((current) => current === state ? "" : state);
+                }}
               >
                 <span>{TILE[state].mark} {text[state]}</span>
                 <CountUpStrong text={showCount(standing[state])} />
@@ -585,6 +590,11 @@ export function PartyHalqaMap({
                   text={text}
                   appearance={TILE}
                   standingFilter={standingFilter}
+                  assemblyFilter={assemblyFilter}
+                  onAssemblyFilter={(groupId, kind) => {
+                    setStandingFilter("");
+                    setAssemblyFilter((current) => current?.groupId === groupId && current.kind === kind ? null : { groupId, kind });
+                  }}
                   groupPreview={groupPreview}
                   onToggleGroup={toggleGroup}
                   onOpenHalqa={openHalqa}

@@ -8,15 +8,19 @@ export type AssemblyResultCounts = {
   disputed: number;
 };
 
+export type AssemblyResultFilter = "ahead" | "behind" | "equal" | "incomplete";
+
 /** Same standing the constituency tiles already show. Dispute replaces the other results. */
+export function assemblyResultKind(state: HalqaStanding): AssemblyResultFilter | "disputed" {
+  if (state === "disputed") return "disputed";
+  if (state === "ahead") return "ahead";
+  if (state === "behind") return "behind";
+  if (state === "tied") return "equal";
+  return "incomplete";
+}
+
 export function assemblyResultSummary(rows: { state: HalqaStanding }[]): AssemblyResultCounts {
   const counts: AssemblyResultCounts = { ahead: 0, behind: 0, equal: 0, incomplete: 0, disputed: 0 };
-  for (const row of rows) {
-    if (row.state === "disputed") counts.disputed += 1;
-    else if (row.state === "ahead") counts.ahead += 1;
-    else if (row.state === "behind") counts.behind += 1;
-    else if (row.state === "tied") counts.equal += 1;
-    else counts.incomplete += 1;
-  }
+  for (const row of rows) counts[assemblyResultKind(row.state)] += 1;
   return counts;
 }

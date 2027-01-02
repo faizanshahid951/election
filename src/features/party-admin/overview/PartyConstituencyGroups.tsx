@@ -2,6 +2,7 @@ import { useMemo, type ComponentProps } from "react";
 import { useShell } from "../../../app/layout/shellContext";
 import { displayRank } from "../../../shared/language/sharedLabels";
 import { AssemblyResultCards } from "./AssemblyResultCards";
+import { assemblyResultKind, type AssemblyResultFilter } from "./assemblyResultCounts";
 import { formatTileMargin, performanceStanding, type HalqaStanding } from "../../results/candidateOverviewMath";
 import { constituencySections } from "../constituencyGroups";
 import { ConstituencyTile } from "../../results/ConstituencyTile";
@@ -28,6 +29,8 @@ type PartyConstituencyGroupsProps = {
   text: GroupsCopy;
   appearance: Record<HalqaStanding, { color: string; ink: string }>;
   standingFilter: HalqaStanding | "";
+  assemblyFilter: { groupId: string; kind: AssemblyResultFilter } | null;
+  onAssemblyFilter: (groupId: string, kind: AssemblyResultFilter) => void;
   groupPreview: (groupId: string, rows: HalqaTile[]) => GroupPreview;
   onToggleGroup: (groupId: string) => void;
   onOpenHalqa: (path: string) => void;
@@ -49,6 +52,8 @@ export function PartyConstituencyGroups({
   text,
   appearance: appearances,
   standingFilter,
+  assemblyFilter,
+  onAssemblyFilter,
   groupPreview,
   onToggleGroup,
   onOpenHalqa,
@@ -60,11 +65,15 @@ export function PartyConstituencyGroups({
     [tiles, text.provincialAssemblies, language],
   );
 
-  const renderConstituencyTiles = (rows: HalqaTile[]) => (
+  const renderConstituencyTiles = (groupId: string, rows: HalqaTile[]) => (
     <div className="party-command-tiles">
       {rows.map((row) => {
         const { countingFinal, reportedStations } = halqaTileStatus(row);
-        const appearance = appearances[performanceStanding(row.state, row.position)];
+        const standing = performanceStanding(row.state, row.position);
+        const appearance = appearances[standing];
+        const dimmed = standingFilter
+          ? row.state !== standingFilter
+          : Boolean(assemblyFilter && (assemblyFilter.groupId !== groupId || assemblyResultKind(standing) !== assemblyFilter.kind));
         return (
           <ConstituencyTile
             key={row.contestId}
@@ -77,7 +86,7 @@ export function PartyConstituencyGroups({
             totalStations={row.party?.totalStations ?? row.totalStations}
             countingFinal={countingFinal}
             candidateName={row.candidateName}
-            dimmed={Boolean(standingFilter && row.state !== standingFilter)}
+            dimmed={dimmed}
             background={appearance.color}
             color={appearance.ink}
             ariaLabel={`${row.code}, ${row.candidateName || text.candidate}, ${displayRank(row.position, language)}, ${formatTileMargin(row.margin, row.state)}, ${countLabel(row.ownVotes)} ${text.votesCount}${countingFinal ? `, ${text.countingFinal}` : ""}`}
@@ -92,7 +101,7 @@ export function PartyConstituencyGroups({
     const { rows: shown, canToggle, expanded } = groupPreview(groupId, rows);
     return (
       <>
-        {renderConstituencyTiles(shown)}
+        {renderConstituencyTiles(groupId, shown)}
         {canToggle ? (
           <button
             type="button"
@@ -121,7 +130,12 @@ export function PartyConstituencyGroups({
                     <h4>{provinceGroup.heading} <span>{provinceGroup.rows.length.toLocaleString("en-US")}</span></h4>
                     {renderGroupTiles(provinceGroup.id, provinceGroup.rows)}
                   </div>
-                  <AssemblyResultCards rows={resultRows(provinceGroup.rows)} text={text} />
+                  <AssemblyResultCards
+                    rows={resultRows(provinceGroup.rows)}
+                    text={text}
+                    selected={assemblyFilter?.groupId === provinceGroup.id ? assemblyFilter.kind : ""}
+                    onSelect={(kind) => onAssemblyFilter(provinceGroup.id, kind)}
+                  />
                 </div>
               </section>
             ))}
@@ -132,7 +146,12 @@ export function PartyConstituencyGroups({
               <h3>{group.heading} <span>{group.rows.length.toLocaleString("en-US")}</span></h3>
               {renderGroupTiles(group.id, group.rows)}
             </div>
-            <AssemblyResultCards rows={resultRows(group.rows)} text={text} />
+            <AssemblyResultCards
+              rows={resultRows(group.rows)}
+              text={text}
+              selected={assemblyFilter?.groupId === group.id ? assemblyFilter.kind : ""}
+              onSelect={(kind) => onAssemblyFilter(group.id, kind)}
+            />
           </section>
         ))}
       </div>
