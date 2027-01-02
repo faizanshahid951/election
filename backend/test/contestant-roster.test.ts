@@ -424,6 +424,9 @@ async function main() {
         assignedContestId: contest.id,
       },
     });
+    await prisma.candidateContestRegistration.create({
+      data: { candidateProfileId: profile.id, contestId: contest.id },
+    });
     const usersAtMap = await prisma.user.count({ where: { email: candidateEmail } });
     const mapped = await axios.post(
       `${baseURL}/party/contestants`,

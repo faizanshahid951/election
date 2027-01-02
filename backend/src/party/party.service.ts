@@ -1044,6 +1044,19 @@ export class PartyService {
     await this.deliverWelcome(welcome, actorId, organizationId);
   }
 
+  async deliverImportedWelcomeResult(
+    welcome: { userId: string; email: string; fullName: string; username: string; setupSecret: string },
+    actorId: string,
+    organizationId: string,
+  ) {
+    try {
+      return await this.deliverWelcome(welcome, actorId, organizationId);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Could not deliver candidate credentials.';
+      return { delivered: false, provider: 'none' as const, error: message };
+    }
+  }
+
   async rollbackImportedAccount(userId: string) {
     await this.rollbackFailedOnboarding(userId);
   }

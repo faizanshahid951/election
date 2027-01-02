@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadGatewayException, BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AccountStatus, CandidateImportStatus, Prisma, UserRole } from '@prisma/client';
 import * as argon2 from 'argon2';
@@ -9,7 +9,7 @@ import { allocateUsername } from '../auth/username';
 import { TEMP_PASSWORD_HOURS } from '../auth/temp-password';
 import { PartyService } from './party.service';
 import { RawCandidateRow, candidateTemplate, readCandidateFile } from './candidate-import-file';
-import { CONSTITUENCY_TAKEN, lockPartyConstituencies, partyConstituencyOccupant, releaseProfileConstituencies, reservePartyConstituency } from './constituency-seat';
+import { CONSTITUENCY_TAKEN, lockPartyConstituencies, partyConstituencyOccupant, reservePartyConstituency } from './constituency-seat';
 import { agentPhoneError, normalizeAgentPhone } from '../common/phone-number';
 
 const OPEN_ELECTION = ['SCHEDULED', 'POLLING_ACTIVE'] as const;
@@ -158,68 +158,58 @@ export class CandidateImportService {
         constituencyId: stored.constituencyId || undefined,
       }, Object.fromEntries(overrides)),
     );
+    const latest = await this.prisma.candidateImportBatch.findUnique({ where: { id: batch.id } });
+    if (latest?.status === CandidateImportStatus.CONFIRMED && latest.resultJson) {
+      return { ...(latest.resultJson as object), replayed: true };
+    }
     const errors = prepared.filter((row) => row.decision === 'error');
     if (errors.length) {
+      if (await this.hasUnresolvedExistingRegistrations(organizationId, prepared)) {
+        throw new ConflictException(
+          'This import preview is no longer current because matching candidate registrations already exist. Review the candidate directory and use Resend credentials if an invitation is still pending.',
+        );
+      }
       throw new BadRequestException(errors.map((row) => `Row ${row.row}: ${row.detail}`).join(' '));
     }
     if (!prepared.some((row) => row.decision === 'import')) {
       throw new BadRequestException('No candidates from your party are ready to import.');
     }
-    const outcome = await this.apply(actorId, organizationId, batch.id, prepared);
+    let outcome: Awaited<ReturnType<CandidateImportService['apply']>>;
     try {
-      for (const welcome of outcome.welcomes) {
-        await this.party.deliverImportedWelcome(welcome, actorId, organizationId);
-      }
+      outcome = await this.apply(actorId, organizationId, batch.id, prepared, undefined, {
+        key,
+        meta,
+        stored,
+        prepared,
+      });
     } catch (error) {
-      await this.rollbackImport(outcome, batch.id, true);
-      throw error;
-    }
-    const result = {
-      created: outcome.createdUserIds.length,
-      assigned: outcome.assigned,
-      pendingEmail: outcome.holds,
-      skipped: prepared.filter((row) => row.decision === 'skip').length,
-      replayed: false,
-    };
-    await this.prisma.$transaction(async (tx) => {
-      await tx.candidateImportBatch.update({
-        where: { id: batch.id },
-        data: {
-          status: CandidateImportStatus.CONFIRMED,
-          confirmedAt: new Date(),
-          idempotencyKey: key,
-          resultJson: result as unknown as Prisma.InputJsonValue,
-          valid: true,
-          errorCount: 0,
-          previewJson: { ...stored, rows: prepared } as unknown as Prisma.InputJsonValue,
-        },
-      });
-      for (const welcome of outcome.welcomes) {
-        await tx.auditLog.create({
-          data: {
-            userId: actorId,
-            organizationId,
-            action: 'CANDIDATE_ACCOUNT_CREATED',
-            entityType: 'User',
-            entityId: welcome.userId,
-            metadata: { source: 'candidate-import', status: AccountStatus.INVITED },
-          },
-        });
+      if (!this.isConcurrentWriteConflict(error)) throw error;
+      const settled = await this.prisma.candidateImportBatch.findUnique({ where: { id: batch.id } });
+      if (settled?.status === CandidateImportStatus.CONFIRMED && settled.resultJson) {
+        return { ...(settled.resultJson as object), replayed: true };
       }
-      await tx.auditLog.create({
-        data: {
-          userId: actorId,
-          organizationId,
-          action: 'CANDIDATE_IMPORT_CONFIRMED',
-          entityType: 'CandidateImportBatch',
-          entityId: batch.id,
-          ipAddress: meta.ip,
-          userAgent: meta.ua,
-          metadata: result,
-        },
-      });
-    });
-    return result;
+      try {
+        outcome = await this.apply(actorId, organizationId, batch.id, prepared, undefined, {
+          key,
+          meta,
+          stored,
+          prepared,
+        });
+      } catch (retryError) {
+        if (!this.isConcurrentWriteConflict(retryError)) throw retryError;
+        const retried = await this.prisma.candidateImportBatch.findUnique({ where: { id: batch.id } });
+        if (retried?.status === CandidateImportStatus.CONFIRMED && retried.resultJson) {
+          return { ...(retried.resultJson as object), replayed: true };
+        }
+        throw new ConflictException('Candidate import changed. Refresh and try again.');
+      }
+    }
+    if (outcome.replayed) return { ...(outcome.result as object), replayed: true };
+    const mail = await this.deliverImportWelcomes(outcome.welcomes, actorId, organizationId);
+    if (mail.kind !== 'delivered') {
+      throw new BadGatewayException(this.invitationFailureMessage(mail));
+    }
+    return outcome.result;
   }
 
   async inviteHold(actorId: string, organizationId: string, holdId: string, email: string) {
@@ -260,48 +250,16 @@ export class CandidateImportService {
       throw new BadRequestException(reviewed.filter((row) => row.decision === 'error').map((row) => row.detail).join(' '));
     }
     const outcome = await this.apply(actorId, organizationId, hold.batchId, reviewed, hold.id);
-    try {
-      for (const welcome of outcome.welcomes) await this.party.deliverImportedWelcome(welcome, actorId, organizationId);
-    } catch (error) {
-      await this.rollbackImport(outcome, hold.batchId, false);
-      throw error;
-    }
     const userId = outcome.createdUserIds[0] || outcome.linkedUserId;
     await this.prisma.candidateImportHold.update({
       where: { id: hold.id },
       data: { status: 'INVITED', createdUserId: userId },
     });
+    const mail = await this.deliverImportWelcomes(outcome.welcomes, actorId, organizationId);
+    if (mail.kind !== 'delivered') {
+      throw new BadGatewayException(this.invitationFailureMessage(mail));
+    }
     return { invited: true, candidateUserId: userId };
-  }
-
-  private async rollbackImport(
-    outcome: { createdUserIds: string[]; registrationIds: string[]; assignmentRestores: { profileId: string; previous: string | null }[] },
-    batchId: string,
-    dropHolds: boolean,
-  ) {
-    for (const userId of outcome.createdUserIds) await this.party.rollbackImportedAccount(userId);
-    const linked = outcome.registrationIds.length
-      ? await this.prisma.candidateContestRegistration.findMany({
-          where: { id: { in: outcome.registrationIds } },
-          select: { candidateProfileId: true },
-        })
-      : [];
-    if (outcome.registrationIds.length) {
-      await this.prisma.candidateContestRegistration.deleteMany({ where: { id: { in: outcome.registrationIds } } });
-    }
-    for (const change of outcome.assignmentRestores) {
-      await this.prisma.candidateProfile.update({
-        where: { id: change.profileId },
-        data: { assignedContestId: change.previous },
-      });
-    }
-    await this.prisma.$transaction((tx) => releaseProfileConstituencies(tx, [
-      ...linked.map((row) => row.candidateProfileId),
-      ...outcome.assignmentRestores.map((row) => row.profileId),
-    ]));
-    if (dropHolds) {
-      await this.prisma.candidateImportHold.deleteMany({ where: { batchId, status: 'PENDING_EMAIL' } });
-    }
   }
 
   private async apply(
@@ -310,9 +268,29 @@ export class CandidateImportService {
     batchId: string,
     rows: ReviewedRow[],
     exceptHoldId?: string,
+    confirmCommit?: {
+      key: string | null;
+      meta: { ip?: string; ua?: string };
+      stored: StoredPreview;
+      prepared: ReviewedRow[];
+    },
   ) {
     return this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "CandidateImportBatch" WHERE id = ${batchId} FOR UPDATE`;
+      const locked = await tx.candidateImportBatch.findUnique({ where: { id: batchId } });
+      if (confirmCommit && locked?.status === CandidateImportStatus.CONFIRMED && locked.resultJson) {
+        return {
+          createdUserIds: [] as string[],
+          registrationIds: [] as string[],
+          assignmentRestores: [] as { profileId: string; previous: string | null }[],
+          welcomes: [] as Welcome[],
+          holds: 0,
+          assigned: 0,
+          linkedUserId: null as string | null,
+          replayed: true as const,
+          result: locked.resultJson,
+        };
+      }
       const org = await tx.organization.findUnique({ where: { id: organizationId } });
       if (!org || org.status !== AccountStatus.ACTIVE) throw new BadRequestException('The political party is not active.');
       const people = this.group(rows.filter((row) => row.decision === 'import'));
@@ -478,8 +456,116 @@ export class CandidateImportService {
         welcomes.push({ userId: user.id, email: user.email, fullName: user.fullName, username: user.username!, setupSecret });
         linkedUserId = userId;
       }
-      return { createdUserIds, registrationIds, assignmentRestores, welcomes, holds, assigned, linkedUserId };
+      const result = {
+        created: createdUserIds.length,
+        assigned,
+        pendingEmail: holds,
+        skipped: rows.filter((row) => row.decision === 'skip').length,
+        replayed: false,
+      };
+      if (confirmCommit) {
+        await tx.candidateImportBatch.update({
+          where: { id: batchId },
+          data: {
+            status: CandidateImportStatus.CONFIRMED,
+            confirmedAt: new Date(),
+            idempotencyKey: confirmCommit.key,
+            resultJson: result as unknown as Prisma.InputJsonValue,
+            valid: true,
+            errorCount: 0,
+            previewJson: { ...confirmCommit.stored, rows: confirmCommit.prepared } as unknown as Prisma.InputJsonValue,
+          },
+        });
+        for (const welcome of welcomes) {
+          await tx.auditLog.create({
+            data: {
+              userId: actorId,
+              organizationId,
+              action: 'CANDIDATE_ACCOUNT_CREATED',
+              entityType: 'User',
+              entityId: welcome.userId,
+              metadata: { source: 'candidate-import', status: AccountStatus.INVITED },
+            },
+          });
+        }
+        await tx.auditLog.create({
+          data: {
+            userId: actorId,
+            organizationId,
+            action: 'CANDIDATE_IMPORT_CONFIRMED',
+            entityType: 'CandidateImportBatch',
+            entityId: batchId,
+            ipAddress: confirmCommit.meta.ip,
+            userAgent: confirmCommit.meta.ua,
+            metadata: result,
+          },
+        });
+      }
+      return {
+        createdUserIds,
+        registrationIds,
+        assignmentRestores,
+        welcomes,
+        holds,
+        assigned,
+        linkedUserId,
+        replayed: false as const,
+        result,
+      };
     }, { isolationLevel: 'Serializable' });
+  }
+
+  private async hasUnresolvedExistingRegistrations(organizationId: string, prepared: ReviewedRow[]) {
+    const rows = prepared.filter((row) => row.email && row.contestId);
+    if (!rows.length) return false;
+    for (const row of rows) {
+      const user = await this.prisma.user.findUnique({
+        where: { email: row.email },
+        include: { candidateProfile: { include: { contestRegistrations: true } } },
+      });
+      if (
+        !user ||
+        user.organizationId !== organizationId ||
+        user.role !== UserRole.CANDIDATE ||
+        !user.candidateProfile?.contestRegistrations.some((item) => item.contestId === row.contestId)
+      ) {
+        return false;
+      }
+    }
+    return prepared.some((row) => row.decision === 'error');
+  }
+
+  private isConcurrentWriteConflict(error: unknown) {
+    const code = (error as { code?: string }).code;
+    const message = error instanceof Error ? error.message : String(error || '');
+    return code === 'P2002' || code === 'P2034' || code === 'P2010' || /40001|serialize/i.test(message);
+  }
+
+  private invitationFailureMessage(mail: { kind: 'failed' | 'ambiguous' | 'delivered'; error: string }) {
+    if (mail.kind === 'ambiguous') {
+      return 'Candidates were imported successfully. Invitation email delivery status is unknown. Use Resend credentials if a candidate did not receive setup instructions.';
+    }
+    return 'Candidates were imported successfully. Invitation email delivery failed. Use Resend credentials after the mailbox is reachable.';
+  }
+
+  private async deliverImportWelcomes(welcomes: Welcome[], actorId: string, organizationId: string) {
+    for (const welcome of welcomes) {
+      const mail = await this.party.deliverImportedWelcomeResult(welcome, actorId, organizationId);
+      if (mail.delivered) continue;
+      const error = mail.error || 'Could not deliver candidate credentials.';
+      return { kind: this.mailFailureKind(error), error };
+    }
+    return { kind: 'delivered' as const, error: '' };
+  }
+
+  private mailFailureKind(error: string) {
+    const text = error.toLowerCase();
+    if (
+      /timeout|timed out|etimedout|econnreset|socket hang up|network|eai_again|broken pipe/.test(text)
+    ) {
+      return 'ambiguous' as const;
+    }
+    return 'failed' as const;
   }
 
   private applyCandidateCorrections(

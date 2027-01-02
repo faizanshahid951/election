@@ -154,6 +154,9 @@ async function main() {
     const profile = await prisma.candidateProfile.create({
       data: { userId: candidateUser.id, organizationId: organizationA.id, assignedContestId: contest.id },
     });
+    await prisma.candidateContestRegistration.create({
+      data: { candidateProfileId: profile.id, contestId: contest.id },
+    });
     const station = await prisma.pollingStation.create({
       data: {
         constituencyId: constituency.id,
