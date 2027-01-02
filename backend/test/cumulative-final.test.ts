@@ -113,6 +113,7 @@ async function main() {
     });
     const contest = await prisma.electionContest.create({ data: { constituencyId: constituency.id, contestTitle: `Final contest ${suffix}` } });
     const profile = await prisma.candidateProfile.create({ data: { userId: candidateUser.id, organizationId: organization.id, assignedContestId: contest.id } });
+    await prisma.candidateContestRegistration.create({ data: { candidateProfileId: profile.id, contestId: contest.id } });
     const names = ['Candidate A', 'Candidate B', 'Independent 1', 'Independent 2'];
     const rows = [];
     for (let index = 0; index < names.length; index += 1) {

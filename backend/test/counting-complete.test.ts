@@ -87,6 +87,9 @@ async function seedCandidate(
   const profile = await prisma.candidateProfile.create({
     data: { userId: user.id, organizationId: organization.id, assignedContestId: contestId },
   });
+  await prisma.candidateContestRegistration.create({
+    data: { candidateProfileId: profile.id, contestId },
+  });
   const nextBallot =
     ((await prisma.contestCandidate.aggregate({ where: { contestId }, _max: { ballotNumber: true } }))._max
       .ballotNumber ?? 0) + 1;

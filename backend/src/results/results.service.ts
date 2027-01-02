@@ -165,6 +165,7 @@ export class ResultsService {
     await this.assertEligible(user, dto);
     try {
       const created = await this.prisma.$transaction(async (tx) => {
+        await this.lockPartyStation(tx, user.organizationId, dto.contestId, dto.pollingStationId);
         const locked = await tx.$queryRaw<{ id: string }[]>`
           SELECT id FROM "ResultSubmission"
           WHERE "organizationId" = ${user.organizationId}
@@ -177,6 +178,7 @@ export class ResultsService {
         if (locked.length) {
           throw new ConflictException('An accepted result already exists. Submit a correction instead of a new result.');
         }
+        await this.assertStationVoteCap(tx, dto.pollingStationId, dto.totalBallotsCast);
         const row = await tx.resultSubmission.create({
           data: {
             organizationId: user.organizationId,
@@ -1734,6 +1736,10 @@ export class ResultsService {
         const previousTotal = latest.voteEntries
           .filter((entry) => entry.contestCandidateId === contestCandidate.id)
           .reduce((total, entry) => total + entry.votesReceived, 0);
+        const resultingTotal = latest.voteEntries
+          .filter((entry) => entry.contestCandidateId !== contestCandidate.id)
+          .reduce((total, entry) => total + entry.votesReceived, dto.votesReceived);
+        await this.assertStationVoteCap(tx, assignment.pollingStationId, resultingTotal);
         await tx.resultSubmission.update({
           where: { id: latest.id },
           data: { isLatestAccepted: false, numericalStatus: NumericalStatus.SUPERSEDED },
@@ -2451,6 +2457,7 @@ export class ResultsService {
         if (locked) {
           throw new ConflictException('A final station result is already accepted for this station.');
         }
+        await this.assertStationVoteCap(tx, assignment.pollingStationId, total);
         const rosterVersionId = await this.publication.stampNewSubmission(
           tx,
           user.id,
